@@ -1,0 +1,517 @@
+package kernel
+
+import (
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/justinstimatze/tafereel/internal/sshsig"
+)
+
+// ObjectivePrefix holds one ref per objective, a chain of versions each
+// signed by a person. An objective's id is stable; its content is versioned.
+const ObjectivePrefix = "refs/tafereel/objectives/"
+
+// Objective is one version of an objective: what people want, and what it may
+// spend getting there.
+type Objective struct {
+	V      int    `json:"v"`
+	Title  string `json:"title"`
+	Intent string `json:"intent,omitempty"`
+	// Budget is how many debiting events (file and patch) the objective's
+	// tasks may carry in all; 0 means no limit. Evidence, handoffs and
+	// resolves never debit: a worker at the limit can still report and hand
+	// off, and a contest can still be settled.
+	Budget int `json:"budget,omitempty"`
+	// Refs names the record this objective mirrors in another system, by
+	// that system's own id: {"notion": "<page id>", "linear": "<project
+	// id>"}. A tool joining tafereel to another system joins on these,
+	// never on titles.
+	Refs map[string]string `json:"refs,omitempty"`
+	// Target is the day, YYYY-MM-DD, the objective aims to land by, and
+	// Milestones the dated stops inside it that tasks name in their
+	// milestone field. tafereel draws no timeline: export carries both for
+	// a person's own view to draw.
+	Target     string      `json:"target,omitempty"`
+	Milestones []Milestone `json:"milestones,omitempty"`
+	// Rank is where a person puts this objective in the fleet's focus: next
+	// offers rank 1's ready tasks before rank 2's, and every ranked
+	// objective's before an unranked one's (0), after the agent's own
+	// delegated and assigned work and ahead of task priority, which then
+	// orders urgency inside an objective. Moving focus is one write.
+	Rank int `json:"rank,omitempty"`
+	// WIP is how many of its tasks may be claimed at once before next
+	// stops offering more of them; 0 is no limit. It makes room for the
+	// objectives ranked below this one. Work delegated to an agent, and a
+	// claim by name, are not held back.
+	WIP int `json:"wip,omitempty"`
+	// Unknown names the fields of this version that this build does not
+	// know: a newer build wrote them. The version still counts, with what
+	// this build knows of it, and this build refuses to edit it, which
+	// would sign a version without them. It is never written.
+	Unknown []string `json:"-"`
+}
+
+// Milestone is a named, optionally dated stop inside an objective.
+type Milestone struct {
+	Name string `json:"name"`
+	Date string `json:"date,omitempty"` // YYYY-MM-DD
+}
+
+// MaxMilestones caps an objective's milestones.
+const MaxMilestones = 50
+
+// objectiveFields are the json names Objective knows.
+var objectiveFields = jsonFields(reflect.TypeFor[Objective]())
+
+// jsonFields are the json names a struct type's fields are written under.
+func jsonFields(t reflect.Type) map[string]bool {
+	out := map[string]bool{}
+	for i := range t.NumField() {
+		if name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ","); name != "" && name != "-" {
+			out[name] = true
+		}
+	}
+	return out
+}
+
+// unknownFields names the keys of body Objective does not know.
+func unknownFields(body []byte) []string { return unknownKeys(body, objectiveFields) }
+
+// unknownKeys names the top-level keys of body outside known, matched
+// without case as encoding/json matches them.
+func unknownKeys(body []byte, known map[string]bool) []string {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(body, &raw) != nil {
+		return nil
+	}
+	var out []string
+	for k := range raw {
+		if !known[strings.ToLower(k)] {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// MaxRefs is how many systems one objective may name.
+const MaxRefs = 8
+
+var refSystemRe = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// ObjectiveRef is the objective ref names: its id, or failing that the one
+// objective whose title contains ref's words as whole words in that order,
+// ignoring case and spacing, with a hyphen or underscore read as a space.
+// A ref that names none is refused with the closest titles by shared
+// words, and one that names more than one with the candidates.
+func ObjectiveRef(objs map[string]Objective, ref string) (string, error) {
+	if _, ok := objs[ref]; ok || ref == "" {
+		return ref, nil
+	}
+	want := titleKey(ref)
+	var hits []string
+	for id, o := range objs {
+		if strings.Contains(titleKey(o.Title), want) {
+			hits = append(hits, id)
+		}
+	}
+	sort.Strings(hits)
+	switch len(hits) {
+	case 1:
+		return hits[0], nil
+	case 0:
+		msg := fmt.Sprintf("objective %s has not been written by a person, and no objective's title has those words", ref)
+		if near := nearestObjectives(objs, want, 3); len(near) > 0 {
+			msg += "; nearest: " + strings.Join(near, ", ")
+		}
+		return "", errors.New(msg)
+	}
+	return "", fmt.Errorf("objective %s matches the titles of %s; name one by id", ref, strings.Join(hits, ", "))
+}
+
+// titleKey is s lowercased, hyphens and underscores read as spaces, its
+// words joined by single spaces and padded with one on each side.
+func titleKey(s string) string {
+	s = strings.NewReplacer("-", " ", "_", " ").Replace(strings.ToLower(s))
+	return " " + strings.Join(strings.Fields(s), " ") + " "
+}
+
+// nearestObjectives is up to n objectives sharing the most words of want
+// with their title, as "id (title)", most shared first, then by id.
+func nearestObjectives(objs map[string]Objective, want string, n int) []string {
+	words := strings.Fields(want)
+	type near struct {
+		id     string
+		shared int
+	}
+	var ns []near
+	for id, o := range objs {
+		have := titleKey(o.Title)
+		shared := 0
+		for _, w := range words {
+			if strings.Contains(have, " "+w+" ") {
+				shared++
+			}
+		}
+		if shared > 0 {
+			ns = append(ns, near{id, shared})
+		}
+	}
+	sort.Slice(ns, func(i, j int) bool {
+		if ns[i].shared != ns[j].shared {
+			return ns[i].shared > ns[j].shared
+		}
+		return ns[i].id < ns[j].id
+	})
+	var out []string
+	for i := 0; i < len(ns) && i < n; i++ {
+		out = append(out, fmt.Sprintf("%s (%s)", ns[i].id, objs[ns[i].id].Title))
+	}
+	return out
+}
+
+// Debits reports whether an event of this kind spends budget.
+func Debits(kind string) bool { return kind == KindFile || kind == KindPatch }
+
+// Validate is the check a version must pass to be written or read.
+func (o Objective) Validate() error { return o.validate() }
+
+func (o Objective) validate() error {
+	if o.V != 1 {
+		return fmt.Errorf("objective: version %d, want 1", o.V)
+	}
+	if strings.TrimSpace(o.Title) == "" {
+		return fmt.Errorf("objective: needs a title")
+	}
+	if o.Budget < 0 {
+		return fmt.Errorf("objective: budget %d is negative", o.Budget)
+	}
+	if o.Rank < 0 {
+		return fmt.Errorf("objective: rank %d is negative; 0 is unranked", o.Rank)
+	}
+	if o.WIP < 0 {
+		return fmt.Errorf("objective: wip %d is negative; 0 is no limit", o.WIP)
+	}
+	if o.Target != "" && !isDay(o.Target) {
+		return fmt.Errorf("objective: target %q is not a date, YYYY-MM-DD", o.Target)
+	}
+	if len(o.Milestones) > MaxMilestones {
+		return fmt.Errorf("objective: %d milestones, at most %d", len(o.Milestones), MaxMilestones)
+	}
+	named := map[string]bool{}
+	for _, m := range o.Milestones {
+		n := strings.ToLower(strings.TrimSpace(m.Name))
+		switch {
+		case n == "" || len(m.Name) > 200 || m.Name != strings.TrimSpace(m.Name):
+			return fmt.Errorf("objective: milestone %q: a name of 1 to 200 bytes, no space at either end", m.Name)
+		case named[n]:
+			return fmt.Errorf("objective: milestone %q is named twice", m.Name)
+		case m.Date != "" && !isDay(m.Date):
+			return fmt.Errorf("objective: milestone %q: date %q is not YYYY-MM-DD", m.Name, m.Date)
+		}
+		named[n] = true
+	}
+	if len(o.Refs) > MaxRefs {
+		return fmt.Errorf("objective: %d refs, at most %d", len(o.Refs), MaxRefs)
+	}
+	for sys, id := range o.Refs {
+		if !refSystemRe.MatchString(sys) {
+			return fmt.Errorf("objective: ref system %q: lowercase letters, digits and dashes, starting with a letter", sys)
+		}
+		if id == "" || len(id) > 200 || strings.ContainsAny(id, " \t\r\n") {
+			return fmt.Errorf("objective: ref %s=%q: an id of 1 to 200 bytes with no spaces", sys, id)
+		}
+	}
+	return nil
+}
+
+// personKey is the key a person signs with. Under a policy that is the
+// people table; under bare Keys (tests, single-fleet use) every key counts.
+func personKey(a Auth, id string) (ed25519.PublicKey, bool) {
+	switch p := a.(type) {
+	case *Policy:
+		s, ok := p.Doc.People[id]
+		if !ok {
+			return nil, false
+		}
+		k, err := sshsig.ParseAuthorizedKey(s)
+		return k, err == nil
+	case Keys:
+		return p.Key(id)
+	}
+	return nil, false
+}
+
+// objectiveKey is the key that may sign objectives as id at time at: a
+// person's own, or a personal agent's (DESIGN.md "Participating from a
+// personal agent"), whose delegation is current. Its versions read "<agent>@<person>", which is the via line. No
+// other agent qualifies, whatever roles it holds.
+func objectiveKey(a Auth, id string, at int64) (ed25519.PublicKey, bool) {
+	if k, ok := personKey(a, id); ok {
+		return k, true
+	}
+	p, ok := a.(*Policy)
+	if !ok {
+		return nil, false
+	}
+	d, ok := p.Doc.Agents[id]
+	if !ok || !d.Personal || d.Expires != 0 && at > d.Expires || d.RetiredAt != 0 && at > d.RetiredAt {
+		return nil, false
+	}
+	// Its person is in the policy: validation refuses an agent whose person
+	// is not, so a person who leaves takes their personal agents with them.
+	return p.Key(id)
+}
+
+// WriteObjective appends a version of objective id, signed by a person or
+// by a person's personal agent. Task agents cannot write objectives,
+// whatever roles they hold: setting what the fleet works toward, and what it
+// may spend, is a person's call.
+func (r Repo) WriteObjective(person Signer, id string, o Objective, a Auth, now int64) (string, error) {
+	return r.WriteObjectiveFrom(person, id, o, a, now, "", nil)
+}
+
+// fromTrailer marks, in a version's signed message, the system a sync
+// copied fields from and which fields: "Tafereel-From: linear target".
+const fromTrailer = "Tafereel-From: "
+
+// WriteObjectiveFrom is WriteObjective for a sync: from names the system
+// and fields the json names of the fields it set from that system, signed
+// in the message, so the sync can later tell each value it set from a
+// person's edit. The version's other fields are whatever stood.
+func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, now int64, from string, fields []string) (string, error) {
+	if !idRe.MatchString(id) {
+		return "", fmt.Errorf("objective: id %q invalid", id)
+	}
+	if err := o.validate(); err != nil {
+		return "", err
+	}
+	if now == 0 {
+		now = time.Now().Unix()
+	}
+	k, ok := objectiveKey(a, person.Agent, now)
+	if !ok || !k.Equal(person.Key.Public()) {
+		return "", fmt.Errorf("objective: %s is not a person in the policy, nor a person's personal agent; only people write objectives", person.Agent)
+	}
+	if why := OutOfScope(a, person.Agent, nil, Event{Objective: id}); why != "" {
+		return "", fmt.Errorf("objective: %s", why)
+	}
+	ref := ObjectivePrefix + id
+	parent := r.resolve(ref)
+	if parent != "" {
+		cur, err := r.objectivesAt(map[string]string{ref: parent}, a)
+		if err != nil {
+			return "", err
+		}
+		if u := cur[id].Unknown; len(u) > 0 {
+			return "", fmt.Errorf("objective %s carries fields this build does not know (%s); upgrade tafereel before editing it, or the edit would drop them", id, strings.Join(u, ", "))
+		}
+	}
+	body, _ := json.Marshal(o)
+	blob, err := r.git(string(body), "hash-object", "-w", "--stdin")
+	if err != nil {
+		return "", err
+	}
+	tree, err := r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	if err != nil {
+		return "", err
+	}
+	if now == 0 {
+		now = time.Now().Unix()
+	}
+	msg := "tafereel objective " + id + "\n"
+	if from != "" && len(fields) > 0 {
+		msg += "\n" + fromTrailer + from + " " + strings.Join(fields, " ") + "\n"
+	}
+	oid, err := r.signedCommit(person, strings.TrimSpace(tree), parent, msg, now)
+	if err != nil {
+		return "", err
+	}
+	old := parent
+	if old == "" {
+		old = zeroOID
+	}
+	if err := r.transact("update " + ref + " " + oid + " " + old); err != nil {
+		return "", fmt.Errorf("objective %s moved while writing: %w", id, err)
+	}
+	return oid, nil
+}
+
+// Objectives returns each objective's newest version signed by a person in
+// the current policy. A version signed by anyone else is skipped, so an
+// agent that pushes onto an objective's ref changes nothing; and authority is
+// judged against the current policy, so removing a person stops their
+// versions counting.
+func (r Repo) Objectives(a Auth) (map[string]Objective, error) {
+	tips, _, err := r.Tips(ObjectivePrefix)
+	if err != nil {
+		return nil, err
+	}
+	return r.objectivesAt(tips, a)
+}
+
+// objectivesAt is Objectives over tips already read; refs outside
+// ObjectivePrefix are ignored.
+func (r Repo) objectivesAt(tips map[string]string, a Auth) (map[string]Objective, error) {
+	out := map[string]Objective{}
+	refs := make([]string, 0, len(tips))
+	for ref := range tips {
+		if strings.HasPrefix(ref, ObjectivePrefix) {
+			refs = append(refs, ref)
+		}
+	}
+	sort.Strings(refs)
+	for _, ref := range refs {
+		list, err := r.git("", "rev-list", "--first-parent", tips[ref])
+		if err != nil {
+			return nil, err
+		}
+		oids := strings.Fields(list)
+		specs := make([]string, 0, 2*len(oids))
+		for _, o := range oids {
+			specs = append(specs, o, o+":objective.json")
+		}
+		objs, err := r.readObjects(specs)
+		if err != nil {
+			return nil, err
+		}
+		for i := 0; i+1 < len(objs); i += 2 {
+			if o, ok := checkObjective(strings.TrimPrefix(ref, ObjectivePrefix), objs[i], objs[i+1], a); ok {
+				out[strings.TrimPrefix(ref, ObjectivePrefix)] = o
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+// ObjectiveFrom is, field by field, what a sync from the named system last
+// set on objective id: for each field, its value in the newest valid version
+// whose trailer names it (WriteObjectiveFrom). set holds the json names of
+// the fields found.
+func (r Repo) ObjectiveFrom(id, from string, a Auth) (last Objective, set map[string]bool, err error) {
+	set = map[string]bool{}
+	ref := ObjectivePrefix + id
+	tip := r.resolve(ref)
+	if tip == "" {
+		return Objective{}, set, nil
+	}
+	list, err := r.git("", "rev-list", "--first-parent", tip)
+	if err != nil {
+		return Objective{}, set, err
+	}
+	oids := strings.Fields(list)
+	specs := make([]string, 0, 2*len(oids))
+	for _, o := range oids {
+		specs = append(specs, o, o+":objective.json")
+	}
+	objs, err := r.readObjects(specs)
+	if err != nil {
+		return Objective{}, set, err
+	}
+	for i := 0; i+1 < len(objs); i += 2 {
+		fields := trailerFields(objs[i].body, from)
+		if len(fields) == 0 {
+			continue
+		}
+		o, ok := checkObjective(id, objs[i], objs[i+1], a)
+		if !ok {
+			continue
+		}
+		for _, f := range fields {
+			if set[f] {
+				continue
+			}
+			set[f] = true
+			switch f {
+			case "target":
+				last.Target = o.Target
+			case "milestones":
+				last.Milestones = o.Milestones
+			}
+		}
+	}
+	return last, set, nil
+}
+
+// trailerFields are the fields a version's signed message says the named
+// system set ("Tafereel-From: linear target milestones").
+func trailerFields(commit []byte, from string) []string {
+	payload, _, _, _ := sshsig.SplitCommit(commit)
+	for _, line := range strings.Split(string(payload), "\n") {
+		if rest, ok := strings.CutPrefix(line, fromTrailer+from+" "); ok {
+			return strings.Fields(rest)
+		}
+	}
+	return nil
+}
+
+func checkObjective(id string, c, blob object, a Auth) (Objective, bool) {
+	payload, sig, committer, _ := sshsig.SplitCommit(c.body)
+	signer, at := parseIdent(committer)
+	if OutOfScope(a, signer, nil, Event{Objective: id}) != "" {
+		return Objective{}, false
+	}
+	key, err := sshsig.Verify(sig, "git", payload)
+	if err != nil {
+		return Objective{}, false
+	}
+	want, ok := objectiveKey(a, signer, at)
+	if !ok || !want.Equal(key) {
+		return Objective{}, false
+	}
+	var o Objective
+	if json.Unmarshal(blob.body, &o) != nil || o.validate() != nil {
+		return Objective{}, false
+	}
+	o.Unknown = unknownFields(blob.body)
+	return o, true
+}
+
+// Decision is something the fold raises for a person to answer.
+type Decision struct {
+	Objective string `json:"objective"`
+	Kind      string `json:"kind"` // "budget"
+	Why       string `json:"why"`
+}
+
+// Spend is an objective's debits counted by the fold.
+type Spend struct {
+	Spent  int `json:"spent"`
+	Budget int `json:"budget"`
+	Over   int `json:"over,omitempty"` // debiting events refused for budget
+}
+
+// CheckBudget refuses a debiting write that the fold would drop for budget,
+// before anything is written. A filing is charged to the objective it names;
+// any other event to its task's.
+func CheckBudget(st *State, e Event) error {
+	if !Debits(e.Kind) || st == nil {
+		return nil
+	}
+	objective := e.Objective
+	if t := st.Tasks[e.Task]; t != nil && e.Kind != KindFile {
+		objective = t.Objective
+	}
+	sp, ok := st.Spend[objective]
+	if objective == "" || !ok || sp.Budget == 0 || sp.Spent < sp.Budget {
+		return nil
+	}
+	return fmt.Errorf("%w: objective %s has spent %d of %d; a person must raise it", ErrOverBudget, objective, sp.Spent, sp.Budget)
+}
+
+// ErrOverBudget: a write would spend past its objective's budget.
+var ErrOverBudget = fmt.Errorf("over budget")
+
+// isDay reports whether s is a calendar date written YYYY-MM-DD.
+func isDay(s string) bool {
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
+}

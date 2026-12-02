@@ -1,0 +1,9 @@
+bin/
+*.key
+/keys
+/roots
+.env
+dist/
+/CLAUDE.local.md
+*.test
+*.out

@@ -1,0 +1,19 @@
+{
+  "name": "tafereel",
+  "owner": {
+    "name": "Justin Stimatze"
+  },
+  "description": "tafereel, the work tracker for agent fleets, in Claude Code",
+  "plugins": [
+    {
+      "name": "tafereel",
+      "source": "./claude-code",
+      "description": "tafereel's MCP server and a claim-to-release skill"
+    },
+    {
+      "name": "tafereel-view",
+      "source": "./claude-code-view",
+      "description": "A dim counts line above the prompt and a /tafereel pane of decisions waiting and what shipped"
+    }
+  ]
+}

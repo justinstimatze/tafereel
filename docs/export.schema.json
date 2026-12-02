@@ -1,0 +1,581 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tafereel.export/1",
+  "title": "tafereel workspace export",
+  "description": "The folded state of a tafereel workspace, for an agent building a view for a person. Read it with the `tafereel_export` MCP tool, or as JSON lines with `tafereel export` (CLI; tafereel.export.lines/1: a header line, then one `{\"objective\"|\"decision\"|\"task\": item}` a line, each item as defined here; see docs/building-views.md). The MCP tool defaults to summary detail and 50 tasks; the CLI to full detail and no limit. Every list is present and empty rather than null. Times are unix seconds. Adding a field keeps the version; removing, renaming or changing the meaning of one bumps it.",
+  "type": "object",
+  "required": [
+    "schema",
+    "detail",
+    "tip",
+    "omitted",
+    "totals",
+    "tasks",
+    "objectives",
+    "decisions"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "tafereel.export/1",
+      "description": "This document's shape and version."
+    },
+    "detail": {
+      "type": "string",
+      "enum": [
+        "summary",
+        "full"
+      ],
+      "description": "What each task carries. summary: every task field, with sections, contested, evidence and handoffs left empty and counts saying how many each holds. full: all of it. List in summary, then ask for the tasks a person opens in full."
+    },
+    "tip": {
+      "type": "string",
+      "description": "Hash of the ref tips this export was folded from. Two exports with the same tip are identical; a changed tip means something moved, so a view can poll it and refresh only then."
+    },
+    "omitted": {
+      "type": "integer",
+      "description": "Tasks that matched the filter but were left out by the limit. Non-zero means the view is partial: narrow the filter or raise the limit."
+    },
+    "waiting_on_main": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Ids of tasks waiting to be checked (Merged or Verify) whose cited commits the code checkout's main branch does not yet contain: no verifier can pass them until a promotion to main, which releases them all at once. Absent when none, or when the export was made without a code checkout."
+    },
+    "held_for_others": {
+      "type": "integer",
+      "description": "With a claimable filter: tasks that matched the rest of the filter but are assigned or delegated to someone else, so this agent may not claim them. Absent when zero."
+    },
+    "totals": {
+      "type": "object",
+      "required": [
+        "open",
+        "ready",
+        "claimed",
+        "done",
+        "closed"
+      ],
+      "properties": {
+        "open": {
+          "type": "integer",
+          "description": "Tasks filed, not queued."
+        },
+        "ready": {
+          "type": "integer",
+          "description": "Tasks queued for an agent."
+        },
+        "claimed": {
+          "type": "integer",
+          "description": "Tasks an agent is working on."
+        },
+        "done": {
+          "type": "integer",
+          "description": "Tasks a verifier passed."
+        },
+        "closed": {
+          "type": "integer",
+          "description": "Tasks ended without Done."
+        }
+      },
+      "description": "Every task in the workspace by status, not narrowed by the filter or the limit: what a status line or a header shows, from the same call that lists a filtered few."
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/task"
+      },
+      "description": "Matching tasks: claimed first, then ready by priority (highest first), then open by id, then done and closed newest first. A limit therefore cuts the oldest finished work first."
+    },
+    "objectives": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/objective"
+      },
+      "description": "Objectives by id, with what all their tasks have spent and finished. Unfiltered, every objective in the workspace; filtered, only those with a task the filter matched, listed or cut by the limit."
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decision"
+      },
+      "description": "Questions waiting on a person: an objective's, such as one that has run out of budget, then every unfinished task whose verdict stopped counting with some of its work fenced out (kind fenced), then every unanswered question on an unfinished task, newest first, whatever the filter."
+    }
+  },
+  "$defs": {
+    "task": {
+      "type": "object",
+      "required": [
+        "id",
+        "status",
+        "status_name",
+        "filed_by",
+        "sections",
+        "contested",
+        "evidence",
+        "handoffs",
+        "comments",
+        "title",
+        "counts"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The task's id, as every command takes it."
+        },
+        "key": {
+          "type": "string",
+          "description": "The task's short name, such as ACME-4132, if it has one; every command takes it in place of the id."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "ready",
+            "claimed",
+            "done",
+            "closed"
+          ],
+          "description": "open: filed, not queued. ready: queued for an agent to claim. claimed: an agent holds the lease and is working on it. done: a verifier passed it against its done-when. closed: ended without being done; closed_as and closed say how and why."
+        },
+        "objective": {
+          "type": "string",
+          "description": "The objective it serves, if any."
+        },
+        "priority": {
+          "type": "integer",
+          "description": "Queue priority while ready or claimed; higher is picked first."
+        },
+        "holder": {
+          "type": "string",
+          "description": "While claimed: the agent holding the lease."
+        },
+        "expires": {
+          "type": "integer",
+          "description": "While claimed: when the lease runs out unless renewed."
+        },
+        "doing": {
+          "type": "string",
+          "description": "While claimed: the holder's current step, one line, from its last renew that named one."
+        },
+        "doing_at": {
+          "type": "integer",
+          "description": "While claimed: when that step was written, unix seconds; a renew without a step leaves it."
+        },
+        "filed_by": {
+          "type": "string",
+          "description": "Who filed the task (an agent or a person)."
+        },
+        "last_at": {
+          "type": "integer",
+          "description": "When anything last happened to the task, other than its verdict."
+        },
+        "source": {
+          "type": "string",
+          "description": "For a task derived from a red check, a stale PR or a gaps file: the gap it came from."
+        },
+        "title": {
+          "type": "string",
+          "description": "The spec's first line, cut to 120 characters with an ellipsis: what to show in a list."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Questions asked on the task, Q1 first, numbered in the fold's order; an unanswered one is open. Present and empty when none was asked.",
+          "items": {
+            "type": "object",
+            "required": ["n", "id", "by", "at", "text"],
+            "properties": {
+              "n": { "type": "integer", "description": "Its number: Q<n>." },
+              "id": { "type": "string", "description": "The ask event; an answer may name it instead of Q<n>." },
+              "by": { "type": "string", "description": "The agent that asked." },
+              "at": { "type": "integer", "description": "When it was asked, unix seconds." },
+              "text": { "type": "string", "description": "The question." },
+              "to": { "type": "string", "description": "Who should answer it." },
+              "check": { "type": "string", "description": "The claim of the done-when line the ask calls a defective check; verify waits while it is open." },
+              "answer": { "$ref": "#/$defs/entry", "description": "The answer, once given." }
+            }
+          }
+        },
+        "status_name": {
+          "type": "string",
+          "description": "The workspace workflow's name for where the task stands, such as Todo, In Review or Canceled: the last named status set, or once it has ended the Done status or the closed status recording its outcome. The workflow is the policy's statuses, or Linear's default set."
+        },
+        "overdue_hours": {
+          "type": "integer",
+          "description": "Hours, rounded up, the task has sat in its status past that status's wait limit (wait_hours, else the shortest sla_hours on its exits). Absent when within the limit, when the status has none, or when the export had no clock."
+        },
+        "fields": {
+          "type": "object",
+          "description": "Scalar fields set by fields events, by name: priority (none, urgent, high, medium, low), assignee (a person or an agent in the workspace policy: a person means their fleet), delegate (an agent, <agent>@<person>), cycle, project, milestone, parent, due (YYYY-MM-DD), start (YYYY-MM-DD; next does not offer the task before it), estimate. Absent when none is set.",
+          "additionalProperties": { "type": "string" }
+        },
+        "lists": {
+          "type": "object",
+          "description": "List fields, each sorted: labels, related, blocks, blocked-by (task ids or short names), links (URLs). Absent when none is set.",
+          "additionalProperties": { "type": "array", "items": { "type": "string" } }
+        },
+        "done_at": {
+          "type": "integer",
+          "description": "When the verifier passed it: the date it shipped."
+        },
+        "counts": {
+          "$ref": "#/$defs/counts",
+          "description": "How many sections, contests, evidence entries and handoffs the task holds, in either detail."
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          },
+          "description": "The task's text in reading order: spec, done-when, then the rest by name. Each is its current version. Empty in summary detail."
+        },
+        "contested": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/contest"
+          },
+          "description": "Edits made on a stale version of a section, kept beside the current one until someone resolves them. A person may be asked to pick. Empty in summary detail."
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          },
+          "description": "What workers reported as proof, oldest first: test runs, benchmarks, commits, PRs. Release notes are written from this. Empty in summary detail."
+        },
+        "handoffs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/entry"
+          },
+          "description": "Notes left for whoever works on it next, oldest first. Empty in summary detail."
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/comment"
+          },
+          "description": "Plain discussion on the task, oldest first in the fold's order: a decision, a note to a person, a reply. Append-only; none is edited or deleted. Empty in summary detail."
+        },
+        "done": {
+          "$ref": "#/$defs/verdict",
+          "description": "The verifier's pass, when the task is done."
+        },
+        "not_done": {
+          "type": "string",
+          "description": "Why a recorded verdict does not count (for example, done-when changed after it)."
+        },
+        "closed": {
+          "$ref": "#/$defs/entry",
+          "description": "The close: who ended the task without Done, when, and why."
+        },
+        "closed_as": {
+          "type": "string",
+          "description": "How it was closed, such as duplicate or wontfix."
+        },
+        "held": {
+          "$ref": "#/$defs/entry",
+          "description": "A person's hold standing on the task: who stopped its work, when and why. Its holder may only release it, and nobody may claim it, until the hold is lifted."
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "name",
+        "text",
+        "by",
+        "at",
+        "id",
+        "versions"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The section's name: spec, done-when, or any other a filer gave."
+        },
+        "text": {
+          "type": "string",
+          "description": "Its current text, Markdown."
+        },
+        "by": {
+          "type": "string",
+          "description": "Who wrote this version."
+        },
+        "at": {
+          "type": "integer",
+          "description": "When this version was written."
+        },
+        "id": {
+          "type": "string",
+          "description": "The event that wrote it. An edit names this as the version it was based on."
+        },
+        "versions": {
+          "type": "integer",
+          "description": "How many versions the section has had, this one included."
+        }
+      }
+    },
+    "contest": {
+      "type": "object",
+      "required": [
+        "section",
+        "current",
+        "proposed",
+        "base"
+      ],
+      "properties": {
+        "section": {
+          "type": "string",
+          "description": "The contested section."
+        },
+        "current": {
+          "type": "string",
+          "description": "Id of the version that was current when the edit arrived."
+        },
+        "proposed": {
+          "$ref": "#/$defs/version",
+          "description": "The competing edit."
+        },
+        "base": {
+          "type": "string",
+          "description": "Id of the stale version the editor read."
+        },
+        "task": {
+          "type": "string",
+          "description": "The task the contest is on; set only where a contest is listed apart from its task, as in show -for."
+        }
+      }
+    },
+    "version": {
+      "type": "object",
+      "required": [
+        "id",
+        "by",
+        "at",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The event that wrote it."
+        },
+        "by": {
+          "type": "string",
+          "description": "Who wrote it."
+        },
+        "at": {
+          "type": "integer",
+          "description": "When it was written."
+        },
+        "text": {
+          "type": "string",
+          "description": "Its text, Markdown."
+        },
+        "supersedes": {
+          "type": "string",
+          "description": "Id of the version it replaced."
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": [
+        "id",
+        "by",
+        "at",
+        "text"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The event that wrote it."
+        },
+        "by": {
+          "type": "string",
+          "description": "Who wrote it."
+        },
+        "at": {
+          "type": "integer",
+          "description": "When it was written."
+        },
+        "text": {
+          "type": "string",
+          "description": "What it says, Markdown."
+        },
+        "ref": {
+          "type": "string",
+          "description": "What it points at outside the text: a commit, a PR or a check run."
+        },
+        "spent": {
+          "type": "object",
+          "description": "Evidence only: what the agent reports the work cost, its own account.",
+          "properties": {
+            "tokens": {"type": "integer", "minimum": 0, "description": "Model tokens."},
+            "microusd": {"type": "integer", "minimum": 0, "description": "Dollars, in millionths."}
+          }
+        }
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "required": [
+        "id",
+        "by",
+        "at",
+        "checked"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The verify event."
+        },
+        "by": {
+          "type": "string",
+          "description": "The verifier."
+        },
+        "at": {
+          "type": "integer",
+          "description": "When it passed: the date a task shipped, for release notes."
+        },
+        "checked": {
+          "type": "string",
+          "description": "Id of the done-when version it checked."
+        }
+      }
+    },
+    "objective": {
+      "type": "object",
+      "required": [
+        "id",
+        "title",
+        "spent",
+        "tasks",
+        "done"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The objective's id."
+        },
+        "title": {
+          "type": "string",
+          "description": "Its title, set by a person."
+        },
+        "intent": {
+          "type": "string",
+          "description": "What it is for, in a person's words."
+        },
+        "target": {"type": "string", "format": "date", "description": "The day, YYYY-MM-DD, it aims to land by."},
+        "rank": {"type": "integer", "minimum": 1, "description": "Its place in the fleet's focus, set by a person: next offers rank 1's tasks first, then 2's; absent means unranked, after every ranked objective."},
+        "wip": {"type": "integer", "minimum": 1, "description": "How many of its tasks may be claimed at once before next offers no more of them, set by a person; absent means no limit."},
+        "milestones": {"type": "array", "description": "Its dated stops, in date order; tasks name one in their milestone field.", "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "description": "The milestone's name, as a task's milestone field holds it."}, "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD; absent when undated."}}}},
+        "budget": {
+          "type": "integer",
+          "description": "How many filings and edits its tasks may make in all; absent means no limit."
+        },
+        "refs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The record it mirrors in each other system, by that system's own id: notion for a Notion page, linear for a Linear project. Join on these, never on titles. Absent when it names none."
+        },
+        "spent": {
+          "type": "integer",
+          "description": "Filings and edits counted so far."
+        },
+        "over": {
+          "type": "integer",
+          "description": "Writes refused because the budget ran out."
+        },
+        "tasks": {
+          "type": "integer",
+          "description": "Tasks filed under it."
+        },
+        "done": {
+          "type": "integer",
+          "description": "Of those, how many are done."
+        },
+        "matched": {
+          "type": "integer",
+          "description": "In a filtered export, how many of its tasks the filter matched before the limit cut any: what a window shipped under it, without listing every task. Absent when unfiltered or none matched."
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": [
+        "objective",
+        "kind",
+        "why"
+      ],
+      "properties": {
+        "objective": {
+          "type": "string",
+          "description": "The objective it concerns."
+        },
+        "kind": {
+          "type": "string",
+          "description": "What is being asked: budget, fenced for a task whose verdict stopped counting with work fenced out, or question for a task's open question."
+        },
+        "why": {
+          "type": "string",
+          "description": "Why a person is needed, in plain words; a question's text."
+        },
+        "task": {"type": "string", "description": "The task of a question or a fenced decision."},
+        "key": {"type": "string", "description": "That task's short name, such as ACME-4132."},
+        "q": {"type": "string", "description": "A question's number, Q<n>, as tafereel_question's answers takes it."},
+        "to": {"type": "string", "description": "Who a question asks, when the asker named someone."},
+        "by": {"type": "string", "description": "Who asked a question."},
+        "at": {"type": "integer", "description": "When a question was asked."}
+      }
+    },
+    "comment": {
+      "type": "object",
+      "required": ["id", "by", "at", "text"],
+      "properties": {
+        "id": { "type": "string", "description": "The comment event; a reply names it as reply_to." },
+        "by": { "type": "string", "description": "The agent that wrote it." },
+        "at": { "type": "integer", "description": "When it was written, unix seconds." },
+        "text": { "type": "string", "description": "What it says, Markdown." },
+        "mentions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "People, members or agents it names, by id. Each was in the workspace policy when written. Absent when none."
+        },
+        "reply_to": { "type": "string", "description": "The id of the comment on the same task it answers. Absent when it starts a thread." }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "sections",
+        "contested",
+        "evidence",
+        "handoffs",
+        "comments"
+      ],
+      "properties": {
+        "sections": {
+          "type": "integer",
+          "description": "Sections the task has."
+        },
+        "contested": {
+          "type": "integer",
+          "description": "Edits waiting to be resolved."
+        },
+        "evidence": {
+          "type": "integer",
+          "description": "Evidence entries."
+        },
+        "handoffs": {
+          "type": "integer",
+          "description": "Handoff notes."
+        },
+        "comments": {
+          "type": "integer",
+          "description": "Comments."
+        }
+      }
+    }
+  }
+}

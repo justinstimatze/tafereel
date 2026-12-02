@@ -1,0 +1,453 @@
+package kernel
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+)
+
+// ErrBadFiling: a filing names things that do not exist. Its message lists
+// every reason at once.
+var ErrBadFiling = errors.New("filing refused")
+
+// CheckFiling refuses a filing that would send workers after things that
+// are not there, before it is written, with every reason at once:
+//
+//   - the task id is already filed;
+//   - it names an objective no person has written;
+//   - its "related" section names a task that is not filed (ids, one per
+//     line or comma-separated);
+//   - its "scope" section names a path that does not exist under codeRoot
+//     (one repo-relative path or glob per line).
+//
+// codeRoot is the checkout the work happens in. When it is "", the path
+// check is unavailable and passes, and the note says so; the other checks
+// need only the workspace.
+//
+// A filing under no objective is allowed: requiring one would impose a way
+// of working. When objectives exist, the note names them, so the filer can
+// retarget if one fits.
+func CheckFiling(st *State, objs map[string]Objective, e Event, codeRoot string) (note string, err error) {
+	if e.Kind != KindFile {
+		return "", nil
+	}
+	var why []string
+	if st != nil && st.Tasks[e.Task] != nil {
+		why = append(why, fmt.Sprintf("task %s is already filed", e.Task))
+	}
+	if e.Objective != "" {
+		if _, err := ObjectiveRef(objs, e.Objective); err != nil {
+			why = append(why, err.Error())
+		}
+	}
+	var unfiled []string
+	for _, id := range fields(e.Sections["related"]) {
+		if st == nil || st.Tasks[id] == nil {
+			unfiled = append(unfiled, id)
+		}
+	}
+	if len(unfiled) > 2 {
+		// Prose, most likely: one reason, with the form, beats one per word.
+		why = append(why, fmt.Sprintf("related holds task ids only, one per line or comma-separated, and %d of its words are not filed tasks; say why in spec", len(unfiled)))
+	} else {
+		for _, id := range unfiled {
+			why = append(why, fmt.Sprintf("related task %s is not filed", id))
+		}
+	}
+	var notes []string
+	if e.Objective == "" && len(objs) > 0 {
+		var ids []string
+		for id := range objs {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		if len(ids) > 5 {
+			ids = append(ids[:5], fmt.Sprintf("and %d more", len(objs)-5))
+		}
+		notes = append(notes, "filed under no objective; open objectives: "+strings.Join(ids, ", "))
+	}
+	scope := lines(e.Sections["scope"])
+	switch {
+	case len(scope) == 0:
+	case codeRoot == "":
+		notes = append(notes, "scope paths not checked: no code checkout given")
+	default:
+		for _, p := range scope {
+			if why1 := CheckPath(codeRoot, "scope", p); why1 != "" {
+				why = append(why, why1)
+			}
+		}
+	}
+	note = strings.Join(notes, "; ")
+	if len(why) > 0 {
+		sort.Strings(why)
+		return note, &Refusal{Kind: ErrBadFiling, Reasons: why}
+	}
+	return note, nil
+}
+
+// ErrNoDoneWhen: a task without a done-when cannot be queued for a worker.
+var ErrNoDoneWhen = errors.New("no done-when")
+
+// CheckReady refuses to queue a task that is not filed, is closed or done,
+// or has no done-when checklist. A rough idea can be filed without one, so a
+// planner can capture it now and shape it later; it cannot reach a worker
+// until a verifier would have something to pass.
+func CheckReady(st *State, task string) error {
+	t := st.Tasks[task]
+	switch {
+	case t == nil:
+		return fmt.Errorf("task %s is not filed", task)
+	case t.Done != nil || t.Closed != nil:
+		return fmt.Errorf("task %s has ended", task)
+	case t.Sections["done-when"] == nil || strings.TrimSpace(t.Sections["done-when"].Current.Text) == "":
+		return fmt.Errorf("%w: task %s cannot be queued until a patch adds one", ErrNoDoneWhen, task)
+	case doneWhenItems(t.Sections["done-when"].Current.Text) == 0:
+		return fmt.Errorf("%w: task %s's done-when has no checklist line, so no verifier could pass it; write each check as '- [ ] <claim>'", ErrNoDoneWhen, task)
+	}
+	return nil
+}
+
+// Roots is each code checkout codeRoot names. A fleet whose work spans
+// repositories gives several, separated by the path-list separator (":" on
+// Unix), as PATH is; a commit is checked in whichever of them has it.
+func Roots(codeRoot string) []string {
+	var out []string
+	for _, r := range filepath.SplitList(codeRoot) {
+		if r != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// CheckPath says what is wrong with p, a path or glob that what (scope, or
+// a done-when citation) names in the code checkouts codeRoot names; "" when
+// it resolves in any of them.
+func CheckPath(codeRoot, what, p string) string {
+	clean := filepath.Clean(p)
+	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return fmt.Sprintf("%s path %s is outside the checkout", what, p)
+	}
+	why := ""
+	for _, root := range Roots(codeRoot) {
+		if why = checkPathIn(root, what, p, clean); why == "" {
+			return ""
+		}
+	}
+	return why
+}
+
+func checkPathIn(root, what, p, clean string) string {
+	full := filepath.Join(root, clean)
+	if strings.ContainsAny(clean, "*?[") {
+		m, err := filepath.Glob(full)
+		if err != nil {
+			return fmt.Sprintf("%s pattern %s is malformed", what, p)
+		}
+		if len(m) == 0 {
+			return fmt.Sprintf("%s pattern %s matches nothing", what, p)
+		}
+		return ""
+	}
+	if _, err := os.Stat(full); err != nil {
+		return fmt.Sprintf("%s path %s does not exist", what, p)
+	}
+	return ""
+}
+
+// PathAt says a code checkout codeRoot names has p in commit oid, so a
+// citation pinned to a commit resolves even after the file moved or was
+// deleted. Only the checkout that has the commit can say yes.
+func PathAt(codeRoot, oid, p string) bool {
+	for _, root := range Roots(codeRoot) {
+		if _, err := (Repo{Dir: root}).git("", "cat-file", "-e", oid+":"+filepath.ToSlash(filepath.Clean(p))); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func lines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "- "))
+		if l != "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func fields(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '\n' || r == ' ' || r == '\t' })
+}
+
+// ErrBadRef: evidence cites a commit the code checkout does not have.
+var ErrBadRef = errors.New("evidence ref refused")
+
+// CheckEvidenceRef checks what a ref can be checked against before it is
+// written: a cited commit must exist in the code checkout, so a made-up oid
+// cannot make evidence look more checkable than honest evidence without one.
+// A commit no checkout has is looked for again after one fetch of each
+// checkout's origin. A run, or a commit with no checkout given, cannot be checked here; it
+// passes, and the note says so. Either way a verifier opens the ref itself.
+func CheckEvidenceRef(e Event, codeRoot string) (note string, err error) {
+	if e.Kind != KindEvidence || e.Ref == "" {
+		return "", nil
+	}
+	oid, isCommit := strings.CutPrefix(e.Ref, "commit:")
+	switch {
+	case !isCommit:
+		return "run refs are not checked by tafereel; a verifier opens the run", nil
+	case codeRoot == "":
+		return "commit not checked: no code checkout given", nil
+	}
+	has := func(root string) bool {
+		_, err := (Repo{Dir: root}).git("", "cat-file", "-e", oid+"^{commit}")
+		return err == nil
+	}
+	roots := Roots(codeRoot)
+	if slices.ContainsFunc(roots, has) {
+		return "", nil
+	}
+	// The commit is often pushed and only not fetched yet: fetch each
+	// checkout's origin once and look again, so the agent need not.
+	for _, root := range roots {
+		if fetchOrigin(root) && has(root) {
+			return "", nil
+		}
+	}
+	return "", fmt.Errorf("%w: commit %s is not in the checkout at %s", ErrBadRef, oid, codeRoot)
+}
+
+// OffMain is each commit t cites, in an evidence ref or as a done-when
+// line's typed commit: citation, that the default branch
+// of the code checkout at codeRoot does not contain, and that branch:
+// origin's HEAD, else origin/main, else main. With no checkout or none of
+// those branches the check is unavailable: branch is "" and nothing is off.
+func OffMain(t *Task, codeRoot string) (branch string, off []string) {
+	if t == nil {
+		return "", nil
+	}
+	branch, offSet := offBranch(codeRoot, citedCommits(t))
+	for _, oid := range citedCommits(t) {
+		if offSet[oid] && !slices.Contains(off, oid) {
+			off = append(off, oid)
+		}
+	}
+	return branch, off
+}
+
+// citedCommits is each commit t cites, in evidence order then done-when
+// order, repeats kept.
+func citedCommits(t *Task) []string {
+	var cited []string
+	for _, e := range t.Evidence {
+		if oid, ok := strings.CutPrefix(e.Ref, "commit:"); ok {
+			cited = append(cited, oid)
+		}
+	}
+	if dw := t.Sections["done-when"]; dw != nil {
+		for _, line := range strings.Split(dw.Current.Text, "\n") {
+			if kind, oid, ok := Citation(line); ok && kind == "commit" {
+				cited = append(cited, oid)
+			}
+		}
+	}
+	return cited
+}
+
+// offBranch says which of oids the default branch of the checkout that has
+// each does not contain, and the first checkout's branch. A commit no
+// checkout has is off. With no checkout, or none with a branch, branch is ""
+// and nothing is off: the check is unavailable.
+func offBranch(codeRoot string, oids []string) (branch string, off map[string]bool) {
+	left := oids
+	for _, root := range Roots(codeRoot) {
+		b, found, offHere := offBranchIn(root, left)
+		if b == "" {
+			continue
+		}
+		if branch == "" {
+			branch, off = b, map[string]bool{}
+		}
+		var rest []string
+		for _, oid := range left {
+			switch {
+			case !found[oid]:
+				rest = append(rest, oid)
+			case offHere[oid]:
+				off[oid] = true
+			}
+		}
+		left = rest
+	}
+	for _, oid := range left {
+		if branch != "" {
+			off[oid] = true // in no checkout: not on any main
+		}
+	}
+	return branch, off
+}
+
+// offBranchIn resolves one checkout's default branch (origin's HEAD, else
+// origin/main, else main) and says which of oids it has and which of those
+// the branch lacks, in two git calls however many oids there are: one to
+// name each, one to list what they reach that the branch does not. With no
+// branch, branch is "".
+func offBranchIn(root string, oids []string) (branch string, found, off map[string]bool) {
+	code := Repo{Dir: root}
+	for _, b := range []string{"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/heads/main"} {
+		if _, err := code.git("", "rev-parse", "--verify", "-q", b+"^{commit}"); err == nil {
+			branch = b
+			break
+		}
+	}
+	found, off = map[string]bool{}, map[string]bool{}
+	if branch == "" || len(oids) == 0 {
+		return branch, found, off
+	}
+	// cat-file answers one line per input line, in order: the full oid and
+	// its type, or the input and "missing".
+	names, _ := code.git(strings.Join(oids, "\n")+"\n", "cat-file", "--batch-check=%(objectname) %(objecttype)")
+	lines := strings.Split(strings.TrimRight(names, "\n"), "\n")
+	full := map[string]string{}
+	var known []string
+	for i, oid := range oids {
+		if i < len(lines) {
+			if f, typ, _ := strings.Cut(lines[i], " "); typ == "commit" {
+				found[oid] = true
+				full[oid] = f
+				known = append(known, f)
+			}
+		}
+	}
+	if len(known) == 0 {
+		return branch, found, off
+	}
+	ahead, err := code.git("", append(append([]string{"rev-list"}, known...), "--not", branch)...)
+	if err != nil {
+		for oid := range found {
+			off[oid] = true
+		}
+		return branch, found, off
+	}
+	notOnMain := map[string]bool{}
+	for _, c := range strings.Fields(ahead) {
+		notOnMain[c] = true
+	}
+	for oid, f := range full {
+		if notOnMain[f] && !contentOn(code, branch, f) {
+			off[oid] = true
+		}
+	}
+	return branch, found, off
+}
+
+// contentOn says whether branch already holds everything commit and its
+// history change: merging commit into branch leaves branch's tree as it
+// is. A squash merge lands a pull request's commits as one new commit, so
+// the branch commits an agent cited are not on main, yet their work is.
+// A change main later reverted, or edited over, reads as not on main, and
+// so does a commit that changes nothing, whose work cannot be told apart.
+// The merge writes its tree into the checkout's objects, unreferenced.
+func contentOn(code Repo, branch, commit string) bool {
+	own, err := code.git("", "rev-parse", commit+"^{tree}", commit+"^^{tree}")
+	if trees := strings.Fields(own); err != nil || len(trees) != 2 || trees[0] == trees[1] {
+		return false
+	}
+	merged, err := code.git("", "merge-tree", "--write-tree", "--no-messages", branch, commit)
+	if err != nil {
+		return false
+	}
+	tree, err := code.git("", "rev-parse", branch+"^{tree}")
+	if err != nil {
+		return false
+	}
+	first, _, _ := strings.Cut(merged, "\n")
+	return strings.TrimSpace(first) == strings.TrimSpace(tree)
+}
+
+// WaitingOnMain is, sorted, each task waiting to be checked (Merged or
+// Verify) that cites a commit the default branch of the checkout at
+// codeRoot lacks: work no verifier can pass until a promotion to main,
+// which releases them all at once. Empty with no checkout. It asks git
+// twice for every task's commits together (offBranch).
+func WaitingOnMain(st *State, codeRoot string) []string {
+	cited := map[string][]string{}
+	var all []string
+	for id, t := range st.Tasks {
+		if t.Done != nil || t.Closed != nil || !checking(t) {
+			continue
+		}
+		if c := citedCommits(t); len(c) > 0 {
+			cited[id] = c
+			all = append(all, c...)
+		}
+	}
+	branch, off := offBranch(codeRoot, all)
+	if branch == "" {
+		return nil
+	}
+	var out []string
+	for id, c := range cited {
+		if slices.ContainsFunc(c, func(oid string) bool { return off[oid] }) {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ReserveTask makes task's id this filer's before its filing is written.
+// It creates the task's head with a filed marker, a ref transaction
+// conditioned on the head's absence and pushed to the remote with it, so of
+// two clones filing one id only one gets it. The other is refused naming
+// the winner before its text is written anywhere, where the fold would
+// otherwise keep it only as an orphan. A retry by the same filer passes.
+func (r Repo) ReserveTask(s Signer, task string, now int64, keys Auth) error {
+	if !idRe.MatchString(task) {
+		return fmt.Errorf("task id %q invalid", task)
+	}
+	if taken, err := r.filedFirst(s, task, keys); taken {
+		return err
+	}
+	m, err := r.marker(s, "", Lease{Task: task, State: "filed", Holder: s.Agent}, now)
+	if err != nil {
+		return err
+	}
+	err = r.transact("create " + HeadPrefix + task + " " + m)
+	if !errors.Is(err, ErrMoved) {
+		return err
+	}
+	// Lost to a clone this one had not synced: read who won.
+	_, _ = r.Sync()
+	if taken, why := r.filedFirst(s, task, keys); taken && why != nil {
+		return why
+	}
+	return err
+}
+
+// filedFirst reports whether task's id is already held, and the refusal if
+// someone other than s holds it.
+func (r Repo) filedFirst(s Signer, task string, keys Auth) (bool, error) {
+	head := r.headOf(task)
+	if head == "" {
+		return false, nil
+	}
+	l, err := r.readLease(head, keys)
+	if err == nil && l.State == "filed" && l.Holder == s.Agent {
+		return true, nil
+	}
+	who := ""
+	if err == nil && l.State == "filed" {
+		who = " by " + l.Holder
+	}
+	return true, &Refusal{Kind: ErrBadFiling, Reasons: []string{
+		fmt.Sprintf("task %s is already filed%s; file yours under another id", task, who)}}
+}

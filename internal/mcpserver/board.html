@@ -5,29 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tafereel</title>
 <style>
-  :root { color-scheme: light dark; --fg: light-dark(#1a1a1a, #ececec); --dim: light-dark(#666, #9a9a9a);
-    --line: light-dark(#e3e3e3, #333); --accent: light-dark(#a3470f, #f0a060); }
-  body { margin: 0; padding: 12px 14px; font: 14px/1.45 var(--font-sans, system-ui, sans-serif); color: var(--fg); background: transparent; }
-  h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; }
-  h2:first-child { margin-top: 0; }
+  :root { color-scheme: light dark;
+    --fg: var(--color-text-primary, light-dark(#1a1a1a, #ececec));
+    --dim: var(--color-text-secondary, light-dark(#6b6b6b, #9a9a9a));
+    --line: var(--color-border-primary, light-dark(#e6e6e6, #2e2e2e));
+    --accent: light-dark(#a3470f, #e8995c); }
+  body { margin: 0; padding: 4px 2px 8px; font: 13.5px/1.4 var(--font-sans, system-ui, sans-serif); color: var(--fg); background: transparent; }
+  .stats { display: flex; gap: 8px; margin-bottom: 14px; }
+  .stat { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .stat b { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; }
+  .stat span { color: var(--dim); font-size: 12px; }
+  .stat.hot b { color: var(--accent); }
+  h2 { font-size: 13px; font-weight: 600; margin: 16px 0 4px; }
+  h2 small { color: var(--dim); font-weight: 400; margin-left: 4px; }
   ul { list-style: none; margin: 0; padding: 0; }
-  li { padding: 6px 0; border-top: 1px solid var(--line); }
+  li { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
   li:first-child { border-top: 0; }
-  .meta { color: var(--dim); font-size: 12px; }
-  .key { font-family: ui-monospace, monospace; font-size: 12px; color: var(--accent); }
-  .totals { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--dim); font-size: 12px; }
-  .totals b { color: var(--fg); font-weight: 600; }
-  .empty { color: var(--dim); font-style: italic; }
-  .obj { margin-top: 6px; font-weight: 600; font-size: 13px; }
+  .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { display: block; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r { flex: none; color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .key { font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--accent); }
+  .more { color: var(--dim); font-size: 12px; padding-top: 6px; }
+  .empty { color: var(--dim); }
 </style>
 </head>
 <body>
-<h2>Waiting on you</h2>
-<ul id="decisions"><li class="empty">Loading…</li></ul>
-<h2>Shipped</h2>
-<div id="shipped"><p class="empty">Loading…</p></div>
-<h2>All tasks</h2>
-<div id="totals" class="totals"></div>
+<div class="stats" id="stats"></div>
+<div id="sections"><p class="empty">Loading…</p></div>
 <script>
 // An MCP App (ext-apps 2026-01-26): the host hands this page the result of
 // tafereel_export; the page renders it and never fetches anything itself.
@@ -64,58 +68,78 @@ function exportOf(result) {
   }
   return null;
 }
+// row is one task on one line: its title (all of it on hover), an optional
+// muted line under it, and a muted note on the right.
+// The key and a note go on a muted line under the title, so the title
+// keeps the width.
+function row(title, key, sub, right) {
+  const li = el("li");
+  const t = el("div", "t", title);
+  t.title = title + (key ? "\n" + key : "");
+  const line = el("span", "sub");
+  if (key) line.append(el("span", "key", key));
+  if (key && sub) line.append(" · ");
+  if (sub) line.append(sub);
+  if (key || sub) t.append(line);
+  li.append(t);
+  if (right) li.append(el("div", "r", right));
+  return li;
+}
+// section lists the first shown items; count is how many the workspace
+// holds, which may be more than this export carries.
+function section(into, title, count, items, shown, empty) {
+  if (!items.length && !empty) return;
+  const h = el("h2", "", title);
+  h.append(el("small", "", String(count)));
+  into.append(h);
+  const ul = el("ul");
+  if (!items.length) ul.append(el("li", "empty", empty));
+  for (const li of items.slice(0, shown)) ul.append(li);
+  into.append(ul);
+  const n = Math.min(items.length, shown);
+  if (count > n) into.append(el("div", "more", "+" + (count - n) + " more"));
+}
+function stat(into, n, label, hot) {
+  const d = el("div", "stat" + (hot && n ? " hot" : ""));
+  d.append(el("b", "", String(n)), el("span", "", label));
+  into.append(d);
+}
 function render(ex) {
-  const dl = document.getElementById("decisions");
-  dl.replaceChildren();
+  const tasks = ex.tasks || [];
+  const totals = ex.totals || {};
   const ds = ex.decisions || [];
-  if (!ds.length) dl.append(el("li", "empty", "Nothing waits on you."));
-  for (const d of ds) {
-    const li = el("li");
-    li.append(el("div", "", d.why || d.kind || "a decision"));
-    const m = el("div", "meta");
-    if (d.key || d.task) m.append(el("span", "key", (d.key || d.task) + (d.q ? " Q" + d.q : "")), " ");
-    m.append([d.by, ago(d.at)].filter(Boolean).join(" · "));
-    li.append(m);
-    dl.append(li);
-  }
-  const sh = document.getElementById("shipped");
-  sh.replaceChildren();
-  const done = (ex.tasks || []).filter(t => t.done_at).sort((a, b) => b.done_at - a.done_at);
-  if (!done.length) sh.append(el("p", "empty", "Nothing shipped in this window."));
+  const working = tasks.filter(t => t.status === "claimed");
+  const next = tasks.filter(t => t.status === "ready").sort((a, b) => (a.priority || 9) - (b.priority || 9));
+  const done = tasks.filter(t => t.done_at).sort((a, b) => b.done_at - a.done_at);
+
+  const st = document.getElementById("stats");
+  st.replaceChildren();
+  stat(st, ds.length, "waiting on you", true);
+  stat(st, totals.claimed ?? working.length, "in progress");
+  stat(st, totals.ready ?? next.length, "ready");
+  stat(st, done.length, "shipped" + (done.length ? ", newest " + ago(done[0].done_at) : ""));
+
+  const box = document.getElementById("sections");
+  box.replaceChildren();
+  section(box, "Waiting on you", ds.length, ds.map(d =>
+    row(d.why || d.kind || "a decision", (d.key || d.task || "") + (d.q ? " Q" + d.q : ""), "", [d.by, ago(d.at)].filter(Boolean).join(", "))),
+    5, "Nothing waits on you.");
+  section(box, "In progress", Math.max(totals.claimed || 0, working.length), working.map(t =>
+    row(t.title || t.id, t.key || t.id, [t.holder, t.doing].filter(Boolean).join(": "), ago(t.doing_at || t.last_at))), 5);
+  section(box, "Up next", Math.max(totals.ready || 0, next.length), next.map(t =>
+    row(t.title || t.id, t.key || t.id, "", t.priority ? "P" + t.priority : "")), 5);
   const titles = new Map((ex.objectives || []).map(o => [o.id, o.title || o.id]));
-  const by = new Map();
-  for (const t of done) {
-    const k = t.objective || "";
-    if (!by.has(k)) by.set(k, []);
-    by.get(k).push(t);
-  }
-  // A fleet ships dozens a day; the newest few per objective say what moved.
-  const shown = 5;
-  for (const [obj, ts] of by) {
-    if (obj) sh.append(el("div", "obj", (titles.get(obj) || obj) + " · " + ts.length));
-    const ul = el("ul");
-    if (ts.length > shown) ul.dataset.more = ts.length - shown;
-    for (const t of ts.slice(0, shown)) {
-      const li = el("li");
-      li.append(el("div", "", t.title || t.id));
-      const m = el("div", "meta");
-      m.append(el("span", "key", t.key || t.id), " " + ago(t.done_at));
-      li.append(m);
-      ul.append(li);
-    }
-    if (ul.dataset.more) ul.append(el("li", "meta", "+" + ul.dataset.more + " more"));
-    sh.append(ul);
-  }
-  const tt = document.getElementById("totals");
-  tt.replaceChildren();
-  for (const [k, v] of Object.entries(ex.totals || {})) {
-    if (typeof v !== "number") continue;
-    const s = el("span");
-    s.append(el("b", "", String(v)), " " + k);
-    tt.append(s);
-  }
-  if (ex.omitted) tt.append(el("span", "", "partial: " + ex.omitted + " omitted"));
+  section(box, "Shipped", done.length, done.map(t =>
+    row(t.title || t.id, t.key || t.id, titles.get(t.objective) || "", ago(t.done_at))), 8);
+  if (ex.omitted) box.append(el("div", "more", "Partial: " + ex.omitted + " tasks omitted from this export."));
   notify("ui/notifications/size-changed", { width: document.body.scrollWidth, height: document.body.scrollHeight });
+}
+// The host may hand over its own theme; use it so the page looks native.
+function theme(result) {
+  const vars = result && result.hostContext && result.hostContext.styles && result.hostContext.styles.variables;
+  for (const [k, v] of Object.entries(vars || {})) {
+    if (k.startsWith("--") && typeof v === "string") document.documentElement.style.setProperty(k, v);
+  }
 }
 window.addEventListener("message", ev => {
   const m = ev.data;
@@ -130,6 +154,7 @@ window.addEventListener("message", ev => {
     window.parent.postMessage({ jsonrpc: "2.0", id: m.id, result: {} }, "*");
     return;
   }
+  if (m.method === "ui/notifications/host-context-changed") theme({ hostContext: m.params });
   if (m.method === "ui/notifications/tool-result") {
     const ex = exportOf(m.params);
     if (ex) render(ex);
@@ -147,7 +172,7 @@ request("ui/initialize", {
   appInfo: { name: "tafereel board", version: "1" },
   appCapabilities: { availableDisplayModes: ["inline"] },
   protocolVersion: "2026-01-26",
-}).then(initialized, initialized);
+}).then(r => { theme(r); initialized(); }, initialized);
 setTimeout(initialized, 1000);
 </script>
 </body>

@@ -6,8 +6,8 @@ document with a published schema, and a small set of tools for the few things
 a person decides.
 
 One view ships already. In a host that renders MCP Apps, `tafereel_export`
-opens a board beside its result (`ui://tafereel/board`): decisions waiting,
-what shipped, and the totals. Build your own when that is not the view the
+opens a board beside its result: what waits on the person, what is in
+progress, up next and shipped. Build your own when that is not the view the
 person wants.
 
 ## Practise on the sample

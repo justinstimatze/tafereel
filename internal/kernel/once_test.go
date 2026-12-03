@@ -173,7 +173,9 @@ func TestAReArmoredCopyOfASignedEventIsRefusedAndNamed(t *testing.T) {
 
 // A ref under the lanes prefix that is not <agent>/<epoch> in decimal or
 // <agent>/text is never read, and the read names it.
-func TestALaneRefOutsideAgentEpochOrTextIsIgnoredAndNamed(t *testing.T) { eachBudget(t, laneRefOutside) }
+func TestALaneRefOutsideAgentEpochOrTextIsIgnoredAndNamed(t *testing.T) {
+	eachBudget(t, laneRefOutside)
+}
 
 func laneRefOutside(t *testing.T, budget int) {
 	f, pol, lane := onceFleet(t, budget)

@@ -541,7 +541,7 @@ func TestAReadFromAWorkspaceWhoseSyncFailsNamesTheFailureAndTheDataAgeUntilASync
 	a.record(errors.New("github said 401 Bad credentials"), time.Now())
 
 	brief := first(run(t, cs, "tafereel_brief", map[string]any{"task": "t1", "workspace": "ws"}))
-	if !strings.HasPrefix(brief, "note: this workspace's sync is failing; data as of 10m") || !strings.Contains(brief, "do t1 in ws") || strings.Contains(brief, "401") {
+	if !strings.HasPrefix(brief, "note: this workspace's sync is failing; data as of 10m") || !strings.Contains(brief, "do t1 in ws") || strings.Contains(brief, "Bad credentials") {
 		t.Fatalf("a brief from a workspace whose sync fails reads:\n%s", brief)
 	}
 	if other := first(run(t, cs, "tafereel_brief", map[string]any{"task": "t1", "workspace": "other"})); strings.Contains(other, "sync is failing") {

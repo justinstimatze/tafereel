@@ -132,7 +132,7 @@ func main() {
 	order := fs.String("order", "newest", "log: newest, oldest, or kind (sections, rejected, contests, handoffs, evidence)")
 	ref := fs.String("ref", "", "evidence: commit:<oid> or run:<id> a verifier can check")
 	outcome := fs.String("outcome", "", "close: duplicate, wontdo, obsolete or done-elsewhere")
-	codeRoot := fs.String("code", "", "file, mcp: the code checkout a filing's scope paths and cited commits are checked in, several separated by ':' for work across repositories; default: -repo's working tree, if it has one")
+	codeRoot := fs.String("code", "", "file, mcp: the code checkout a filing's scope paths and cited commits are checked in, several separated by ':' for work across repositories; default: -repo's working tree, else the checkout you run in")
 	adapter := fs.String("adapter", "", "derive: check, pr-stale, or any name with -gaps")
 	ghRepo := fs.String("gh", "", "derive: GitHub owner/repo the adapter reads")
 	sha := fs.String("sha", "", "derive -adapter check: the commit whose check runs to read")
@@ -1234,11 +1234,14 @@ func codeRootFor(flag, repo string) string {
 	if flag != "" {
 		return flag
 	}
-	out, err := exec.Command("git", "-C", repo, "rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		return ""
+	// A workspace with a working tree is its own checkout; a bare one (the
+	// usual case) has none, so the checkout is the one the agent runs in.
+	for _, dir := range []string{repo, "."} {
+		if out, err := exec.Command("git", "-C", dir, "rev-parse", "--show-toplevel").Output(); err == nil {
+			return strings.TrimSpace(string(out))
+		}
 	}
-	return strings.TrimSpace(string(out))
+	return ""
 }
 
 // exportLeases is every ready and claimed marker, for the export to join.

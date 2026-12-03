@@ -8,24 +8,31 @@ import (
 	"testing"
 )
 
-// The scope check runs by default: with no -code, a repository with a
-// working tree is its own checkout, a bare store has none, and -code wins.
-func TestScopeCheckDefaultsToTheRepositorysWorkingTree(t *testing.T) {
-	work, bare := t.TempDir(), t.TempDir()
-	for _, args := range [][]string{{"init", "-q", work}, {"init", "-q", "--bare", bare}} {
+// The checks on scope paths and cited commits run by default: with no -code,
+// a repository with a working tree is its own checkout, a bare store falls
+// back to the checkout the agent runs in, run outside any there is none, and
+// -code wins.
+func TestTheCodeCheckoutDefaultsToTheRepositorysWorkingTreeThenTheOneYouRunIn(t *testing.T) {
+	work, bare, proj, outside := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	for _, args := range [][]string{{"init", "-q", work}, {"init", "-q", "--bare", bare}, {"init", "-q", proj}} {
 		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	want, _ := filepath.EvalSymlinks(work)
-	if got, _ := filepath.EvalSymlinks(codeRootFor("", work)); got != want {
-		t.Errorf("working tree: got %q, want %q", got, want)
+	real := func(p string) string { r, _ := filepath.EvalSymlinks(p); return r }
+	t.Chdir(proj)
+	if got := real(codeRootFor("", work)); got != real(work) {
+		t.Errorf("working tree: got %q, want %q", got, work)
 	}
-	if got := codeRootFor("", bare); got != "" {
-		t.Errorf("bare store: got %q, want none", got)
+	if got := real(codeRootFor("", bare)); got != real(proj) {
+		t.Errorf("bare store, run in a checkout: got %q, want %q", got, proj)
 	}
 	if got := codeRootFor("/elsewhere", work); got != "/elsewhere" {
 		t.Errorf("-code given: got %q", got)
+	}
+	t.Chdir(outside)
+	if got := codeRootFor("", bare); got != "" {
+		t.Errorf("bare store, run outside any checkout: got %q, want none", got)
 	}
 }
 

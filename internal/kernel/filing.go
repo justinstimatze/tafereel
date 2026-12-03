@@ -222,7 +222,7 @@ func CheckEvidenceRef(e Event, codeRoot string) (note string, err error) {
 			return "", nil
 		}
 	}
-	return "", fmt.Errorf("%w: commit %s is not in the checkout at %s", ErrBadRef, oid, codeRoot)
+	return "", fmt.Errorf("%w: commit %s is not in the checkout at %s, even after fetching its origin; if it is in another repository, pass -code with that checkout (several joined by ':')", ErrBadRef, oid, codeRoot)
 }
 
 // OffMain is each commit t cites, in an evidence ref or as a done-when

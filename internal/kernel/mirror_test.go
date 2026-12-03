@@ -32,8 +32,11 @@ func TestACommitCitedInAnotherRepositoryIsCheckedThere(t *testing.T) {
 	remote, onMain, _ := codeRepo(t, "app.go")
 	mirrorOf(t, remote)
 	repos := []string{"acme/app"}
-	ev := func(ref string) Event { return Event{Kind: KindEvidence, Task: "t", Text: "ran", Ref: "commit:" + ref} }
+	ev := func(ref string) Event { return Event{V: 1, Kind: KindEvidence, Task: "t", Text: "ran", Ref: "commit:" + ref} }
 
+	if err := ev("acme/app@" + onMain).Validate(); err != nil {
+		t.Fatalf("an event citing a commit by repository is malformed: %v", err)
+	}
 	if note, err := CheckEvidenceRef(ev("acme/app@"+onMain[:12]), "", "o", repos); err != nil || note != "" {
 		t.Fatalf("a commit the cited repository has: note %q, err %v", note, err)
 	}

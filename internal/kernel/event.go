@@ -186,7 +186,7 @@ func (e Event) Validate() error {
 			if strings.Contains(e.Ref, "/pull/") {
 				hint = "; for a pull request, cite its merge commit as commit:<sha> and put the link in the text"
 			}
-			return fmt.Errorf("event: ref %q is not commit:<7 to 40 hex> or run:<id> on evidence%s", e.Ref, hint)
+			return fmt.Errorf("event: ref %q is not commit:<7 to 40 hex>, commit:<owner>/<repo>@<7 to 40 hex> or run:<id> on evidence%s", e.Ref, hint)
 		}
 	case KindFields:
 		if err := validateFields(e); err != nil {
@@ -236,4 +236,4 @@ func (e Event) canonical() []byte {
 // refRe is what an evidence ref may be: a commit a verifier can check out, or
 // a run (a CI run id or URL) it can open. Either points outside the agent's
 // own account of what happened.
-var refRe = regexp.MustCompile(`^(commit:[0-9a-f]{7,40}|run:[^\s]{1,200})$`)
+var refRe = regexp.MustCompile(`^(commit:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@)?[0-9a-f]{7,40}|run:[^\s]{1,200})$`)

@@ -675,7 +675,7 @@ func main() {
 		roots := rootKeys(*rootsPath)
 		doc := policyDoc(r, roots, person)
 		if *personID != "" {
-			doc.People[*personID] = *personKey // the policy's check refuses a bad key
+			doc.People[*personID] = pastedKey(*personID, *personKey) // the policy's check refuses a bad key
 		}
 		if *agentID != "" && *retire {
 			d, ok := doc.Agents[*agentID]
@@ -694,7 +694,7 @@ func main() {
 			d, had := doc.Agents[*agentID]
 			d.RetiredAt, d.RetiredUpto = 0, nil
 			if !had || *agentKey != "" {
-				d.Key = *agentKey
+				d.Key = pastedKey(*agentID, *agentKey)
 			}
 			d.Personal = d.Personal || *personalMode
 			if a := splitList(*aliasesFlag); len(a) > 0 {
@@ -1213,6 +1213,19 @@ func loadKeysErr(path string) (kernel.Keys, error) {
 		k[agent] = pub
 	}
 	return k, nil
+}
+
+// pastedKey takes a public key as grant receives it: the "ssh-ed25519
+// AAAA..." part alone, or the whole line keygen printed for id, name first.
+// A line naming anyone else is refused, so a key pasted into the wrong grant
+// is caught before it is signed into the policy.
+func pastedKey(id, line string) string {
+	f := strings.Fields(line)
+	if len(f) >= 3 && f[0] != "ssh-ed25519" && f[1] == "ssh-ed25519" {
+		need(f[0] == id, fmt.Sprintf("the key line names %s, not %s: paste the key keygen printed for %s", f[0], id, id))
+		return strings.Join(f[1:], " ")
+	}
+	return line
 }
 
 func need(ok bool, msg string) {

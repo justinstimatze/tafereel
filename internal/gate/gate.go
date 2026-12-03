@@ -637,6 +637,11 @@ func (g Gate) Claim(s kernel.Signer, task string, ttl, now int64, scopes ...stri
 	if err := kernel.MayTake(t, s.Agent); err != nil {
 		return kernel.Lease{}, fmt.Errorf("not claimed: %w", err)
 	}
+	if t != nil && g.Auth != nil {
+		if why := kernel.OutOfScope(g.Auth, s.Agent, t, kernel.Event{}); why != "" {
+			return kernel.Lease{}, fmt.Errorf("not claimed: %s", why)
+		}
+	}
 	l, err := g.ownLease(task, func() (kernel.Lease, error) { return g.Repo.Claim(s, task, ttl, now, g.Auth, scopes...) })
 	if errors.Is(err, kernel.ErrNotReady) && t != nil && t.FiledBy == s.Agent && kernel.CheckReady(st, task) == nil {
 		if g.Repo.ReadyOwn(g.Auth, s, task, t.Objective, now) == nil {

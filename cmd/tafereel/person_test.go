@@ -146,3 +146,110 @@ func TestGrantExpiresSetsTheDelegationsExpiry(t *testing.T) {
 		t.Fatalf("a past expiry was granted: %v %s", err, out)
 	}
 }
+
+// grant takes the whole line keygen printed, name first, for the id it
+// grants, and refuses a line that names someone else.
+func TestGrantTakesTheWholeKeygenLineForTheIdItGrants(t *testing.T) {
+	root := t.TempDir()
+	bin := root + "/tafereel"
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	repo := root + "/w.git"
+	if out, err := exec.Command("git", "init", "-q", "--bare", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	line := map[string]string{}
+	for _, id := range []string{"ana", "ben", "w1@ana", "w2@ana"} {
+		out, err := exec.Command(bin, "keygen", "-as", id, "-key", root+"/"+id+".key").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		line[id] = strings.TrimSpace(string(out))
+	}
+	os.WriteFile(root+"/roots", []byte(line["ana"]+"\n"), 0o644)
+	cli := func(args ...string) (string, error) {
+		out, err := exec.Command(bin, append(args, "-repo", repo, "-roots", root+"/roots", "-as", "ana", "-key", root+"/ana.key")...).CombinedOutput()
+		return string(out), err
+	}
+	if out, err := cli("grant", "-agent", "w1@ana", "-agent-key", line["w1@ana"], "-roles", "worker"); err != nil {
+		t.Fatalf("whole agent line: %v %s", err, out)
+	}
+	if out, err := cli("grant", "-person", "ben", "-person-key", line["ben"]); err != nil {
+		t.Fatalf("whole person line: %v %s", err, out)
+	}
+	if out, err := cli("grant", "-agent", "w2@ana", "-agent-key", line["w1@ana"], "-roles", "worker"); err == nil || !strings.Contains(out, "names w1@ana, not w2@ana") {
+		t.Fatalf("another agent's line: %v %s", err, out)
+	}
+	pol, err := kernel.OpenRepo(repo).LoadPolicy(rootKeys(root + "/roots"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, w1, _ := strings.Cut(line["w1@ana"], " ")
+	_, ben, _ := strings.Cut(line["ben"], " ")
+	if pol.Doc.Agents["w1@ana"].Key != w1 || pol.Doc.People["ben"] != ben {
+		t.Fatalf("stored keys keep the name: %+v", pol.Doc)
+	}
+	if _, ok := pol.Doc.Agents["w2@ana"]; ok {
+		t.Fatal("w2@ana granted with w1@ana's key")
+	}
+}
+
+// An agent limited to some objectives (grant -objectives) is never handed,
+// and cannot claim by name, a task under any other: no lease is taken, so
+// another fleet's task stays free for that fleet's agents.
+func TestAnAgentLimitedToObjectivesNeitherNextsNorClaimsAnotherObjectivesTask(t *testing.T) {
+	root := t.TempDir()
+	bin := root + "/tafereel"
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	repo := root + "/w.git"
+	if out, err := exec.Command("git", "init", "-q", "--bare", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	line := map[string]string{}
+	for _, id := range []string{"ana", "w1@ana", "p@ana"} {
+		out, err := exec.Command(bin, "keygen", "-as", id, "-key", root+"/"+id+".key").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		line[id] = strings.TrimSpace(string(out))
+	}
+	os.WriteFile(root+"/roots", []byte(line["ana"]+"\n"), 0o644)
+	cli := func(who string, args ...string) (string, error) {
+		out, err := exec.Command(bin, append(args, "-repo", repo, "-roots", root+"/roots", "-as", who, "-key", root+"/"+who+".key")...).CombinedOutput()
+		return string(out), err
+	}
+	must := func(who string, args ...string) {
+		t.Helper()
+		if out, err := cli(who, args...); err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+	}
+	must("ana", "grant", "-agent", "p@ana", "-agent-key", line["p@ana"], "-roles", "planner")
+	must("ana", "grant", "-agent", "w1@ana", "-agent-key", line["w1@ana"], "-roles", "worker", "-objectives", "mine")
+	for _, o := range []string{"mine", "theirs"} {
+		must("ana", "objective", "-objective", o, "-title", o, "-text", o)
+	}
+	must("p@ana", "file", "-task", "t1", "-objective", "theirs", "-section", "spec=x", "-section", "done-when=- [ ] x")
+	must("p@ana", "ready", "-task", "t1", "-priority", "9")
+	if out, err := cli("w1@ana", "next"); err == nil || !strings.Contains(out, "1 are outside what you asked for") {
+		t.Fatalf("next offered another objective's task: %v %s", err, out)
+	}
+	if out, err := cli("w1@ana", "claim", "-task", "t1"); err == nil || !strings.Contains(out, "out of scope") {
+		t.Fatalf("claimed another objective's task: %v %s", err, out)
+	}
+	pol, err := kernel.OpenRepo(repo).LoadPolicy(rootKeys(root + "/roots"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, err := kernel.OpenRepo(repo).LeaseOf("t1", pol); err != nil || (l != nil && l.State == "claimed") {
+		t.Fatalf("a lease on t1 after the refusals: %+v %v", l, err)
+	}
+	must("p@ana", "file", "-task", "t2", "-objective", "mine", "-section", "spec=y", "-section", "done-when=- [ ] y")
+	must("p@ana", "ready", "-task", "t2", "-priority", "1")
+	if out, err := cli("w1@ana", "next"); err != nil || !strings.Contains(out, "t2") {
+		t.Fatalf("next did not offer its own objective's task: %v %s", err, out)
+	}
+}

@@ -23,11 +23,28 @@ tafereel keygen -as ana -key ana.key
 ```
 
 It writes the private key to `ana.key` and prints `ana ssh-ed25519 AAAA...`.
-`ana` sends `pat` the part after the name, `ssh-ed25519 AAAA...`. The private
-key never leaves `ana`'s machine. `ana` also needs the workspace's address, or
-a path to it, and `pat`'s `roots` file. The `roots` file is the first person's
-line and stays that single line. Later people are in the policy that `pat`
-signed. They are never added to `roots`.
+`ana` sends `pat` that line. `grant` takes it whole, or the part after the
+name. The private key never leaves `ana`'s machine. `ana` also needs the
+workspace's address, or a path to it, and `pat`'s `roots` file. The `roots`
+file is the first person's line and stays that single line. Later people are
+in the policy that `pat` signed. They are never added to `roots`.
+
+For a workspace on a git host, `ana` also needs push access to its
+repository. tafereel pushes every write, so read access is not enough. On
+GitHub:
+
+- `pat` adds `ana` to the repository with the Write role (for an
+  organization's repository, through a team or as a collaborator).
+- `ana` gives tafereel a token in `TAFEREEL_GITHUB_TOKEN`. A fine-grained
+  token works when the repository belongs to an organization `ana` is a
+  member of: select that organization as the resource owner, the one
+  repository, and Contents read and write. GitHub does not let a
+  fine-grained token push to a repository where `ana` is only a
+  collaborator, such as one on `pat`'s personal account. There, use a
+  classic token with the `repo` scope, which reaches every repository `ana`
+  can, or keep the token out of it and pass an SSH address,
+  `-clone git@github.com:pat/tasks.git`, which pushes with `ana`'s own SSH
+  key.
 
 ## 2. Someone already in adds the person
 
@@ -55,6 +72,14 @@ Paste the public key without the agent's name. `-roots` is still `pat`'s
 file. If `pat` tries to grant `bo@ana`, the grant is refused with `bo@ana acts
 for "ana"; only "ana" can change it, not "pat"`. An agent cannot grant roles,
 so `bo@ana` has what `ana` gave it and no more.
+
+An agent granted without `-objectives` takes ready work under any objective,
+the other fleet's included. To keep each fleet on its own work, each person
+names their objectives when granting: `-objectives ana-search` (comma-separated)
+limits `bo@ana` to them. `next` then passes over every other objective's
+tasks, a claim by name on one is refused before any lease is taken, and the
+agent cannot file or move a task outside them. A grant with `-objectives all`
+lifts the limit.
 
 To give `ana` a personal agent for their own chat, grant it with `-personal`
 and no `-roles`, as the README says. To give an agent on another host one

@@ -83,6 +83,16 @@ func rankIn(focus map[string]int, id string) int {
 	return math.MaxInt
 }
 
+// InScope reports whether agent's delegation reaches task t, queued under
+// objective (for a task this reader has not folded): an agent limited to
+// some objectives (grant -objectives) takes no task under any other.
+func InScope(keys Auth, agent string, t *Task, objective string) bool {
+	if t == nil {
+		t = &Task{Objective: objective}
+	}
+	return OutOfScope(keys, agent, t, Event{}) == ""
+}
+
 func (p Pick) wants(t *Task, l Lease, agent string) bool {
 	if p.Objective != "" && l.Objective != p.Objective {
 		return false
@@ -130,7 +140,7 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 		return Lease{}, err
 	}
 	for _, id := range offers {
-		if t := task(id); MayTake(t, s.Agent) == nil && p.wants(t, Lease{Objective: t.Objective}, s.Agent) {
+		if t := task(id); MayTake(t, s.Agent) == nil && InScope(keys, s.Agent, t, "") && p.wants(t, Lease{Objective: t.Objective}, s.Agent) {
 			return Lease{Task: id, Objective: t.Objective, State: StateToVerify, At: now}, nil
 		}
 	}
@@ -165,7 +175,7 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 		switch {
 		case MayTake(t, s.Agent) != nil:
 			held++
-		case !p.wants(t, l, s.Agent):
+		case !p.wants(t, l, s.Agent), !InScope(keys, s.Agent, t, l.Objective):
 			outside++
 		case t != nil && t.Fields["start"] > today, blocked[l.Task], p.Unpromoted[l.Task]:
 			waiting++ // claim it by name to start anyway

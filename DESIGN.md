@@ -49,7 +49,7 @@ limit sits in the policy chain and not in each verb.
 
 **Delegations can be narrowed.**
 
-- `grant -agent X -objectives a,b` limits an agent that speaks for one project (`all` lifts it). Its events count only on tasks whose objective is listed, and a filing or retarget must name one; the fold drops anything else and the gate refuses with the reason. Only the agent's own person changes the list. The limit lives in policy because a relay filter leaves the key able to answer anything it is handed.
+- `grant -agent X -objectives a,b` limits an agent that speaks for one project (`all` lifts it). Its events count only on tasks whose objective is listed, and a filing or retarget must name one; the fold drops anything else and the gate refuses with the reason. A claim is refused before its lease is taken, and `next` passes such tasks over, so a limited agent never holds a task it could not work. Only the agent's own person changes the list. The limit lives in policy because a relay filter leaves the key able to answer anything it is handed.
 - A bot planner can be capped: `-max-priority N` bounds the priority it may ready or reprioritize at, `-readies-per-day N` how many tasks it may ready per UTC day. The gate refuses past either with the cap named; the bot files the rest unqueued.
 
 ## Roles

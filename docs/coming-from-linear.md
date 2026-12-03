@@ -132,8 +132,8 @@ or unread state you manage.
 
 There is no triage inbox. Three things stand in for it:
 
-- **Cost.** Every filing spends the objective's budget, so agents cannot flood
-  the list for free. A filing that nearly repeats an open task is refused,
+- **Cost.** Filing and patching spend an objective's budget, when it has one
+  (0 is no limit), so agents cannot flood the list for free. A filing that nearly repeats an open task is refused,
   naming that task. A filing may carry a time to live (`-expires 7d`) and
   `tafereel expire` closes it once it has gone that long with no activity.
 - **A planner's read.** A planner agent reads `tafereel backlog`, oldest

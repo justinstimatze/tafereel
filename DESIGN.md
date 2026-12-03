@@ -520,7 +520,7 @@ its size, and GitHub refuses a quarter of pushes before any rate limit.
 
 ## Designed, not built
 
-These appeared in earlier designs and have no code. Treat them as intent.
+These have no code yet. Treat them as intent.
 
 - **Gardener runtime.** The role exists in policy. Nothing yet merges duplicates,
   compacts history, rotates lane epochs, writes signed snapshots or archives, or
@@ -528,7 +528,7 @@ These appeared in earlier designs and have no code. Treat them as intent.
 - **Browsing from GitHub:** Markdown views on a `views` branch citing commits, built by a scheduled Action; issue forms for decisions answered by GitHub login (weaker than a signature); digests computed from the fold with every sentence citing a ref, never summarized by a model; release notes from a `release-note` section that verify requires.
 - **Encryption** for public repositories: age-encrypted payloads to the recipients in policy, with no forward secrecy unless keys rotate per epoch on a published group protocol (MLS, RFC 9420).
 - **Standing:** filing allowance, verifier weight and lease length following a record (gemot's earned reputation), graduated sanctions, scored planner forecasts (plancheck) and objectives written as bets.
-- **Also unbuilt:** scope leases computed from a spike (plancheck, defn), auditor bias checks and rot probes (winze), the personal-agent verbs `overview`, `ask`, `explain`, `since`, `set`, `pause` and `kill`, derived-task adapters for journeys, laws, replays and flags, and typed relations beyond fields.
+- **Also unbuilt:** scope leases computed from a spike (plancheck, defn), auditor bias checks and rot probes (winze), the personal-agent verbs `overview`, `explain`, `pause` and `kill`, derived-task adapters for journeys, laws, replays and flags, and typed relations beyond fields.
 
 ## Prior art
 

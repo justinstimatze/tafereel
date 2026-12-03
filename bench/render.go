@@ -218,8 +218,8 @@ func render(out string, n int) {
 
 func ptr[T any](v T) *T { return &v }
 
-// mcpSurface returns the server instructions and the tools/list result as a
-// client receives them.
+// mcpSurface returns the server instructions, and the tools/list result as
+// the model receives it.
 func mcpSurface(r kernel.Repo, s kernel.Signer, keys kernel.Keys) (string, string) {
 	srv, err := mcpserver.New(mcpserver.Config{Repo: r, Signer: s, Now: func() int64 { return 300 },
 		Auth: func() (kernel.Auth, error) { return keys, nil }})
@@ -232,9 +232,14 @@ func mcpSurface(r kernel.Repo, s kernel.Signer, keys kernel.Keys) (string, strin
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "bench"}, nil).Connect(ctx, ct, nil)
 	must(err)
 	defer cs.Close()
+	// The menu follows the fold in the background; a call waits for both,
+	// so the list after it is the one a holder of a lease is offered.
+	_, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "tafereel_pulse"})
+	must(err)
 	tl, err := cs.ListTools(ctx, nil)
 	must(err)
-	b, _ := json.Marshal(tl.Tools)
+	b, err := mcpserver.ModelTools(tl.Tools)
+	must(err)
 	return cs.InitializeResult().Instructions, string(b)
 }
 

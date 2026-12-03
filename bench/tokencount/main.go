@@ -7,7 +7,10 @@
 // Counts are cached in DIR/tokens-cache.json keyed by sha256(model, text), so
 // a rerun over unchanged renderings makes no request. Each file is counted as
 // the text of one user message, less the count for a one-character message,
-// so the framing of the request is not charged to the verb.
+// so the framing of the request is not charged to the verb. A tool list
+// (mcp-tools-*.json, each tool's name, description and input_schema) is
+// counted as the request's tools param instead, less the count with none,
+// so it includes the tool-use preamble the API adds whenever tools are given.
 package main
 
 import (
@@ -21,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 )
@@ -52,22 +56,28 @@ func main() {
 	}
 	client := anthropic.NewClient()
 	ctx := context.Background()
-	count := func(text string) int64 {
-		h := sha256.Sum256([]byte(*model + "\x00" + text))
+	// count counts text as one user message, with tools, a JSON tool list,
+	// as the request's tools param when it is not "".
+	count := func(text, tools string) int64 {
+		h := sha256.Sum256([]byte(*model + "\x00" + text + "\x00" + tools))
 		key := hex.EncodeToString(h[:])
 		if n, ok := cache[key]; ok {
 			return n
 		}
-		res, err := client.Messages.CountTokens(ctx, anthropic.MessageCountTokensParams{
+		p := anthropic.MessageCountTokensParams{
 			Model:    *model,
 			Messages: []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(text))},
-		})
+		}
+		if tools != "" {
+			p.Tools = toolParams(tools)
+		}
+		res, err := client.Messages.CountTokens(ctx, p)
 		must(err)
 		cache[key] = res.InputTokens
 		return res.InputTokens
 	}
 
-	base := count(".") - 1
+	base := count(".", "") - 1
 	type row struct {
 		File   string `json:"file"`
 		Bytes  int    `json:"bytes"`
@@ -79,7 +89,11 @@ func main() {
 		if f.Bytes > 0 { // an empty result is no content at all, so no tokens
 			b, err := os.ReadFile(filepath.Join(*dir, f.File))
 			must(err)
-			n = count(string(b)) - base
+			if strings.HasPrefix(f.File, "mcp-tools-") {
+				n = count(".", string(b)) - count(".", "")
+			} else {
+				n = count(string(b), "") - base
+			}
 		}
 		rows = append(rows, row{f.File, f.Bytes, n})
 	}
@@ -97,6 +111,36 @@ func main() {
 		}
 		fmt.Printf("%-24s %7d %7d %6s\n", r.File, r.Bytes, r.Tokens, ratio)
 	}
+}
+
+// toolParams turns a tool list as bench render writes it into the tools
+// param, each input schema passed through whole.
+func toolParams(raw string) []anthropic.MessageCountTokensToolUnionParam {
+	var tools []struct {
+		Name        string         `json:"name"`
+		Description string         `json:"description"`
+		InputSchema map[string]any `json:"input_schema"`
+	}
+	must(json.Unmarshal([]byte(raw), &tools))
+	out := make([]anthropic.MessageCountTokensToolUnionParam, 0, len(tools))
+	for _, t := range tools {
+		schema := anthropic.ToolInputSchemaParam{Properties: t.InputSchema["properties"], ExtraFields: map[string]any{}}
+		for k, v := range t.InputSchema {
+			switch k {
+			case "type", "properties":
+			case "required":
+				for _, r := range v.([]any) {
+					schema.Required = append(schema.Required, r.(string))
+				}
+			default:
+				schema.ExtraFields[k] = v
+			}
+		}
+		u := anthropic.MessageCountTokensToolParamOfTool(schema, t.Name)
+		u.OfTool.Description = anthropic.String(t.Description)
+		out = append(out, u)
+	}
+	return out
 }
 
 func must(err error) {

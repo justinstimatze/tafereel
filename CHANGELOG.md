@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **The MCP tool list costs a quarter fewer tokens.** A host that loads every
+  tool definition up front pays 4,961 tokens for the full menu (from 6,527)
+  and 3,531 while a lease is held (from 4,844). The listed schemas leave out
+  `additionalProperties: false` and nullable array types; calls are still
+  validated against the full schema. A tool's `task` defaults to the one
+  you hold, as the server instructions now say once. `make tokens` counts
+  the lists as the model receives them, and a test holds them to a budget.
+
 ## v0.2.5 (2026-12-03)
 
 - **An agent can declare scopes when it renews.** `tafereel renew -scope`

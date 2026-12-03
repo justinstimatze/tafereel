@@ -126,16 +126,29 @@ window.addEventListener("message", ev => {
     m.error ? w.fail(m.error) : w.ok(m.result);
     return;
   }
+  if (m.id !== undefined && m.method) { // a request from the host, such as teardown or ping
+    window.parent.postMessage({ jsonrpc: "2.0", id: m.id, result: {} }, "*");
+    return;
+  }
   if (m.method === "ui/notifications/tool-result") {
     const ex = exportOf(m.params);
     if (ex) render(ex);
   }
 });
+// The host keeps the page hidden until it hears initialized, so send it
+// whatever the reply to ui/initialize, and after a second with none.
+let ready = false;
+function initialized() {
+  if (ready) return;
+  ready = true;
+  notify("ui/notifications/initialized", {});
+}
 request("ui/initialize", {
+  appInfo: { name: "tafereel board", version: "1" },
   appCapabilities: { availableDisplayModes: ["inline"] },
-  clientInfo: { name: "tafereel board", version: "1" },
   protocolVersion: "2026-01-26",
-}).then(() => notify("ui/notifications/initialized", {}), () => {});
+}).then(initialized, initialized);
+setTimeout(initialized, 1000);
 </script>
 </body>
 </html>

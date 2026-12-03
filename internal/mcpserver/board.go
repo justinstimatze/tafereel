@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -16,13 +18,25 @@ import (
 //go:embed board.html
 var boardHTML string
 
+// Hosts cache a page by its URI, so the URI carries a hash of the page and
+// changes when it does; the plain URI stays served for hosts that cached a
+// tool list naming it.
+var boardURI = func() string {
+	h := sha256.Sum256([]byte(boardHTML))
+	return "ui://tafereel/board-" + hex.EncodeToString(h[:6]) + ".html"
+}()
+
 const (
-	boardURI  = "ui://tafereel/board"
-	boardMIME = "text/html;profile=mcp-app"
+	boardAlias = "ui://tafereel/board"
+	boardMIME  = "text/html;profile=mcp-app"
 )
 
-// boardMeta links a tool to the board page.
-var boardMeta = mcp.Meta{"ui": map[string]any{"resourceUri": boardURI}}
+// boardMeta links a tool, and each of its results, to the board page, in
+// the nested form the spec gives and the flat one some hosts still read.
+var boardMeta = mcp.Meta{"ui": map[string]any{"resourceUri": boardURI}, "ui/resourceUri": boardURI}
+
+// pageMeta says the page needs no outside origin: it fetches nothing.
+var pageMeta = mcp.Meta{"ui": map[string]any{"csp": map[string]any{"connectDomains": []string{}, "resourceDomains": []string{}}}}
 
 // Capabilities are the server's declared defaults: logging, as go-sdk
 // gives by default, and the MCP Apps extension, so a host that negotiates
@@ -34,9 +48,11 @@ func Capabilities() *mcp.ServerCapabilities {
 }
 
 func (s *Server) addBoard() {
-	s.srv.AddResource(&mcp.Resource{URI: boardURI, Name: "tafereel board", MIMEType: boardMIME,
-		Description: "Decisions waiting on you and what shipped, from tafereel_export"},
-		func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
-			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: boardURI, MIMEType: boardMIME, Text: boardHTML}}}, nil
-		})
+	for _, uri := range []string{boardURI, boardAlias} {
+		s.srv.AddResource(&mcp.Resource{URI: uri, Name: "tafereel board", MIMEType: boardMIME, Meta: pageMeta,
+			Description: "Decisions waiting on you and what shipped, from tafereel_export"},
+			func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+				return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: uri, MIMEType: boardMIME, Text: boardHTML, Meta: pageMeta}}}, nil
+			})
+	}
 }

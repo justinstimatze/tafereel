@@ -35,6 +35,13 @@ func TestTheConnectorServesTheBoardPage(t *testing.T) {
 	if uri == "" {
 		t.Fatal("through the connector, tafereel_export names no page")
 	}
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "tafereel_export", Arguments: map[string]any{}})
+	if err != nil || res.IsError {
+		t.Fatalf("export through the connector: %v %+v", err, res)
+	}
+	if rui, _ := res.Meta["ui"].(map[string]any); rui["resourceUri"] != uri {
+		t.Errorf("through the connector, the export result does not name its page: %v", res.Meta)
+	}
 	page, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri})
 	if err != nil || len(page.Contents) != 1 || page.Contents[0].MIMEType != "text/html;profile=mcp-app" || !strings.Contains(page.Contents[0].Text, "ui/initialize") {
 		t.Fatalf("the board through the connector: %v %+v", err, page)

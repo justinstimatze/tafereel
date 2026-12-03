@@ -1222,7 +1222,9 @@ func (s *Server) export(in exportIn) (*mcp.CallToolResult, any, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return text(string(b)), nil, nil
+	res := text(string(b))
+	res.Meta = boardMeta // hosts that read the page's link from the result, not only the tool
+	return res, nil, nil
 }
 
 func (s *Server) backlog(in backlogIn) (*mcp.CallToolResult, any, error) {

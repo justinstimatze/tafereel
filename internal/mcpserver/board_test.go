@@ -18,11 +18,13 @@ func TestTheBoardPageIsServedAsAnMCPApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	listed := false
+	listed := 0
 	for _, r := range rs.Resources {
-		listed = listed || (r.URI == "ui://tafereel/board" && r.MIMEType == "text/html;profile=mcp-app")
+		if strings.HasPrefix(r.URI, "ui://tafereel/board") && r.MIMEType == "text/html;profile=mcp-app" {
+			listed++
+		}
 	}
-	if !listed {
+	if listed != 2 { // the page under its hashed URI, and the plain alias hosts may have cached
 		t.Fatalf("the board is not listed as an MCP App resource: %+v", rs.Resources)
 	}
 	if ext := cs.InitializeResult().Capabilities.Extensions; ext["io.modelcontextprotocol/ui"] == nil {
@@ -36,7 +38,13 @@ func TestTheBoardPageIsServedAsAnMCPApp(t *testing.T) {
 	if c.MIMEType != "text/html;profile=mcp-app" {
 		t.Errorf("the board is served as %q", c.MIMEType)
 	}
-	for _, want := range []string{"<!DOCTYPE html>", `"ui/initialize"`, `"ui/notifications/initialized"`, `"ui/notifications/tool-result"`, "decisions", "done_at"} {
+	ui, _ := c.Meta["ui"].(map[string]any)
+	if _, ok := ui["csp"]; !ok {
+		t.Errorf("the page carries no _meta.ui.csp: %v", c.Meta)
+	}
+	// appInfo is required by the hosts' schema; without it ui/initialize is
+	// refused. initialized goes out whatever the reply, and on a timer.
+	for _, want := range []string{"<!DOCTYPE html>", `"ui/initialize"`, "appInfo:", `.then(initialized, initialized)`, "setTimeout(initialized", `"ui/notifications/tool-result"`, "decisions", "done_at"} {
 		if !strings.Contains(c.Text, want) {
 			t.Errorf("the board page lacks %s", want)
 		}
@@ -67,5 +75,13 @@ func TestExportNamesTheBoardPage(t *testing.T) {
 	}
 	if _, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: uri}); err != nil {
 		t.Fatalf("the page tafereel_export names, %s, is not served: %v", uri, err)
+	}
+	if uri == "ui://tafereel/board" {
+		t.Error("the page's URI carries no content hash, so a host serves a stale copy after a change")
+	}
+	res := call(t, cs, "tafereel_export", map[string]any{})
+	rui, _ := res.Meta["ui"].(map[string]any)
+	if rui["resourceUri"] != uri || res.Meta["ui/resourceUri"] != uri {
+		t.Errorf("the export result does not name its page: %v", res.Meta)
 	}
 }

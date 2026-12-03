@@ -332,7 +332,7 @@ it left out in `omitted`.
 
 Every teammate runs their own fleet: one person's agents, named by the part after `@`. Fleets share one remote and exchange only objectives, scopes, facts and atoms. Scopes are semantic (routes, flag keys, tables, public functions), never bare files, since concurrent PRs often share a file by appending to registries that merge without a decision.
 
-**Tangles.** Scopes are declared on a claim (`Tafereel-Scope:` trailers on the lease commit). A tangle is two live leases from different fleets naming a scope in common.
+**Tangles.** Scopes are declared on a claim or a renew (`Tafereel-Scope:` trailers on the lease commit). A renew adds scopes and never removes one, so a lease taken by `next` declares what it will touch once its brief is read; a tangle is keyed by the two leases' epochs, so a scope added on a renew raises it once. A tangle is two live leases from different fleets naming a scope in common.
 
 - Each agent's pulse raises a tangle its fleet is in once, from a claim cursor of its own that keeps each task's head as well as its claim, so a lease that came and went between two pulses still raises it.
 - The pulse leaves a comment on each side's task naming the other, so the place to settle it outlives both leases.

@@ -714,6 +714,13 @@ func (g Gate) whyNotReady(task string, now int64) error {
 // 0 renews by the lease's own length, as the heartbeat does, so a renew that
 // names no length never shortens a long lease to a default.
 func (g Gate) Renew(s kernel.Signer, task string, ttl, now int64, doing ...string) (kernel.Lease, error) {
+	return g.RenewWith(s, task, ttl, now, strings.Join(doing, " "), nil)
+}
+
+// RenewWith is Renew that also declares scopes the work will touch; they
+// join the lease's own and are never dropped, and another fleet's live lease
+// naming one raises a tangle at the next pulse.
+func (g Gate) RenewWith(s kernel.Signer, task string, ttl, now int64, step string, scopes []string) (kernel.Lease, error) {
 	if err := g.held(task); err != nil {
 		return kernel.Lease{}, fmt.Errorf("not renewed: %w", err)
 	}
@@ -726,7 +733,8 @@ func (g Gate) Renew(s kernel.Signer, task string, ttl, now int64, doing ...strin
 			ttl = l.Expires - l.At
 		}
 	}
-	return g.renew(s, task, ttl, now, doing...)
+	ttl = capped(ttl)
+	return g.ownLease(task, func() (kernel.Lease, error) { return g.Repo.RenewWith(s, task, ttl, now, g.Auth, step, scopes) })
 }
 
 // MaxLease is the longest lease, in seconds, a claim, next or renew gets: a
@@ -745,6 +753,18 @@ func VerifyNote(l kernel.Lease, verb func(string) string) string {
 		return ""
 	}
 	return fmt.Sprintf("no lease taken: %s has a verdict that stopped counting and you never held it; read it with %s and check it with %s", l.Task, verb("brief"), verb("verify"))
+}
+
+// ScopeNote is what a claim that declared no scopes is told in a workspace
+// more than one person shares: renew names the scopes once the brief is
+// read, so another fleet's lease on them raises a tangle. how is the form
+// of that renew the caller reads ("tafereel renew -scope <a,b>").
+func (g Gate) ScopeNote(l kernel.Lease, how string) string {
+	p, ok := g.Auth.(*kernel.Policy)
+	if !ok || len(p.Doc.People) < 2 || len(l.Scopes) > 0 {
+		return ""
+	}
+	return "declare what you will touch with " + how + " once you have read the brief"
 }
 
 func CutNote(ttl int64) string {

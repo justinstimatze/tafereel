@@ -180,7 +180,7 @@ func main() {
 	where := fs.String("where", "", "export: only tasks whose fields have these values, field=value comma-separated (priority=high,cycle=12); none for unset")
 	labelsFlag := fs.String("labels", "", "next, export: only tasks carrying every one of these labels, comma-separated")
 	doingFlag := fs.String("doing", "", "renew: one line on what you are doing now, shown with its time; omit to keep the last one")
-	scopeFlag := fs.String("scope", "", "claim: semantic scopes the work will touch (a route, a table, a public function), comma-separated; another fleet's live lease naming one raises a tangle in both fleets' pulse")
+	scopeFlag := fs.String("scope", "", "claim, renew: semantic scopes the work will touch (a route, a table, a public function), comma-separated; another fleet's live lease naming one raises a tangle in both fleets' pulse")
 	assignee := fs.String("assignee", "", "export: only tasks assigned or delegated to this person or agent; none for neither")
 	mine := fs.Bool("mine", false, "next: only tasks delegated to you or assigned to you or your person")
 	detail := fs.String("detail", "full", "export: summary (titles, status, dates, counts) or full")
@@ -877,7 +877,7 @@ func main() {
 		case "next":
 			l, err = gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).Next(s, kernel.Pick{Objective: *objective, Labels: splitList(*labelsFlag), Mine: *mine}, *ttl, now)
 		case "renew":
-			l, err = gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).Renew(s, *task, *ttl, now, *doingFlag)
+			l, err = gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).RenewWith(s, *task, *ttl, now, *doingFlag, splitList(*scopeFlag))
 		}
 		check(err)
 		if n := gate.VerifyNote(l, func(v string) string { return "tafereel " + v }); n != "" {
@@ -895,6 +895,9 @@ func main() {
 				fmt.Fprintln(os.Stderr, "tafereel: claimed, but its status did not move: "+err.Error())
 			} else if to != "" && !jsonOut {
 				fmt.Fprintln(os.Stderr, "tafereel: "+l.Task+" is now "+to)
+			}
+			if n := gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).ScopeNote(l, "tafereel renew -scope <a,b>"); n != "" {
+				fmt.Fprintln(os.Stderr, "tafereel: "+n)
 			}
 		}
 		emit(fmt.Sprintf("%s epoch %d until %d\n", l.Task, l.Epoch, l.Expires), result{Task: l.Task, Epoch: l.Epoch, Expires: l.Expires})

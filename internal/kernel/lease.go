@@ -355,14 +355,24 @@ func (r Repo) UnreadyAll(keys Auth, s Signer, tasks []string, now int64) error {
 	return r.transact(lines...)
 }
 
-// Claim takes a ready task: one transaction deletes the ready marker it read
-// and creates a lease, so of any number of racing claimants exactly one wins.
-// scopes are what the holder declares it will touch; a renew keeps them.
-func (r Repo) Claim(s Signer, task string, ttl, now int64, keys Auth, scopes ...string) (Lease, error) {
+// checkScopes refuses a scope that is empty, spans lines or has surrounding
+// space.
+func checkScopes(scopes []string) error {
 	for _, sc := range scopes {
 		if strings.TrimSpace(sc) != sc || sc == "" || strings.ContainsAny(sc, "\n\r") {
-			return Lease{}, fmt.Errorf("scope %q: one line, no surrounding space", sc)
+			return fmt.Errorf("scope %q: one line, no surrounding space", sc)
 		}
+	}
+	return nil
+}
+
+// Claim takes a ready task: one transaction deletes the ready marker it read
+// and creates a lease, so of any number of racing claimants exactly one wins.
+// scopes are what the holder declares it will touch; a renew keeps them and
+// may add more.
+func (r Repo) Claim(s Signer, task string, ttl, now int64, keys Auth, scopes ...string) (Lease, error) {
+	if err := checkScopes(scopes); err != nil {
+		return Lease{}, err
 	}
 	if !keys.Can(s.Agent, RoleWorker, now) {
 		return Lease{}, fmt.Errorf("%w: %s is not a worker", ErrRole, s.Agent)
@@ -399,8 +409,18 @@ func (r Repo) Claim(s Signer, task string, ttl, now int64, keys Auth, scopes ...
 // Renew extends the holder's lease, conditioned on the lease being the one it
 // holds. A reap that won first makes this fail with ErrLost.
 func (r Repo) Renew(s Signer, task string, ttl, now int64, keys Auth, doing ...string) (Lease, error) {
-	step := strings.Join(doing, " ")
+	return r.RenewWith(s, task, ttl, now, keys, strings.Join(doing, " "), nil)
+}
+
+// RenewWith is Renew that also declares scopes: they join the lease's own,
+// in the order first declared, and none is ever dropped. An agent learns
+// what it will touch only after reading the brief, so this is where a lease
+// taken by next gets its scopes.
+func (r Repo) RenewWith(s Signer, task string, ttl, now int64, keys Auth, step string, scopes []string) (Lease, error) {
 	if err := CheckStep(step); err != nil {
+		return Lease{}, err
+	}
+	if err := checkScopes(scopes); err != nil {
 		return Lease{}, err
 	}
 	head := r.headOf(task)
@@ -416,6 +436,12 @@ func (r Repo) Renew(s Signer, task string, ttl, now int64, keys Auth, doing ...s
 	}
 	next := cur
 	next.Expires, next.OID = now+ttl, ""
+	next.Scopes = slices.Clone(cur.Scopes)
+	for _, sc := range scopes {
+		if !slices.Contains(next.Scopes, sc) {
+			next.Scopes = append(next.Scopes, sc)
+		}
+	}
 	if step != "" {
 		next.Doing, next.DoingAt = step, now
 	}

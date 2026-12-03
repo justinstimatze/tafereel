@@ -94,21 +94,26 @@ To give `ana` a personal agent for their own chat, grant it with `-personal`
 and no `-roles`, as the README says. To give an agent on another host one
 secret instead of a key file, use `tafereel enroll`.
 
-## 4. Agents declare scopes when they claim
+## 4. Agents declare scopes when they claim or renew
 
 A scope is a short string naming a thing the work will touch: a route, a
 table, a public function. Scopes are what tafereel compares across fleets.
 Name them when you claim, with `-scope` (comma-separated) on the CLI, or
-`scopes` on the `tafereel_claim` MCP tool:
+`scopes` on the `tafereel_claim` MCP tool. An agent that took its task with
+`next`, or learns what it will touch only from the brief, names them on a
+renew the same way (`tafereel_renew` takes `scopes` too). A renew adds scopes
+and never drops one.
 
 `wp@pat` is a worker in `pat`'s fleet, made the same way as `bo@ana`. It
-claims `c4`, the sample's ready task. `bo@ana`, a planner in `ana`'s fleet,
-readies `c5` and claims it:
+claims `c4`, the sample's ready task, reads it, and declares its scope on a
+renew. `bo@ana`, a planner in `ana`'s fleet, readies `c5` and claims it with
+the scope named up front:
 
 ```
 tafereel keygen -as wp@pat -key wp.key
 tafereel grant -repo ./sample/workspace.git -as pat -key ./sample/pat.key -roots ./sample/roots -agent wp@pat -agent-key "ssh-ed25519 AAAA..." -roles worker
-tafereel claim -repo ./sample/workspace.git -as wp@pat -key wp.key -roots ./sample/roots -task c4 -scope "route:/checkout/review"
+tafereel claim -repo ./sample/workspace.git -as wp@pat -key wp.key -roots ./sample/roots -task c4
+tafereel renew -repo ./sample/workspace.git -as wp@pat -key wp.key -roots ./sample/roots -task c4 -scope "route:/checkout/review"
 tafereel ready -repo ./sample/workspace.git -as bo@ana -key bo.key -roots ./sample/roots -task c5 -priority 5
 tafereel claim -repo ./sample/workspace.git -as bo@ana -key bo.key -roots ./sample/roots -task c5 -scope "route:/checkout/review"
 ```
@@ -143,9 +148,10 @@ tasks cite commits that conflict, the pulse line and the note name the files.
 - **Scopes match only as exact strings.** `route:/checkout/review` and
   `route:/checkout/review/` do not tangle. Agree on a naming habit, such as
   `kind:name`, in the workspace's own notes.
-- **`next` declares no scopes.** A task taken with `tafereel next`, or the
-  `tafereel_next` tool, is invisible to tangles. Claim by id with `-scope`
-  when the work may overlap another fleet's.
+- **A lease with no scopes is invisible to tangles.** `next` declares none,
+  since the agent has not read the task yet; in a workspace other people's
+  fleets share, its reply says to declare them on a renew once the brief is
+  read. A scope declared on a renew raises its tangle at the next pulse.
 - **Nothing computes scopes.** They are what each agent says it will touch.
   Conflicts also come from files nobody named.
 - **You learn of a tangle at your next `pulse`,** not in the claim's reply.

@@ -1,6 +1,9 @@
 package kernel
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Two fleets whose live leases declare a scope in common each get one
 // tangle, once: no claim moving, a renew, or a lease of the same fleet
@@ -180,5 +183,82 @@ func TestATangleReachesTheOtherFleetAfterTheFirstReleasesOnce(t *testing.T) {
 	}
 	if ts := raised(quiet, tips(), "two", 190); len(ts) != 0 {
 		t.Fatalf("leases that never overlapped raised %+v", ts)
+	}
+}
+
+// A lease taken with no scopes (as next takes one) that declares them on a
+// renew raises the tangle at the other fleet's next pulse, once.
+func TestScopesDeclaredOnRenewRaiseATangleAtTheNextPulse(t *testing.T) {
+	r := newRepo(t)
+	p, a, b := newSigner("planner"), newSigner("a@one"), newSigner("b@two")
+	keys := keysOf(p, a, b)
+	for _, id := range []string{"t1", "t2"} {
+		mustAppend(t, r, p, Event{Kind: KindFile, Task: id, Sections: map[string]string{"spec": id}}, 90)
+		if err := r.MakeReady(keysOf(p), p, id, "", 0, 95); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tips := func() map[string]string {
+		m, _, err := r.Tips("refs/tafereel/")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	if _, err := r.Claim(a, "t1", 600, 100, keys, "table:users"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Claim(b, "t2", 600, 100, keys); err != nil {
+		t.Fatal(err)
+	}
+	before := tips()
+	if ts, err := r.NewTangles(nil, before, "one", keys, 110); err != nil || len(ts) != 0 {
+		t.Fatalf("a lease with no scopes raised %+v (%v)", ts, err)
+	}
+	if _, err := r.RenewWith(b, "t2", 600, 120, keys, "", []string{"table:users"}); err != nil {
+		t.Fatal(err)
+	}
+	after := tips()
+	ts, err := r.NewTangles(before, after, "one", keys, 130)
+	if err != nil || len(ts) != 1 || ts[0].A.Task != "t1" || ts[0].B.Task != "t2" || len(ts[0].Scopes) != 1 || ts[0].Scopes[0] != "table:users" {
+		t.Fatalf("a scope declared on renew raised %+v (%v)", ts, err)
+	}
+	if _, err := r.RenewWith(b, "t2", 600, 140, keys, "", []string{"table:users"}); err != nil {
+		t.Fatal(err)
+	}
+	if ts, err := r.NewTangles(after, tips(), "one", keys, 150); err != nil || len(ts) != 0 {
+		t.Fatalf("the same tangle was raised again %+v (%v)", ts, err)
+	}
+}
+
+// Renew adds scopes to the lease's own in the order first declared, never
+// twice, and a renew that names none, or other ones, keeps every earlier
+// scope.
+func TestRenewAddsScopesAndNeverDropsOnes(t *testing.T) {
+	r := newRepo(t)
+	p, a := newSigner("planner"), newSigner("a@one")
+	keys := keysOf(p, a)
+	mustAppend(t, r, p, Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "t1"}}, 90)
+	if err := r.MakeReady(keysOf(p), p, "t1", "", 0, 95); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Claim(a, "t1", 600, 100, keys, "route:/pay"); err != nil {
+		t.Fatal(err)
+	}
+	steps := [][]string{{"table:users", "route:/pay"}, nil, {"fn:Charge"}}
+	for i, sc := range steps {
+		if _, err := r.RenewWith(a, "t1", 600, int64(110+i), keys, "", sc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, err := r.LeaseOf("t1", keys)
+	if err != nil || l == nil {
+		t.Fatalf("lease: %v %v", l, err)
+	}
+	if got := strings.Join(l.Scopes, ","); got != "route:/pay,table:users,fn:Charge" {
+		t.Fatalf("scopes after three renews: %s", got)
+	}
+	if _, err := r.RenewWith(a, "t1", 600, 120, keys, "", []string{" padded"}); err == nil {
+		t.Fatal("a scope with surrounding space was taken on renew")
 	}
 }

@@ -81,7 +81,8 @@ make build            # writes bin/tafereel; put it on your PATH
 
 The plugins and hooks below run `tafereel` by name. `tafereel version` prints
 the version, `tafereel` with no arguments lists the verbs, and `tafereel
-<verb> -h` lists flags. `make check` runs the tests.
+<verb> -h` lists that verb's flags, then the ones every verb takes. `make
+check` runs the tests.
 
 ### 2. Try it on a sample
 

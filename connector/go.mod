@@ -9,7 +9,7 @@ replace github.com/justinstimatze/tafereel => ../
 require (
 	github.com/go-oauth2/oauth2/v4 v4.6.0
 	github.com/justinstimatze/tafereel v0.0.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	golang.org/x/oauth2 v0.35.0
 )
 

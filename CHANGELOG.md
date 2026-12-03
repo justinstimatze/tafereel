@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.2.0 (2026-12-03)
+
+v0.1.0 is retracted. Its tag pointed into a history that has since been
+squashed; v0.2.0 has the same store format and adds the changes below.
+
+- **Verifiers get checks as verifies.** Where policy requires independent
+  verification, `next` offers a verifier a task waiting to be checked as a
+  verify, with no lease. Before, it handed out a lease, and the verify then
+  refused the verifier as a holder of the task.
+- **Evidence across a history rewrite.** Evidence citing a commit that no
+  checkout has stops counting once the done-when is ticked again citing
+  commits of its own, so a task verifies after a squash. `verify` names
+  every commit it did not check.
+- `tafereel linear push -h` now says that a release clears the Linear
+  delegate it set.
+- DESIGN.md is cut to its rules and their reasons; designs with no code
+  yet are listed apart under "Designed, not built".
+
 ## v0.1.0 (2026-12-02)
 
 The first tagged release: a work tracker for fleets of coding agents, kept in

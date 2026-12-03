@@ -22,7 +22,7 @@ Three terms recur:
 - **MCP** (Model Context Protocol) is how an agent calls tools. `tafereel mcp`
   serves a workspace to one agent over it.
 
-This is v0.1 and the store format may change before 1.0. Open work is tracked
+This is v0.2 and the store format may change before 1.0. Open work is tracked
 in tafereel itself, in the `tafereel-issues` workspace.
 
 Read in this order:
@@ -69,7 +69,7 @@ gh attestation verify tafereel_*.tar.gz -R justinstimatze/tafereel   # optional:
 later you can install a tagged release:
 
 ```
-go install github.com/justinstimatze/tafereel/cmd/tafereel@v0.1.0
+go install github.com/justinstimatze/tafereel/cmd/tafereel@v0.2.0
 ```
 
 or build from a clone:

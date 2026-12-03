@@ -90,8 +90,13 @@ func Sign(priv ed25519.PrivateKey, namespace string, message []byte) string {
 	putString(&b, nil)
 	putString(&b, []byte(hashAlg))
 	putString(&b, s.Bytes())
+	return armor(b.Bytes())
+}
 
-	enc := base64.StdEncoding.EncodeToString(b.Bytes())
+// armor is the one armored form of a signature blob: OpenSSH's, base64 in
+// lines of 70, ending in a newline.
+func armor(raw []byte) string {
+	enc := base64.StdEncoding.EncodeToString(raw)
 	var out strings.Builder
 	out.WriteString(armorBegin + "\n")
 	for len(enc) > 70 {
@@ -104,15 +109,24 @@ func Sign(priv ed25519.PrivateKey, namespace string, message []byte) string {
 
 // Verify checks an armored signature over message and returns the signing
 // public key. The caller decides whether that key is allowed to sign.
+//
+// Only one encoding of a signature verifies: the armor exactly as Sign and
+// ssh-keygen write it (the final newline optional), an empty reserved
+// field and no bytes past the signature. A copy re-armored with other line
+// breaks, blank lines or trailing bytes would otherwise verify too, and
+// give a signed event a second commit id.
 func Verify(armored, namespace string, message []byte) (ed25519.PublicKey, error) {
-	a := strings.TrimSpace(armored)
-	if !strings.HasPrefix(a, armorBegin) || !strings.HasSuffix(a, armorEnd) {
+	a := strings.TrimSuffix(armored, "\n")
+	if !strings.HasPrefix(a, armorBegin+"\n") || !strings.HasSuffix(a, "\n"+armorEnd) {
 		return nil, errors.New("sshsig: not an armored SSH signature")
 	}
-	body := strings.Join(strings.Fields(a[len(armorBegin):len(a)-len(armorEnd)]), "")
-	raw, err := base64.StdEncoding.DecodeString(body)
+	body := strings.ReplaceAll(a[len(armorBegin)+1:len(a)-len(armorEnd)-1], "\n", "")
+	raw, err := base64.StdEncoding.Strict().DecodeString(body)
 	if err != nil {
 		return nil, fmt.Errorf("sshsig: %w", err)
+	}
+	if armor(raw) != a+"\n" {
+		return nil, errors.New("sshsig: armor is not in its one canonical form")
 	}
 	r := bytes.NewReader(raw)
 	m := make([]byte, len(magic))
@@ -125,11 +139,14 @@ func Verify(armored, namespace string, message []byte) (ed25519.PublicKey, error
 	}
 	keyBlob, e1 := getString(r)
 	ns, e2 := getString(r)
-	_, e3 := getString(r)
+	reserved, e3 := getString(r)
 	alg, e4 := getString(r)
 	sigBlob, e5 := getString(r)
 	if err := errors.Join(e1, e2, e3, e4, e5); err != nil || r.Len() != 0 {
 		return nil, errors.New("sshsig: truncated signature")
+	}
+	if len(reserved) != 0 {
+		return nil, errors.New("sshsig: reserved field not empty")
 	}
 	if string(ns) != namespace {
 		return nil, fmt.Errorf("sshsig: namespace %q, want %q", ns, namespace)
@@ -144,7 +161,7 @@ func Verify(armored, namespace string, message []byte) (ed25519.PublicKey, error
 	sr := bytes.NewReader(sigBlob)
 	st, e1 := getString(sr)
 	sig, e2 := getString(sr)
-	if e1 != nil || e2 != nil || string(st) != keyType || len(sig) != ed25519.SignatureSize {
+	if e1 != nil || e2 != nil || string(st) != keyType || len(sig) != ed25519.SignatureSize || sr.Len() != 0 {
 		return nil, errors.New("sshsig: malformed signature blob")
 	}
 	if !ed25519.Verify(pub, signedData(namespace, message), sig) {
@@ -199,4 +216,17 @@ func SplitCommit(raw []byte) (payload []byte, sig, committer, parent string) {
 	// A cached event keeps its parent id: a copy, so it does not keep the
 	// whole commit header, signature and all, alive with it.
 	return payload, strings.Join(sigLines, "\n"), committer, strings.Clone(parent)
+}
+
+// JoinCommit is SplitCommit's inverse: the commit whose signed bytes are
+// payload, with sig in a gpgsig header after the last other header, where
+// git and tafereel put it. A commit that is not exactly this is a
+// re-encoding of one that is.
+func JoinCommit(payload []byte, sig string) []byte {
+	headers, msg, _ := bytes.Cut(payload, []byte("\n\n"))
+	var b bytes.Buffer
+	b.Write(headers)
+	b.WriteString("\ngpgsig " + strings.ReplaceAll(strings.TrimSuffix(sig, "\n"), "\n", "\n ") + "\n\n")
+	b.Write(msg)
+	return b.Bytes()
 }

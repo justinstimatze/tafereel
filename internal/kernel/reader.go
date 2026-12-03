@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -76,6 +77,7 @@ type Reader struct {
 	// lane commit sits, for the cutoffs a lease end or a retirement names.
 	walks map[string]*laneWalk
 	pos   map[[20]byte]lanePos
+	also  map[[20]byte][]string // the other lanes a commit was read in, the rare case
 	// heldUntil is when the earliest event the last read held back for
 	// being dated ahead of the reader's clock may count; 0 when none was.
 	heldUntil int64
@@ -155,6 +157,10 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 			continue
 		}
 		seen[ref] = true
+		if why := laneRefShape(ref); why != "" {
+			rd.events[ref], rd.dropped[ref] = nil, []Dropped{{Lane: ref, Reason: why}}
+			continue
+		}
 		if isTextRef(ref) {
 			if err := rd.readTextStore(ref, tip); err != nil {
 				return nil, nil, err
@@ -332,9 +338,9 @@ func (rd *Reader) readRange(ref, rng string, each func(Recorded)) (string, []Dro
 				return stop, dropped, nil
 			}
 			w.seq++
-			var key [20]byte
-			hex.Decode(key[:], []byte(oid))
-			rd.pos[key] = lanePos{lane: ref, seq: int32(w.seq)}
+			if reason == "" { // a commit placed only by the lane it checks out in
+				rd.place(oid, ref, w.seq)
+			}
 			stop = oid
 			if reason == "" && rec.At < w.hw-ClockSkew {
 				reason = fmt.Sprintf("dated %ds before an earlier event in its lane", w.hw-rec.At)
@@ -351,14 +357,36 @@ func (rd *Reader) readRange(ref, rng string, each func(Recorded)) (string, []Dro
 	return stop, dropped, nil
 }
 
+// place records that oid sits at seq in lane. Two refs naming one chain put
+// its shared commits at the same seq in each, so a commit keeps every lane
+// it was read in.
+func (rd *Reader) place(oid, lane string, seq int) {
+	var key [20]byte
+	hex.Decode(key[:], []byte(oid))
+	p, ok := rd.pos[key]
+	if !ok {
+		rd.pos[key] = lanePos{lane: lane, seq: int32(seq)}
+		return
+	}
+	if p.lane != lane && !slices.Contains(rd.also[key], lane) {
+		if rd.also == nil {
+			rd.also = map[[20]byte][]string{}
+		}
+		rd.also[key] = append(rd.also[key], lane)
+	}
+}
+
 // lanePlace is where oid sits among the lanes this reader has walked.
-func (rd *Reader) lanePlace(oid string) (string, int, bool) {
+func (rd *Reader) lanePlace(oid string) ([]string, int, bool) {
 	var key [20]byte
 	if _, err := hex.Decode(key[:], []byte(oid)); err != nil {
-		return "", 0, false
+		return nil, 0, false
 	}
 	p, ok := rd.pos[key]
-	return p.lane, int(p.seq), ok
+	if !ok {
+		return nil, 0, false
+	}
+	return append([]string{p.lane}, rd.also[key]...), int(p.seq), true
 }
 
 type heldEvent struct {

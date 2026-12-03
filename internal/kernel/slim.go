@@ -120,7 +120,7 @@ func (rd *Reader) indexTexts(rng string) error {
 // does not hold yet: all of it, after a snapshot load or a full fold.
 func (rd *Reader) catchUp() error {
 	for ref, tip := range rd.tips {
-		if strings.HasPrefix(ref, LanePrefix) {
+		if strings.HasPrefix(ref, LanePrefix) && laneRefShape(ref) == "" {
 			if _, err := rd.index(ref, tip, nil); err != nil {
 				return err
 			}
@@ -152,6 +152,10 @@ func (rd *Reader) refold(all map[string]string, h string) (*State, bool, error) 
 			continue
 		}
 		switch {
+		case strings.HasPrefix(ref, LanePrefix) && laneRefShape(ref) != "":
+			if tip != "" {
+				dropped = append(dropped, Dropped{Lane: ref, Reason: laneRefShape(ref)})
+			}
 		case strings.HasPrefix(ref, LanePrefix):
 			if tip == "" || (old != "" && !rd.isAncestor(old, tip)) {
 				return nil, false, nil

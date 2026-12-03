@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 )
 
@@ -187,7 +188,7 @@ type Opts struct {
 	Objectives map[string]Objective
 	// Place is where a lane commit sits, its lane and its place in it, for
 	// the cutoffs a lease end or a retirement names; nil judges by date only.
-	Place func(oid string) (lane string, seq int, ok bool)
+	Place func(oid string) (lanes []string, seq int, ok bool)
 }
 
 // FoldWith is the full fold: fencing, role checks against the current
@@ -238,7 +239,7 @@ func FoldWith(in []Recorded, o Opts) *State {
 // again apart from the rest lists its orphans where a full fold would.
 func foldInto(st *State, in []Recorded, o Opts) {
 	fences := o.Fences
-	evs := causalOrder(in)
+	evs := causalOrder(once(in))
 	taskOf := make(map[string]string, len(evs))
 	for _, e := range evs {
 		taskOf[e.ID] = e.Task
@@ -559,7 +560,7 @@ func (s *State) ContestsBy(agent string) []Contest {
 	return out
 }
 
-func fenced(e Recorded, fences map[string]map[int]Tenure, place func(string) (string, int, bool)) string {
+func fenced(e Recorded, fences map[string]map[int]Tenure, place func(string) ([]string, int, bool)) string {
 	t, ok := fences[e.Task][e.Fence]
 	switch {
 	case !ok:
@@ -574,17 +575,49 @@ func fenced(e Recorded, fences map[string]map[int]Tenure, place func(string) (st
 	return ""
 }
 
+// once drops every repeat of an event read more than once: from two lane
+// refs that name one chain, or one ref inside another's. An event's id is
+// its commit, and a commit has one encoding that verifies (checkCommit), so
+// each signed event counts once however many refs reach it.
+func once(in []Recorded) []Recorded {
+	seen := make(map[string]bool, len(in))
+	var out []Recorded // a copy only when there is a repeat to drop
+	for i, e := range in {
+		switch {
+		case !seen[e.ID]:
+			seen[e.ID] = true
+			if out != nil {
+				out = append(out, e)
+			}
+		case out == nil:
+			out = append(make([]Recorded, 0, len(in)), in[:i]...)
+		}
+	}
+	if out == nil {
+		return in
+	}
+	return out
+}
+
 // upTo reports whether e sits at or before one of tips in its own lane: a
 // lease end's or a retirement's cutoff. A tip on no lane the reader walked
 // (the zero oid, for an agent that had none) lets nothing after it count.
 // Without a place to judge by, or for an event read from no lane, it
 // judges nothing.
-func upTo(e Recorded, tips []string, place func(string) (string, int, bool)) bool {
+//
+// A commit read in two lane refs (two names for one chain) sits at the same
+// seq in each, so e is at or before a tip when they share any lane: one
+// first-parent chain holds both, and seq orders it.
+func upTo(e Recorded, tips []string, place func(string) ([]string, int, bool)) bool {
 	if place == nil || e.Seq == 0 {
 		return true
 	}
+	mine, _, ok := place(e.ID)
+	if !ok {
+		mine = []string{e.Lane}
+	}
 	for _, t := range tips {
-		if lane, seq, ok := place(t); ok && lane == e.Lane && e.Seq <= seq {
+		if lanes, seq, ok := place(t); ok && e.Seq <= seq && slices.ContainsFunc(lanes, func(l string) bool { return slices.Contains(mine, l) }) {
 			return true
 		}
 	}

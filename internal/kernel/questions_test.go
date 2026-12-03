@@ -21,7 +21,7 @@ func TestAnAnswerClosesTheQuestionItNamesOnce(t *testing.T) {
 	st := Fold([]Recorded{filed(),
 		askEv("a", 2, "Which region?", "justin"), askEv(ask2, 3, "Keep the flag?", ""),
 		answerEv("c", 4, "Q1", "us-east"), answerEv("d", 5, ask2, "no"),
-		answerEv("e", 6, "Q1", "eu-west"), answerEv("f", 7, "Q9", "?"),
+		answerEv("e", 6, "Q1", "eu-west"), answerEv("g", 7, "Q9", "?"),
 	})
 	qs := st.Tasks["t1"].Questions
 	if len(qs) != 2 || qs[0].N != 1 || qs[1].N != 2 || qs[0].To != "justin" {

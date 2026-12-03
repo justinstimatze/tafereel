@@ -176,6 +176,21 @@ Tafereel-Base: <tree oid of the task as the writer read it>
 Only the lane's owner appends to it, so every push is a fast-forward of a ref
 nobody else writes. There is no shared branch to contend for.
 
+**Each signed event counts once, whatever refs reach it.** Anyone who can
+push can point more refs at an agent's commits, and git would let one event
+be read through each. So a reader reads only refs shaped as tafereel writes
+them, `<agent>/<epoch>` with the epoch in plain decimal or `<agent>/text`,
+and names any other ref under `refs/tafereel/lanes/` as dropped. It folds an
+event once by its commit id, and places a commit read through two refs in
+both, so a cut at a lane's tip (a lease end, a retirement) covers it either
+way. A commit id is one per signed event because only one encoding of a
+signed commit is read: the signature armored exactly as OpenSSH writes it,
+with an empty reserved field and nothing after the signature, in a `gpgsig`
+header after the commit's other headers. A copy re-armored or with the
+header moved verifies under looser readers but is dropped here as a
+re-encoding; a copy with other bytes in its event no longer matches the
+signature at all.
+
 Two sessions writing as one agent through one clone can still race on that
 ref. Each append is conditioned on the tip it read, so the loser never
 overwrites the winner: it builds its event again on the new tip and tries

@@ -193,6 +193,10 @@ func (r Repo) ReadLanes(keys Auth, cache *Verified) ([]Recorded, []Dropped, erro
 	var dropped []Dropped
 	texts := map[string]string{}
 	for _, ref := range strings.Fields(out) {
+		if why := laneRefShape(ref); why != "" {
+			dropped = append(dropped, Dropped{Lane: ref, Reason: why})
+			continue
+		}
 		if isTextRef(ref) {
 			got, err := r.readTexts(ref)
 			if err != nil {
@@ -201,10 +205,6 @@ func (r Repo) ReadLanes(keys Auth, cache *Verified) ([]Recorded, []Dropped, erro
 			for h, t := range got {
 				texts[h] = t
 			}
-			continue
-		}
-		if _, _, ok := strings.Cut(strings.TrimPrefix(ref, LanePrefix), "/"); !ok {
-			dropped = append(dropped, Dropped{Lane: ref, Reason: "lane ref not <agent>/<epoch>"})
 			continue
 		}
 		_, d, err := rd.readRange(ref, ref, func(e Recorded) { evs = append(evs, e) })
@@ -243,6 +243,18 @@ type lanePos struct {
 	seq  int32
 }
 
+// laneRefShape says why a ref under LanePrefix is not a lane or text store
+// tafereel writes, <agent>/<epoch> with the epoch in decimal or
+// <agent>/text, or "" when it is one. Another ref, such as a second name
+// for a lane under a made-up epoch, is read from no further.
+func laneRefShape(ref string) string {
+	agent, tail, ok := strings.Cut(strings.TrimPrefix(ref, LanePrefix), "/")
+	if ok && agent != "" && (tail == TextName || tail == "0" || (tail != "" && tail[0] != '0' && len(tail) <= 9 && strings.Trim(tail, "0123456789") == "")) {
+		return ""
+	}
+	return "lane ref not <agent>/<epoch> or <agent>/text: not read"
+}
+
 func checkCommit(agent string, c, blob object, keys Auth, seen *Verified) (Recorded, string) {
 	if c.typ != "commit" {
 		return Recorded{}, "not a commit"
@@ -254,6 +266,9 @@ func checkCommit(agent string, c, blob object, keys Auth, seen *Verified) (Recor
 	}
 	if sig == "" {
 		return Recorded{}, "unsigned"
+	}
+	if !bytes.Equal(c.body, sshsig.JoinCommit(payload, sig)) {
+		return Recorded{}, "commit is not in its one canonical form (a re-encoded copy of a signed event)"
 	}
 	pub, ok := keys.Key(agent)
 	if !ok {

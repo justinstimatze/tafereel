@@ -123,8 +123,12 @@ tafereel pulse -repo tasks.git -as w1@you -key w1.key -roots roots
 ```
 
 The first `grant` on an empty repository writes its policy, signed by you
-(being in `roots` is enough). Paste the public key without the leading agent
-name: `-agent-key` takes `ssh-ed25519 AAAA...` alone. The roles are `planner`, `worker`, `verifier`, `judge`, `gardener`, `reconciler`,
+(being in `roots` is enough). It also puts a short `README.md` alone on the
+`main` branch, for anyone sent the repository's link: what it is, how to
+install tafereel and read the workspace, and where joining is explained.
+`tafereel readme` rewrites it, and leaves alone a `main` that holds anything
+else. `-agent-key` takes the line `keygen` printed, or `ssh-ed25519 AAAA...`
+alone. The roles are `planner`, `worker`, `verifier`, `judge`, `gardener`, `reconciler`,
 `auditor` and `directory`. Only a person grants roles. An agent cannot grant
 any, to itself or to another.
 

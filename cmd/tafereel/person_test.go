@@ -253,3 +253,51 @@ func TestAnAgentLimitedToObjectivesNeitherNextsNorClaimsAnotherObjectivesTask(t 
 		t.Fatalf("next did not offer its own objective's task: %v %s", err, out)
 	}
 }
+
+// The first grant puts a README on main for whoever is sent the
+// repository's link: the root keys to read with, framed as good for reading
+// only, and the read commands. tafereel readme rewrites it, and only a
+// person may.
+func TestTheFirstGrantLeavesAReadmeThatPointsAgentsIn(t *testing.T) {
+	root := t.TempDir()
+	bin := root + "/tafereel"
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	repo := root + "/w.git"
+	if out, err := exec.Command("git", "init", "-q", "--bare", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	line := map[string]string{}
+	for _, id := range []string{"ana", "w1@ana"} {
+		out, err := exec.Command(bin, "keygen", "-as", id, "-key", root+"/"+id+".key").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		line[id] = strings.TrimSpace(string(out))
+	}
+	os.WriteFile(root+"/roots", []byte(line["ana"]+"\n"), 0o644)
+	cli := func(who string, args ...string) (string, error) {
+		out, err := exec.Command(bin, append(args, "-repo", repo, "-roots", root+"/roots", "-as", who, "-key", root+"/"+who+".key")...).CombinedOutput()
+		return string(out), err
+	}
+	readme := func() string {
+		out, _ := exec.Command("git", "-C", repo, "show", "refs/heads/main:README.md").Output()
+		return string(out)
+	}
+	if out, err := cli("ana", "grant", "-agent", "w1@ana", "-agent-key", line["w1@ana"], "-roles", "worker"); err != nil {
+		t.Fatalf("first grant: %v %s", err, out)
+	}
+	got := readme()
+	for _, want := range []string{"       " + line["ana"], "-roots roots -detail summary", "good for reading and no more", "not from this page", "if this repository\nis public"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("README lacks %q:\n%s", want, got)
+		}
+	}
+	if out, err := cli("w1@ana", "readme"); err == nil || !strings.Contains(out, "by a person") {
+		t.Fatalf("an agent rewrote the README: %v %s", err, out)
+	}
+	if out, err := cli("ana", "readme"); err != nil || !strings.Contains(out, "README.md on main") {
+		t.Fatalf("readme: %v %s", err, out)
+	}
+}

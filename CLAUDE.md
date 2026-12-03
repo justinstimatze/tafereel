@@ -23,7 +23,7 @@ Open work is tracked in tafereel itself, in the `tafereel-issues` workspace.
 ## Layout
 
 ```
-cmd/tafereel/            CLI over the kernel (version, keygen, grant, file, patch, fields, status, ask, answer, comment, redact, dump, restore,
+cmd/tafereel/            CLI over the kernel (version, keygen, grant, readme, file, patch, fields, status, ask, answer, comment, redact, dump, restore,
                    evidence, handoff, resolve, ready, claim, next, renew, release, reap, landed, audit, reopen, stats,
                    verify, show, pulse, brief, diff, log, open, notify, search, export, sample,
                    enroll, invite, members, directory sync, linear import, linear push, mcp, hook)
@@ -36,7 +36,7 @@ internal/kernel/   members and their hashed aliases (members.go); events and lan
                    objectives and budgets (objective.go), leases (lease.go),
                    tangles between fleets' declared scopes (tangle.go),
                    the cached reader (reader.go) and its slim mode for the
-                   MCP server (slim.go), policy and roles
+                   MCP server (slim.go), the README a workspace's main branch shows (readme.go), policy and roles
                    (policy.go), Done and who may mark it (done.go), task fields
                    (fields.go), named statuses (status.go), open
                    questions (questions.go), comments (comments.go), who a comment may mention beyond the policy (directory.go), a person's hold on a task's work (hold.go), reopening Done after a failed re-check (reopen.go), free

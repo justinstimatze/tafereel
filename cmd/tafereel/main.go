@@ -81,7 +81,7 @@ import (
 // verbs is every verb main dispatches, in the order a newcomer meets them;
 // TestTheUsageLineNamesEveryVerbMainDispatches holds it to the dispatch.
 var verbs = []string{
-	"version", "sample", "keygen", "grant", "enroll", "invite", "members", "directory sync",
+	"version", "sample", "keygen", "grant", "readme", "enroll", "invite", "members", "directory sync",
 	"file", "patch", "fields", "status", "evidence", "handoff", "comment", "ask", "answer", "resolve", "redact",
 	"ready", "next", "claim", "renew", "release", "reap", "landed", "verify", "reopen", "close", "expire",
 	"pulse", "brief", "diff", "log", "show", "open", "search", "backlog", "export", "stats", "fleet", "audit", "notify",
@@ -748,9 +748,24 @@ func main() {
 		default:
 			need(false, "-independent-verify is on or off")
 		}
+		first := !r.HasPolicy()
 		oid, err := r.WritePolicy(person, doc, roots, 0)
 		check(err)
+		if first {
+			// The first grant makes the repository a workspace: give anyone
+			// sent its link a way in, unless the branch is already there.
+			if _, err := r.WriteReadme(person, view.WorkspaceReadme(r.RemoteURL(), rootsText(*rootsPath), version()), true, 0); err != nil {
+				fmt.Fprintf(os.Stderr, "tafereel: README.md not written on main (%v); tafereel readme writes it\n", err)
+			}
+		}
 		emit(oid+"\n", result{ID: oid})
+	case "readme":
+		// The pointer a workspace's main branch shows whoever opens it.
+		person := signer(*as, *keyPath)
+		need(*as != "" && !strings.Contains(*as, "@"), "readme is written by a person, not an agent")
+		oid, err := r.WriteReadme(person, view.WorkspaceReadme(r.RemoteURL(), rootsText(*rootsPath), version()), false, 0)
+		check(err)
+		emit("README.md on main at "+oid+"\n", result{ID: oid})
 	case "enroll":
 		// One command, one secret: an agent on any host reaches the workspace.
 		need(*agentID != "", "enroll needs -agent <agent>@<person>")
@@ -1226,6 +1241,17 @@ func pastedKey(id, line string) string {
 		return strings.Join(f[1:], " ")
 	}
 	return line
+}
+
+// rootsText is the pinned root keys file as written, for a README to show;
+// a path of env:NAME reads that variable, as loadKeys does.
+func rootsText(path string) string {
+	if name, ok := strings.CutPrefix(path, "env:"); ok {
+		return os.Getenv(name)
+	}
+	raw, err := os.ReadFile(path)
+	check(err)
+	return string(raw)
 }
 
 func need(ok bool, msg string) {

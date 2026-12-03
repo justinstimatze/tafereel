@@ -385,6 +385,7 @@ Teams that would try tafereel already live in Linear. Linear stays a projection:
 A server would answer the wrong costs.
 
 - **Deletion.** Git answers erasure by keeping free text apart from the signed event: the event carries the text's hash, the text lives in the writer's text store (`refs/tafereel/lanes/<agent>/text`), and a redaction rewrites only that store, so no event id or signature changes. Bare copies drop the text when they sync; a working checkout keeps it until git's own collection, so redaction hides a leaked secret and rotating it is still the fix. Only a person's own agent may redact. Text blobs are salted with an HMAC under a key derived from the writer's signing key, so the surviving hash cannot test a guess. The gate refuses a write holding a well-known key shape, naming the kind and never the value.
+- **One branch for strangers.** A host shows a repository's branches and never its custom refs, so a workspace would show nothing to whoever is sent its link. Its `main` branch holds a `README.md` alone, written on the first grant and by `tafereel readme`: what the repository is, how to read it, and where joining is explained. It shows the root keys for reading only and says to take them from the inviter to join, since anyone who can push can change the file. tafereel never writes to a `main` that holds anything else.
 - **Ordering is git's gap.** There is no total order between writers, so the fold's
   causal order and its tie-breaks stay.
 - **Deleting another person's lane or claim.** GitHub cannot protect

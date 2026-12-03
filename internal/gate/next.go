@@ -28,6 +28,7 @@ var next = map[error]string{
 	kernel.ErrPushFailed:    "the host refused the push and nothing moved there; retry in a minute",
 	kernel.ErrForked:        "stop writing as this agent from here: another clone writes as it, and this clone's events cannot publish, so nothing written here reaches anyone; tell your person outside tafereel which clone should keep the identity",
 	kernel.ErrRolledBack:    "keep working: this clone kept the values the remote lost and reads from them; tell your person outside tafereel which refs the remote deleted or moved back, so someone with push access restores them from this clone",
+	kernel.ErrNotReadmeOnly: "leave it: the repository's main branch holds more than tafereel's README, so a person keeps that branch by hand",
 	kernel.ErrBadRef:        "push the commit and retry (tafereel already fetched origin into the checkout named above, and it was not there); a commit only another repository holds is cited as run:<id> or told in the text",
 }
 

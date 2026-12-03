@@ -187,20 +187,27 @@ func fields(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '\n' || r == ' ' || r == '\t' })
 }
 
-// ErrBadRef: evidence cites a commit the code checkout does not have.
+// ErrBadRef: evidence cites a commit the code checkout does not have, or
+// one in a repository its objective does not list or that lacks it.
 var ErrBadRef = errors.New("evidence ref refused")
 
 // CheckEvidenceRef checks what a ref can be checked against before it is
 // written: a cited commit must exist in the code checkout, so a made-up oid
 // cannot make evidence look more checkable than honest evidence without one.
 // A commit no checkout has is looked for again after one fetch of each
-// checkout's origin. A run, or a commit with no checkout given, cannot be checked here; it
-// passes, and the note says so. Either way a verifier opens the ref itself.
-func CheckEvidenceRef(e Event, codeRoot string) (note string, err error) {
+// checkout's origin. A commit cited as <owner>/<repo>@<sha> is checked in
+// that repository's mirror instead, and only when objective, the task's,
+// lists the repository in repos. A run, or a bare commit with no checkout
+// given, cannot be checked here; it passes, and the note says so. Either
+// way a verifier opens the ref itself.
+func CheckEvidenceRef(e Event, codeRoot, objective string, repos []string) (note string, err error) {
 	if e.Kind != KindEvidence || e.Ref == "" {
 		return "", nil
 	}
 	oid, isCommit := strings.CutPrefix(e.Ref, "commit:")
+	if repo, sha := CommitRepo(oid); isCommit && repo != "" {
+		return "", checkRepoCommit(repo, sha, objective, repos)
+	}
 	switch {
 	case !isCommit:
 		return "run refs are not checked by tafereel; a verifier opens the run", nil
@@ -232,11 +239,38 @@ func CheckEvidenceRef(e Event, codeRoot string) (note string, err error) {
 // those branches the check is unavailable: branch is "" and nothing is off.
 // gone is each commit only older evidence cites that no checkout has, once
 // the done-when restates its proof (superseded): it is not off.
-func OffMain(t *Task, codeRoot string) (branch string, off, gone []string) {
+// A commit cited as <owner>/<repo>@<sha> is off unless repos, its
+// objective's, lists the repository and that repository's default branch,
+// fetched into its mirror, reaches it; when only such commits were checked,
+// branch is origin's HEAD.
+func OffMain(t *Task, codeRoot string, repos []string) (branch string, off, gone []string) {
 	if t == nil {
 		return "", nil, nil
 	}
-	branch, offSet, missing := offBranch(codeRoot, citedCommits(t))
+	var bare, inRepo []string
+	for _, c := range citedCommits(t) {
+		if repo, _ := CommitRepo(c); repo != "" {
+			inRepo = append(inRepo, c)
+		} else {
+			bare = append(bare, c)
+		}
+	}
+	branch, offSet, missing := offBranch(codeRoot, bare)
+	if len(inRepo) > 0 {
+		checked, o, m := offInRepos(inRepo, repos)
+		if branch == "" && checked {
+			branch = "refs/remotes/origin/HEAD"
+		}
+		if offSet == nil {
+			offSet = map[string]bool{}
+		}
+		for c := range o {
+			offSet[c] = true
+		}
+		for c := range m {
+			missing[c] = true
+		}
+	}
 	for _, oid := range citedCommits(t) {
 		switch {
 		case !offSet[oid]:

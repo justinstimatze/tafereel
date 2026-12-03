@@ -491,6 +491,7 @@ comments edited or deleted in place, any person-facing task UI.
   evidence without one as the agent's own account.
 - A cited commit is refused at write time unless the code checkout has it, so a made-up oid cannot look more checkable than honest evidence with no ref. On a miss the check fetches each checkout's origin once (10 s at most), the one network call on a write path.
 - Done waits until every cited commit is on the checkout's default branch (origin's HEAD, else origin/main, else main), as linear-strict's Done gate waits for merged PRs. With no checkout the check cannot run, so Done passes and says so in a note. A fleet spanning repositories gives several checkouts, separated as PATH is.
+- A commit in a repository with no checkout here is cited as `commit:<owner>/<repo>@<sha>`, and only when the task's objective lists that repository in `repos`, which a person sets (`tafereel objective -repos`). Any repository would let an agent prove work with a commit on the main branch of one it controls. Such a commit is checked in a mirror under the user's cache: a bare clone of the repository's commits alone (`--filter=tree:0`), fetched from GitHub on an evidence write, a verify or `landed`, never on the hook or an in-line read. It is on main when that repository's default branch reaches it. A build before v0.2.5 counts such a tick as cited but refuses verify, finding the commit in no checkout, and refuses to edit an objective that lists repos.
 - A verifier re-runs the done-when; it does not grade a worker's description of
   having run it.
 

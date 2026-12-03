@@ -62,6 +62,10 @@ type Objective struct {
 	// its unassigned tasks, not only the owner's agents'. Off by default,
 	// so fleets stay in their own lanes unless an owner invites help.
 	Open bool `json:"open,omitempty"`
+	// Repos are the repositories, as <owner>/<repo>, its tasks' evidence
+	// may cite a commit in by name (commit:<owner>/<repo>@<sha>) when no
+	// code checkout has them. A person lists them; none are by default.
+	Repos []string `json:"repos,omitempty"`
 	// Unknown names the fields of this version that this build does not
 	// know: a newer build wrote them. The version still counts, with what
 	// this build knows of it, and this build refuses to edit it, which
@@ -228,6 +232,17 @@ func (o Objective) validate() error {
 			return fmt.Errorf("objective: milestone %q: date %q is not YYYY-MM-DD", m.Name, m.Date)
 		}
 		named[n] = true
+	}
+	if len(o.Repos) > MaxRepos {
+		return fmt.Errorf("objective: %d repos, at most %d", len(o.Repos), MaxRepos)
+	}
+	for i, r := range o.Repos {
+		if why := checkRepoName(r); why != "" {
+			return fmt.Errorf("objective: %s", why)
+		}
+		if listed(o.Repos[:i], r) {
+			return fmt.Errorf("objective: repository %s is listed twice", r)
+		}
 	}
 	if len(o.Refs) > MaxRefs {
 		return fmt.Errorf("objective: %d refs, at most %d", len(o.Refs), MaxRefs)

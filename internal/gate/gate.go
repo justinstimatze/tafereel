@@ -127,7 +127,12 @@ func (g Gate) Append(s kernel.Signer, e kernel.Event) (Written, error) {
 	}
 	var w Written
 	var before *kernel.Task // a fields write's task as read, for its reply
-	note, err := kernel.CheckEvidenceRef(e, g.CodeRoot)
+	var objective string
+	var repos []string
+	if repo, _ := kernel.CommitRepo(strings.TrimPrefix(e.Ref, "commit:")); repo != "" {
+		objective, repos = g.reposOf(e.Task)
+	}
+	note, err := kernel.CheckEvidenceRef(e, g.CodeRoot, objective, repos)
 	if err != nil {
 		return Written{}, err
 	}
@@ -320,9 +325,33 @@ func (g Gate) Verify(s kernel.Signer, task string, now int64, acceptRewrite bool
 		return "", err
 	}
 	var why []string
-	branch, off, gone := kernel.OffMain(st.Tasks[task], g.CodeRoot)
+	objective, repos := g.reposOf(task)
+	branch, off, gone := kernel.OffMain(st.Tasks[task], g.CodeRoot, repos)
+	var unlisted []string
+	off = slices.DeleteFunc(off, func(c string) bool {
+		repo, _ := kernel.CommitRepo(c)
+		if repo != "" && !slices.ContainsFunc(repos, func(r string) bool { return strings.EqualFold(r, repo) }) {
+			unlisted = append(unlisted, c)
+			return true
+		}
+		return false
+	})
+	if len(unlisted) > 0 {
+		why = append(why, fmt.Sprintf("evidence cites %s, in a repository objective %q does not list among its repos; a person adds it with tafereel objective -repos, then verify again", strings.Join(unlisted, ", "), objective))
+	}
 	if len(gone) > 0 {
 		note = "not checked, as no checkout has them and the done-when ticked since cites the history that is left: " + strings.Join(gone, ", ")
+	}
+	var offRepo []string
+	off = slices.DeleteFunc(off, func(c string) bool {
+		if repo, _ := kernel.CommitRepo(c); repo != "" {
+			offRepo = append(offRepo, c)
+			return true
+		}
+		return false
+	})
+	if len(offRepo) > 0 {
+		why = append(why, fmt.Sprintf("evidence cites %s, not reached by its repository's default branch yet (or the repository is unreachable); merge it, then verify again", strings.Join(offRepo, ", ")))
 	}
 	switch {
 	case len(off) > 0:
@@ -434,6 +463,21 @@ func prViewArgs(ref string) ([]string, error) {
 }
 
 // citesCommit says t has evidence citing a commit.
+// reposOf is task's objective and the repositories it lists, which its
+// evidence may cite a commit in by name; none when either cannot be read.
+func (g Gate) reposOf(task string) (string, []string) {
+	st, err := g.Read()
+	if err != nil || st.Tasks[task] == nil {
+		return "", nil
+	}
+	id := st.Tasks[task].Objective
+	objs, err := g.Repo.Objectives(g.Auth)
+	if err != nil {
+		return id, nil
+	}
+	return id, objs[id].Repos
+}
+
 func citesCommit(t *kernel.Task) bool {
 	if t == nil {
 		return false

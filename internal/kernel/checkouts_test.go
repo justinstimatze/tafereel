@@ -45,10 +45,10 @@ func TestACommitIsCheckedInWhicheverCheckoutHasIt(t *testing.T) {
 	roots := a + string(filepath.ListSeparator) + b
 
 	ev := func(oid string) Event { return Event{Kind: KindEvidence, Task: "t", Text: "ran", Ref: "commit:" + oid} }
-	if _, err := CheckEvidenceRef(ev(bMain), roots); err != nil {
+	if _, err := CheckEvidenceRef(ev(bMain), roots, "", nil); err != nil {
 		t.Fatalf("a commit only the second checkout has was refused: %v", err)
 	}
-	if _, err := CheckEvidenceRef(ev(strings.Repeat("ab", 20)), roots); err == nil {
+	if _, err := CheckEvidenceRef(ev(strings.Repeat("ab", 20)), roots, "", nil); err == nil {
 		t.Fatal("a commit in neither checkout was accepted")
 	}
 
@@ -59,10 +59,10 @@ func TestACommitIsCheckedInWhicheverCheckoutHasIt(t *testing.T) {
 		}
 		return tk
 	}
-	if branch, off, _ := OffMain(task(aMain, bMain), roots); branch == "" || len(off) > 0 {
+	if branch, off, _ := OffMain(task(aMain, bMain), roots, nil); branch == "" || len(off) > 0 {
 		t.Fatalf("commits on the main of each checkout read as off main: %q %v", branch, off)
 	}
-	if _, off, _ := OffMain(task(aMain, bSide), roots); len(off) != 1 || off[0] != bSide {
+	if _, off, _ := OffMain(task(aMain, bSide), roots, nil); len(off) != 1 || off[0] != bSide {
 		t.Fatalf("a commit off the second checkout's main is not named: %v", off)
 	}
 
@@ -106,17 +106,17 @@ func TestEvidenceCitingACommitOnlyTheRemoteHasFetchesItAndPasses(t *testing.T) {
 
 	ev := func(oid string) Event { return Event{Kind: KindEvidence, Task: "t", Text: "ran", Ref: "commit:" + oid} }
 	n := fetches.Load()
-	if _, err := CheckEvidenceRef(ev(here), code); err != nil || fetches.Load() != n {
+	if _, err := CheckEvidenceRef(ev(here), code, "", nil); err != nil || fetches.Load() != n {
 		t.Fatalf("a commit the checkout has: err %v, fetches %d, want nil and none", err, fetches.Load()-n)
 	}
-	if _, err := CheckEvidenceRef(ev(pushed), code); err != nil {
+	if _, err := CheckEvidenceRef(ev(pushed), code, "", nil); err != nil {
 		t.Fatalf("a commit only the remote had was refused: %v", err)
 	}
 	if fetches.Load() != n+1 {
 		t.Fatalf("fetched %d times for one miss, want 1", fetches.Load()-n)
 	}
 	missing := strings.Repeat("ab", 20)
-	_, err := CheckEvidenceRef(ev(missing), code)
+	_, err := CheckEvidenceRef(ev(missing), code, "", nil)
 	if !errors.Is(err, ErrBadRef) || !strings.Contains(err.Error(), "commit "+missing+" is not in the checkout at "+code) {
 		t.Fatalf("a commit nobody has: %v, want the usual refusal", err)
 	}
@@ -168,15 +168,15 @@ func TestABranchCommitASquashMergeLandedCountsAsOnMain(t *testing.T) {
 	task := func(oid string) *Task {
 		return &Task{ID: "t", Evidence: []Entry{{Ref: "commit:" + oid}}}
 	}
-	if _, off, _ := OffMain(task(cited), dir); len(off) > 0 {
+	if _, off, _ := OffMain(task(cited), dir, nil); len(off) > 0 {
 		t.Fatalf("a branch commit a squash merge landed reads as off main: %v", off)
 	}
-	if _, off, _ := OffMain(task(never), dir); len(off) != 1 {
+	if _, off, _ := OffMain(task(never), dir, nil); len(off) != 1 {
 		t.Fatalf("a branch commit main never took reads as on main: %v", off)
 	}
 	git("rm", "-q", "b.go")
 	git("commit", "-q", "-m", "revert the first commit's file")
-	if _, off, _ := OffMain(task(cited), dir); len(off) != 1 {
+	if _, off, _ := OffMain(task(cited), dir, nil); len(off) != 1 {
 		t.Fatalf("a branch commit main reverted reads as on main: %v", off)
 	}
 }
@@ -223,7 +223,7 @@ func TestEvidenceCitingRewrittenHistoryStopsCountingOnceTheDoneWhenRestatesItsPr
 		{"a done-when citing the lost commit", task(lost, 100, cites(lost)), 1, 0},
 		{"unmerged work still in the checkout", task(unmerged, 100, cites(squash)), 1, 0},
 	} {
-		_, off, gone := OffMain(c.t, dir)
+		_, off, gone := OffMain(c.t, dir, nil)
 		if len(off) != c.off || len(gone) != c.gone {
 			t.Errorf("%s: off %v, gone %v; want %d off, %d gone", c.name, off, gone, c.off, c.gone)
 		}

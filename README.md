@@ -152,6 +152,11 @@ directory you run from, or the one `-code <path>` names (`tafereel mcp` takes
 the same flag). Without a checkout the check is unavailable and the write
 passes.
 
+A commit in a repository you have no checkout of is cited as
+`commit:<owner>/<repo>@<sha>`. A person first lists that repository on the
+objective with `tafereel objective -objective <id> -repos <owner>/<repo>`.
+tafereel then fetches the repository's commits from GitHub to check it.
+
 ### 4. Connect an agent
 
 An agent reaches the workspace through `tafereel mcp`. It needs the same four

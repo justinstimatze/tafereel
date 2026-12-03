@@ -52,7 +52,11 @@ func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]
 				}
 			}
 		}
-		if note, err := kernel.CheckEvidenceRef(e, g.CodeRoot); err != nil {
+		var objective string
+		if t := ov.Tasks[e.Task]; t != nil {
+			objective = t.Objective
+		}
+		if note, err := kernel.CheckEvidenceRef(e, g.CodeRoot, objective, objs[objective].Repos); err != nil {
 			refuse(err)
 			continue
 		} else if note != "" {

@@ -24,10 +24,14 @@ func (g Gate) Landed(s kernel.Signer, tasks ...string) (moved, skipped []string,
 	at := slices.IndexFunc(defs, func(d kernel.StatusDef) bool {
 		return strings.EqualFold(d.Name, "Merged") && d.Stage == kernel.StageActive
 	})
-	if at < 0 || g.CodeRoot == "" { // an early exit: with no Merged, every task is at or past it
+	if at < 0 { // an early exit: with no Merged, every task is at or past it
 		return nil, nil, nil
 	}
 	st, err := g.Read()
+	if err != nil {
+		return nil, nil, err
+	}
+	objs, err := g.Repo.Objectives(g.Auth)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -55,7 +59,7 @@ func (g Gate) Landed(s kernel.Signer, tasks ...string) (moved, skipped []string,
 		if slices.IndexFunc(defs, func(d kernel.StatusDef) bool { return strings.EqualFold(d.Name, t.Status) }) >= at {
 			continue
 		}
-		if branch, off, _ := kernel.OffMain(&fresh, g.CodeRoot); branch == "" || len(off) > 0 {
+		if branch, off, _ := kernel.OffMain(&fresh, g.CodeRoot, objs[t.Objective].Repos); branch == "" || len(off) > 0 {
 			continue
 		}
 		if _, err := g.Append(s, kernel.Event{Kind: kernel.KindStatus, Task: id, Status: defs[at].Name}); err != nil {

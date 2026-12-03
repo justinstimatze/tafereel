@@ -145,16 +145,16 @@ func TestEvidenceCitingAMissingCommitIsRefused(t *testing.T) {
 	real := run("rev-parse", "HEAD")
 	ev := func(ref string) Event { return Event{V: 1, Kind: KindEvidence, Task: "t1", Text: "x", Ref: ref} }
 
-	if note, err := CheckEvidenceRef(ev("commit:"+real[:12]), code); err != nil || note != "" {
+	if note, err := CheckEvidenceRef(ev("commit:"+real[:12]), code, "", nil); err != nil || note != "" {
 		t.Fatalf("real commit: note %q err %v", note, err)
 	}
-	if _, err := CheckEvidenceRef(ev("commit:3f2a9c1deadbeef"), code); !errors.Is(err, ErrBadRef) {
+	if _, err := CheckEvidenceRef(ev("commit:3f2a9c1deadbeef"), code, "", nil); !errors.Is(err, ErrBadRef) {
 		t.Fatalf("made-up commit: %v", err)
 	}
-	if note, err := CheckEvidenceRef(ev("run:9876"), code); err != nil || !strings.Contains(note, "not checked") {
+	if note, err := CheckEvidenceRef(ev("run:9876"), code, "", nil); err != nil || !strings.Contains(note, "not checked") {
 		t.Fatalf("run: note %q err %v", note, err)
 	}
-	if note, err := CheckEvidenceRef(ev("commit:3f2a9c1deadbeef"), ""); err != nil || !strings.Contains(note, "not checked") {
+	if note, err := CheckEvidenceRef(ev("commit:3f2a9c1deadbeef"), "", "", nil); err != nil || !strings.Contains(note, "not checked") {
 		t.Fatalf("no checkout: note %q err %v", note, err)
 	}
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.4 (2026-12-03)
+
+- `tafereel <verb> -h` lists only the flags that verb reads, then one line
+  for the flags every verb takes. Before, every verb printed all of them
+  (`claim -h` ran to 213 lines; it is 9 now).
+- A clone no longer collects temporary snapshot files. A reader killed while
+  writing its snapshot left a file of up to tens of megabytes behind; the
+  next snapshot write removes any such file older than an hour. A sync that
+  fetched new refs also runs `git gc --auto`, so packs stop piling up.
+- docs/coming-from-linear.md says that patches spend an objective's budget
+  as filing does, and that a budget of 0 means no limit.
+
 ## v0.2.3 (2026-12-03)
 
 - **Fleets keep to their own lanes.** An objective belongs to the person who

@@ -1234,7 +1234,7 @@ An agent never reads a list. The read paths, cheapest first:
   10,000 events. If ranking quality comes to matter,
   Bleve is the candidate, as a `go.mod` ask.
 - `tafereel stats -since <date>`: what the store records of the fleet's work
-  since then, the numbers a pilot compares with the tracker it left: filed,
+  since then, the numbers a team compares with the tracker it left: filed,
   imported, done, closes by outcome, reaped leases, contests, Done verdicts that no
   longer count (of any age, with each reason and its count). A refused write records nothing in the store, so tool
   calls and their refusals come from a per-agent log the MCP server keeps
@@ -1685,7 +1685,7 @@ compares and swaps atomically). It is a cache: losing the machine loses
 nothing. It runs on one Lightsail `micro_3_0` in Paris (1 GB, 2 vCPU, 40 GB,
 public IPv4), with Caddy
 in front for TLS at `mcp.tafereel.dev`, a domain of its own so the address
-in every person's connector settings never moves with a personal one. Sizing: a pilot server
+in every person's connector settings never moves with a personal one. Sizing: a server for one team
 holds 56 MB resident and a cold fold of a 5,700-task copy peaks at 232 MB,
 so two workspaces and their clones fit with room. IPv4 is required: GitHub
 serves no IPv6, so an IPv6-only bundle cannot reach it. Passed over:
@@ -2051,7 +2051,7 @@ What encryption does not give:
 So there are three postures, chosen per workspace:
 
 - **Public, plaintext** (`tafereel-issues`): open work, readable by anyone.
-- **Private, plaintext** (a pilot team's fleet): GitHub's read permission is
+- **Private, plaintext** (a team's own fleet): GitHub's read permission is
   the access control. Works on Free, where readers browse the Markdown
   `views` branch; Pages and protected branches need a paid plan.
 - **Public, encrypted**: the content is private and the repository is

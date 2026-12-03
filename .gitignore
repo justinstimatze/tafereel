@@ -7,3 +7,4 @@ dist/
 /CLAUDE.local.md
 *.test
 *.out
+/connector/connector

@@ -462,7 +462,6 @@ func prViewArgs(ref string) ([]string, error) {
 	return append([]string{"pr", "view"}, append(tail, "--", ref)...), nil
 }
 
-// citesCommit says t has evidence citing a commit.
 // reposOf is task's objective and the repositories it lists, which its
 // evidence may cite a commit in by name; none when either cannot be read.
 func (g Gate) reposOf(task string) (string, []string) {
@@ -478,6 +477,7 @@ func (g Gate) reposOf(task string) (string, []string) {
 	return id, objs[id].Repos
 }
 
+// citesCommit says t has evidence citing a commit.
 func citesCommit(t *kernel.Task) bool {
 	if t == nil {
 		return false

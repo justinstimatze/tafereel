@@ -171,8 +171,11 @@ func FoldFenced(in []Recorded, fences map[string]map[int]Tenure) *State {
 // Opts carries what the fold checks events against beyond their signatures.
 type Opts struct {
 	Fences map[string]map[int]Tenure // lease history per task
-	Auth   Auth                      // roles, judged against the current policy; nil allows all
-	Done   []Lease                   // verifier verdicts from refs/tafereel/done/
+	// Markers are the lease markers the history was read without
+	// (checkChain), shown as orphans of their tasks.
+	Markers []Orphan
+	Auth    Auth    // roles, judged against the current policy; nil allows all
+	Done    []Lease // verifier verdicts from refs/tafereel/done/
 	// Objectives, by id, whose budgets the fold enforces: once an
 	// objective's tasks carry Budget debiting events, later ones (in the
 	// fold's causal order) are orphaned and a decision is raised.
@@ -411,6 +414,7 @@ func foldInto(st *State, in []Recorded, o Opts) {
 			st.Activity = append(st.Activity, Act{Agent: e.Agent, Kind: e.Kind, Task: e.Task, At: e.At})
 		}
 	}
+	st.Orphans = append(st.Orphans, o.Markers...)
 	// Fenced work is shown with its task, so a dropped tick or evidence is
 	// seen as dropped and not just missing.
 	for _, e := range fencedOut {

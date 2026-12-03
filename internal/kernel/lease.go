@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -83,6 +85,7 @@ type Lease struct {
 	Scopes    []string // leases: the semantic scopes the holder declared it will touch (tangle.go)
 	Doing     string   // leases: the holder's current step, from its last renewal that named one
 	DoingAt   int64    // when that step was written
+	By        string   // who signed the marker
 }
 
 // MaxStep caps a lease's step: one line, so it cannot forge a marker field.
@@ -186,7 +189,7 @@ func leaseFrom(obj object, keys Auth, seen *Verified) (Lease, error) {
 		}
 		seen.add(oid, pub)
 	}
-	l := Lease{OID: oid, At: at}
+	l := Lease{OID: oid, At: at, By: who}
 	_, msg, _ := strings.Cut(string(obj.body), "\n\n")
 	for _, line := range strings.Split(msg, "\n") {
 		k, v, ok := strings.Cut(line, ": ")
@@ -278,7 +281,7 @@ func (r Repo) makeReady(keys Auth, s Signer, ls []Lease, now int64) error {
 			heads[l.Task] = h
 		}
 	}
-	hist, err := r.histories(heads, keys)
+	hist, _, err := r.histories(heads, keys)
 	if err != nil {
 		return err
 	}
@@ -588,7 +591,7 @@ func (r Repo) History(task string, keys Auth) (map[int]Tenure, error) {
 	if tip == "" {
 		return h, nil
 	}
-	hs, err := r.histories(map[string]string{task: tip}, keys)
+	hs, _, err := r.histories(map[string]string{task: tip}, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -597,25 +600,28 @@ func (r Repo) History(task string, keys Auth) (map[int]Tenure, error) {
 
 // histories walks every task's lease chain at once, first parents only,
 // reading one level of every chain per git process: as many processes as
-// the longest chain is deep, not three per task.
-func (r Repo) histories(tips map[string]string, keys Auth) (map[string]map[int]Tenure, error) {
-	chains, err := r.chains(tips, keys)
+// the longest chain is deep, not three per task. It returns each task's
+// tenures and the markers it dropped (checkChain).
+func (r Repo) histories(tips map[string]string, keys Auth) (map[string]map[int]Tenure, []Orphan, error) {
+	chains, drops, err := r.chains(tips, keys)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := map[string]map[int]Tenure{}
 	for task := range tips {
 		out[task] = tenures(chains[task])
 	}
-	return out, nil
+	return out, drops, nil
 }
 
-// chains reads every task's lease chain, newest first. A commit that is not
-// a lease signed by a key the policy knows ends its task's chain there,
-// keeping the newer ones: anyone who can push could write such a ref, and
-// it must not stop the whole workspace from being read.
-func (r Repo) chains(tips map[string]string, keys Auth) (map[string][]Lease, error) {
-	chains := map[string][]Lease{}
+// chains reads every task's lease chain, newest first, keeping only the
+// markers checkChain accepts and naming the rest. A commit that is not a
+// lease signed by a key the policy knows is named and stepped over to its
+// parent: anyone who can push could write such a ref, and it must neither
+// stop the whole workspace from being read nor cut the history under it.
+func (r Repo) chains(tips map[string]string, keys Auth) (map[string][]Lease, []Orphan, error) {
+	read := map[string][]Lease{}
+	var drops []Orphan
 	at := map[string]string{} // task -> next commit to read
 	for task, tip := range tips {
 		at[task] = tip
@@ -627,7 +633,7 @@ func (r Repo) chains(tips map[string]string, keys Auth) (map[string][]Lease, err
 		}
 		objs, err := r.readObjects(oids)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		byOID := map[string]object{}
 		for _, o := range objs {
@@ -635,24 +641,141 @@ func (r Repo) chains(tips map[string]string, keys Auth) (map[string][]Lease, err
 		}
 		for task, oid := range at {
 			o, ok := byOID[oid]
-			if !ok {
+			if !ok || o.typ != "commit" {
+				drops = append(drops, Orphan{ID: oid, Task: task, Reason: "lease marker dropped: not a commit"})
 				delete(at, task)
 				continue
 			}
-			l, err := leaseFrom(o, keys, r.verified())
-			if err != nil {
-				delete(at, task)
-				continue
-			}
-			chains[task] = append(chains[task], l)
-			if _, _, _, parent := sshsig.SplitCommit(o.body); parent != "" {
-				at[task] = parent
+			if l, err := leaseFrom(o, keys, r.verified()); err != nil {
+				drops = append(drops, Orphan{ID: oid, Task: task, Reason: "lease marker dropped: " + err.Error()})
 			} else {
-				delete(at, task)
+				read[task] = append(read[task], l)
 			}
+			_, _, _, parent := sshsig.SplitCommit(o.body)
+			if parent == "" {
+				delete(at, task)
+				continue
+			}
+			at[task] = parent
 		}
 	}
-	return chains, nil
+	chains := map[string][]Lease{}
+	for task, chain := range read {
+		kept, dropped := checkChain(task, chain, keys)
+		chains[task] = kept
+		drops = append(drops, dropped...)
+	}
+	sort.Slice(drops, func(i, j int) bool {
+		if drops[i].Task != drops[j].Task {
+			return drops[i].Task < drops[j].Task
+		}
+		return drops[i].ID < drops[j].ID
+	})
+	return chains, drops, nil
+}
+
+// checkChain keeps the markers of one task's chain (newest first, as read)
+// whose transition from the marker before them is one tafereel makes, signed
+// by an agent whose role allows it, and names the rest as dropped. Each
+// marker is judged against its parent as written, so a forged marker drops
+// alone and the honest moves made after it still count; a move that ends or
+// extends a tenure counts only if that tenure's own marker was kept, and a
+// claim's epoch must rise by one over its ready marker and above every
+// epoch kept before it, so no tenure is ended, stretched or taken over by a
+// marker that was dropped.
+func checkChain(task string, chain []Lease, a Auth) ([]Lease, []Orphan) {
+	var kept []Lease
+	var drops []Orphan
+	var p *Lease
+	pk := false // p was kept
+	top := 0    // the highest epoch of a claim kept so far
+	for i := len(chain) - 1; i >= 0; i-- {
+		l := chain[i]
+		why := markerFault(task, l, p, pk, top, a)
+		if why == "" {
+			kept = append(kept, l)
+			if l.State == "claimed" {
+				top = max(top, l.Epoch)
+			}
+		} else {
+			drops = append(drops, Orphan{ID: l.OID, Task: task, Reason: "lease marker dropped: " + why})
+		}
+		p, pk = &chain[i], why == ""
+	}
+	slices.Reverse(kept)
+	return kept, drops
+}
+
+// markerFault says why marker l, following p (nil at the chain's root),
+// is not a move tafereel makes, or "" when it is.
+func markerFault(task string, l Lease, p *Lease, pk bool, top int, a Auth) string {
+	can := func(roles ...string) bool { return canAny(a, l.By, roles, l.At) }
+	after := func(states ...string) bool { return p != nil && slices.Contains(states, p.State) }
+	switch {
+	case l.Task != task:
+		return fmt.Sprintf("names task %q", l.Task)
+	case l.State == "filed":
+		if p != nil || l.By != l.Holder || !MayWrite(a, l.By, KindFile, l.At) {
+			return fmt.Sprintf("a filing marker by %s is the root of a chain, signed by a filer", l.By)
+		}
+	case l.State == "ready" && l.EndedBy != "" && after("claimed"):
+		switch {
+		case !pk:
+			return "ends a lease that was itself dropped"
+		case l.Epoch != p.Epoch:
+			return fmt.Sprintf("ends epoch %d after a lease of epoch %d", l.Epoch, p.Epoch)
+		case l.EndedBy == "release" && l.By != p.Holder:
+			return fmt.Sprintf("a release by %s of %s's lease", l.By, p.Holder)
+		case l.EndedBy == "reap" && !can(AnyAgent):
+			return l.By + " is not an agent in the policy"
+		case l.EndedBy == "reap" && l.At < p.Expires:
+			return fmt.Sprintf("a reap by %s %ds before the lease expired", l.By, p.Expires-l.At)
+		case l.EndedBy != "release" && l.EndedBy != "reap":
+			return fmt.Sprintf("ended by %q", l.EndedBy)
+		}
+	case l.State == "ready" && after("ready"): // reissued: a new priority or objective
+		if !pk && l.EndedBy != "" || l.Epoch != p.Epoch || l.EndedBy != p.EndedBy || !can(RolePlanner) {
+			return fmt.Sprintf("a reissued ready marker by %s that changes more than a planner's priority or objective", l.By)
+		}
+	case l.State == "ready" && l.EndedBy == "" && !after("claimed", "ready"):
+		own := can(RoleWorker) && (p == nil || p.State == "filed" && p.Holder == l.By)
+		switch {
+		case !can(RolePlanner) && !own:
+			return l.By + " queued it without the planner role"
+		case l.Epoch != top:
+			return fmt.Sprintf("queued at epoch %d where the last lease was %d", l.Epoch, top)
+		}
+	case l.State == "claimed" && after("ready"):
+		switch {
+		case !can(RoleWorker):
+			return l.By + " claimed it without the worker role"
+		case l.Epoch != p.Epoch+1 || l.Epoch <= top:
+			return fmt.Sprintf("a claim at epoch %d after a ready marker at %d, with epoch %d already held", l.Epoch, p.Epoch, top)
+		}
+	case l.State == "claimed" && after("claimed"): // renewed
+		if !pk || l.Epoch != p.Epoch || l.Holder != p.Holder || !can(RoleWorker) {
+			return fmt.Sprintf("a renewal by %s of a lease it does not hold", l.By)
+		}
+	case l.State == "withdrawn" && after("ready"):
+		if !can(RolePlanner) {
+			return l.By + " withdrew it without the planner role"
+		}
+	case l.State == "closed" && after("ready"):
+		if !MayWrite(a, l.By, KindClose, l.At) && !can(RoleWorker) {
+			return l.By + " closed it without a role that may"
+		}
+	case l.State == "done":
+		if !can(RoleVerifier, RoleWorker) {
+			return l.By + " marked it done without the verifier or worker role"
+		}
+	default:
+		prev := "nothing"
+		if p != nil {
+			prev = p.State
+		}
+		return fmt.Sprintf("a %s marker after %s", l.State, prev)
+	}
+	return ""
 }
 
 // Span is a stretch of time, unix seconds, End after Start.
@@ -666,7 +789,7 @@ func (r Repo) ReadySpans(keys Auth, now int64) (map[string][]Span, error) {
 	if err != nil {
 		return nil, err
 	}
-	chains, err := r.chains(tips, keys)
+	chains, _, err := r.chains(tips, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -712,9 +835,15 @@ func tenures(chain []Lease) map[int]Tenure {
 // Fences gathers lease history for every task that has one, from each
 // task's head, which stays when a withdrawal or close removes its marker.
 func (r Repo) Fences(keys Auth) (map[string]map[int]Tenure, error) {
+	f, _, err := r.LeaseRecord(keys)
+	return f, err
+}
+
+// LeaseRecord is Fences with the lease markers it dropped, named.
+func (r Repo) LeaseRecord(keys Auth) (map[string]map[int]Tenure, []Orphan, error) {
 	tips, err := r.tips()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return r.histories(tips, keys)
 }

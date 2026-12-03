@@ -177,7 +177,7 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 			delete(rd.texts, ref)
 		}
 	}
-	fences, err := rd.Repo.Fences(rd.Keys)
+	fences, markers, err := rd.Repo.LeaseRecord(rd.Keys)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -216,7 +216,7 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 		rd.lanes, rd.events, rd.dropped = map[string]string{}, map[string][]Recorded{}, map[string][]Dropped{}
 		rd.texts, rd.textTip = map[string]map[string]string{}, map[string]string{}
 	}
-	rd.state, rd.vector = FoldWith(evs, Opts{Fences: fences, Auth: rd.Keys, Done: done, Objectives: objs}), h
+	rd.state, rd.vector = FoldWith(evs, Opts{Fences: fences, Markers: markers, Auth: rd.Keys, Done: done, Objectives: objs}), h
 	rd.state.Tip = h
 	rd.seen.save()
 	rd.Repo.saveSnapshot(h, rd.Keys, rd.state, dropped, all)

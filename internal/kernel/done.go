@@ -232,6 +232,11 @@ func (r Repo) VerifyWith(s Signer, task string, st *State, now int64, auth Auth,
 		}
 	}
 	t := st.Tasks[task]
+	if strict && t != nil {
+		if by := wroteUnderLease(t, s.Agent); by != "" {
+			why = append(why, by)
+		}
+	}
 	var checked string
 	if t != nil && t.Sections["done-when"] != nil {
 		checked = t.Sections["done-when"].Current.ID
@@ -314,6 +319,19 @@ func mayMarkDone(a Auth, agent string, at int64) bool {
 	return a.Can(agent, RoleVerifier, at) || (!Independent(a) && a.Can(agent, RoleWorker, at))
 }
 
+// wroteUnderLease says why agent counts as a holder of t though its lease
+// history shows no tenure of agent's: it wrote under a lease epoch the
+// history no longer has, as a holder who rewrote the task's head to erase
+// its tenure would have.
+func wroteUnderLease(t *Task, agent string) string {
+	for _, f := range t.Fenced {
+		if f.By == agent {
+			return agent + " wrote under a lease on this task (" + f.Text + ") and cannot verify it: this workspace requires independent verification"
+		}
+	}
+	return ""
+}
+
 // applyDone sets Task.Done from recorded verdicts, re-checking on read what
 // Verify checked on write, against the current policy: the signer still
 // may mark Done, the Done-when it checked is still the current one and
@@ -351,6 +369,9 @@ func applyDone(st *State, o Opts, only map[string]bool) {
 			if strict && h.Holder == v.Holder {
 				why = v.Holder + " held this task and cannot verify it"
 			}
+		}
+		if by := wroteUnderLease(t, v.Holder); strict && by != "" {
+			why = by
 		}
 		if why != "" {
 			t.NotDone = why

@@ -12,8 +12,8 @@ lets a signed-in login read a workspace its policy does not name.
 
 Already known, and being fixed before tafereel is offered to fleets that do
 not trust each other: anyone who can push to a workspace repository can
-roll back its policy, count events twice, backdate an event or forge a
-lease handover. Signatures stop them writing as someone else, not those.
+roll back its policy, count events twice or backdate an event. Signatures
+stop them writing as someone else, not those.
 Until then, give push access only to people you would give the workspace's
 keys (DESIGN.md, "Someone deleting another person's lane or claim").
 

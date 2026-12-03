@@ -478,6 +478,30 @@ swap from any agent, so no leader is needed. The lease epoch is the **fencing
 token**: an event carrying an older `Tafereel-Fence` than the task's current lease
 is ignored on fold (and refused at push where hooks exist).
 
+**The lease history is checked on read.** A reader walks each task's head
+back through its markers and keeps a marker only when it is a move tafereel
+makes from the marker before it, signed by an agent the policy allows to
+make it:
+
+- a claim follows a ready marker, by a worker, one epoch above that marker
+  and above every epoch already kept;
+- a renewal or release is by the holder of a kept lease;
+- a reap is by any agent in the policy, at or after the lease's expiry;
+- a task is queued by a planner, or by the worker that filed it;
+- a withdrawal is by a planner, a close by a role that may close, a done
+  marker by a verifier or worker.
+
+Anything else, and any commit no policy key signed, is left out of the
+history, named as an orphan of its task, and stepped over. Each marker is
+judged against its parent as written, so the honest moves after a forged one
+still count, and a move that ends or extends a lease counts only when that
+lease's own marker was kept. Roles are read from the current policy, as for
+events: removing an agent's worker role drops its claims with the work they
+fenced, while retiring it keeps what it signed before. Where verification
+must be independent, an agent whose work on a task is kept as fenced for a
+lease the history no longer shows counts as a holder of it, so pointing a
+head back past one's own claim still does not let one verify one's own work.
+
 **A task's work changes only under its live lease.** The gate checks a
 patch, evidence, handoff or status write against the task's lease when it
 is written. While one agent holds the task, every other agent's such write
@@ -1803,7 +1827,8 @@ repo keeps the ref advertisement small.
 What GitHub cannot do, and what tafereel does instead:
 
 - **No pre-receive hooks.** Every rule is enforced on read: the fold drops
-  events that are unsigned, from the wrong role, or carry an old fence.
+  events that are unsigned, from the wrong role, or carry an old fence, and
+  lease markers that are not a move tafereel makes.
 - **Write access is per repo, not per ref.** Any collaborator can push to any
   ref. Signing stops forgery; for vandalism (deleting or rewriting another
   agent's refs), see split repos below. Rulesets cannot protect

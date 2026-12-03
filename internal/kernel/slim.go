@@ -201,7 +201,7 @@ func (rd *Reader) opts(tips map[string]string, tasks map[string]bool) (Opts, err
 			done = append(done, oid)
 		}
 	}
-	fences, err := rd.Repo.histories(heads, rd.Keys)
+	fences, drops, err := rd.Repo.histories(heads, rd.Keys)
 	if err != nil {
 		return Opts{}, err
 	}
@@ -214,7 +214,7 @@ func (rd *Reader) opts(tips map[string]string, tasks map[string]bool) (Opts, err
 			return Opts{}, err
 		}
 	}
-	return Opts{Fences: fences, Auth: rd.Keys, Done: verdicts, Objectives: rd.objs}, nil
+	return Opts{Fences: fences, Markers: drops, Auth: rd.Keys, Done: verdicts, Objectives: rd.objs}, nil
 }
 
 // taskEvents reads every event on the given tasks by oid, checked as a

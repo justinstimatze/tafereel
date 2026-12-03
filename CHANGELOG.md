@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.2.3 (2026-12-03)
+
+- **Fleets keep to their own lanes.** An objective belongs to the person who
+  set it. In a workspace several people share, `next` offers its unassigned
+  tasks only to that person's agents, and its budget decision asks that
+  person alone. Before, one fleet's idle agents took the other's ready work
+  and every person was shown every decision. Assignment, delegation and a
+  claim by name still cross.
+- `tafereel objective -open` lets an owner invite any fleet's agents onto an
+  objective's work; `-open=false` closes it. The export shows `owner` and
+  `open` on objectives and `owner` on budget decisions.
+
 ## v0.2.2 (2026-12-03)
 
 - **A workspace explains itself to whoever opens it.** The first `grant`

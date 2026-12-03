@@ -288,7 +288,9 @@ GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... TAFEREEL_GITHUB_TOKEN=... \
 `{"name","clone","roots","token_env"}`. Each person then adds
 `https://your.host/mcp` (the `-issuer` URL with `/mcp`) as a custom connector
 in their chat app. The chat registers itself: by its client metadata
-document, or by dynamic registration.
+document, or by dynamic registration. `deploy/connector/` holds the hardened
+systemd unit, a Caddyfile and `deploy.sh`, which builds, swaps the binary in
+(keeping the previous one) and checks `/mcp`.
 
 ### Bringing a Linear team over
 

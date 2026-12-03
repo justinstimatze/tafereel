@@ -1,0 +1,7 @@
+# Caddy terminates TLS (it gets the certificate itself) and forwards to the
+# connector on loopback. Use a name of its own, so connector settings in
+# people's chats never have to move.
+mcp.example.org {
+	log
+	reverse_proxy localhost:8080
+}

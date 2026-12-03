@@ -1,0 +1,48 @@
+# The remote MCP connector as a systemd service. Install to
+# /etc/systemd/system/, put the secrets in /etc/tafereel/connector.env (mode
+# 600: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, and each workspace's read
+# token under the name its token_env gives) and the workspace list in
+# /etc/tafereel/workspaces.json. Change -issuer to your host.
+[Unit]
+Description=tafereel remote MCP connector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tafereel
+EnvironmentFile=/etc/tafereel/connector.env
+Environment=XDG_CACHE_HOME=/var/cache/tafereel-connector
+ExecStart=/opt/tafereel/connector -addr 127.0.0.1:8080 -issuer https://mcp.example.org -workspaces /etc/tafereel/workspaces.json -state /var/lib/tafereel-connector
+StateDirectory=tafereel-connector
+CacheDirectory=tafereel-connector
+Restart=on-failure
+RestartSec=5
+MemoryMax=600M
+UMask=0077
+
+# It needs the network, its state and cache directories, and nothing else.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

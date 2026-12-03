@@ -9,6 +9,10 @@
   validated against the full schema. A tool's `task` defaults to the one
   you hold, as the server instructions now say once. `make tokens` counts
   the lists as the model receives them, and a test holds them to a budget.
+- **The connector signs chats in as MCP 2026-07-28 prefers.** A chat may name
+  itself by its client metadata document's URL instead of registering;
+  every authorization response names its issuer. The connector's URL is
+  `https://<host>/mcp`; the README said the bare host before.
 
 ## v0.2.5 (2026-12-03)
 

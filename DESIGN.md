@@ -399,8 +399,7 @@ A server would answer the wrong costs.
 ### What gets hosted
 
 Only the remote MCP connector, for chats that cannot run a local binary. It reads
-through its own clone, writes through GitHub (GraphQL `updateRefs` swaps
-atomically) and is a cache: losing the machine loses nothing. It runs on one small
+through its own clone and is a cache: losing the machine loses nothing. It runs on one small
 Lightsail instance in Paris behind Caddy at `mcp.tafereel.dev`, a domain of its own
 so connector settings never move; it needs IPv4, since GitHub serves no IPv6. A
 one-team server holds about 56 MB resident. People on Macs use the Desktop bundle,
@@ -417,7 +416,15 @@ the personal level and can never change who is in the workspace.
 
 A hosted chat registers as an OAuth client on the fly, which GitHub's OAuth apps
 cannot take, so the connector is its own authorization server (`connector/`,
-go-oauth2, PKCE required) with GitHub as the login behind it.
+go-oauth2, PKCE required) with GitHub as the login behind it. A client registers
+either way MCP 2026-07-28 allows: by naming itself with the https URL of a
+client metadata document, which the spec prefers, or by dynamic registration
+for older clients. The connector fetches a metadata document with a 5 s
+timeout, a 64 KB cap and no redirects, connects only to public unicast
+addresses (checked at connect time, so DNS rebinding is refused too), and
+takes it only when it names its own URL as `client_id`. Every authorization
+response names the issuer (`iss`, RFC 9207). MCP is served at `/mcp`; that is
+the URL a person adds.
 
 - The callback keeps the GitHub login and numeric account id, drops GitHub's
   token, and admits the account only when a member of some policy carries that id as

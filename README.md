@@ -285,8 +285,10 @@ GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... TAFEREEL_GITHUB_TOKEN=... \
 ```
 
 `-workspaces <file>` serves several workspaces from a JSON list of
-`{"name","clone","roots","token_env"}`. Each person then adds the `-issuer`
-URL as a custom connector in their chat app.
+`{"name","clone","roots","token_env"}`. Each person then adds
+`https://your.host/mcp` (the `-issuer` URL with `/mcp`) as a custom connector
+in their chat app. The chat registers itself: by its client metadata
+document, or by dynamic registration.
 
 ### Bringing a Linear team over
 

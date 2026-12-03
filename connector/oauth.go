@@ -62,6 +62,7 @@ type oauthServer struct {
 	mu       sync.Mutex
 	pending  map[string]pendingLogin // our state at GitHub -> the authorize request it resumes
 	consents map[string]pendingLogin // a consent page's token -> the request it allows, and as whom
+	fetched  map[string]time.Time    // a metadata-document client -> when its document was last read
 
 	tokenMu sync.Mutex // one code or refresh exchange at a time
 }
@@ -123,7 +124,7 @@ func newOAuthServer(issuer string, gh GitHub, admits Admits, dir string) (*oauth
 	cfg.AllowedGrantTypes = []oauth2.GrantType{oauth2.AuthorizationCode, oauth2.Refreshing}
 	cfg.AllowedCodeChallengeMethods = []oauth2.CodeChallengeMethod{oauth2.CodeChallengeS256}
 	cfg.ForcePKCE = true
-	o := &oauthServer{issuer: strings.TrimRight(issuer, "/"), github: gh, admits: admits, pins: pins, mgr: mgr, clients: clients, pending: map[string]pendingLogin{}, consents: map[string]pendingLogin{}}
+	o := &oauthServer{issuer: strings.TrimRight(issuer, "/"), github: gh, admits: admits, pins: pins, mgr: mgr, clients: clients, pending: map[string]pendingLogin{}, consents: map[string]pendingLogin{}, fetched: map[string]time.Time{}}
 	o.srv = server.NewServer(cfg, mgr)
 	o.srv.SetClientInfoHandler(server.ClientFormHandler)
 	o.srv.SetUserAuthorizationHandler(o.userOf)
@@ -136,7 +137,11 @@ func (o *oauthServer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /authorize", func(w http.ResponseWriter, r *http.Request) {
 		// go-oauth2 sends some errors to the request's redirect_uri before it
 		// has checked it, so a request names a registered one or goes no
-		// further.
+		// further. A client named by its metadata document is read first.
+		if err := o.resolveClient(r.Context(), r.URL.Query().Get("client_id")); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if err := o.checkRedirect(r.URL.Query()); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -193,6 +198,11 @@ func (o *oauthServer) metadata(w http.ResponseWriter, _ *http.Request) {
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"token_endpoint_auth_methods_supported": []string{"none"},
+		// MCP 2026-07-28: a client may name itself by its metadata
+		// document's URL (cimd.go), and every authorization response
+		// names its issuer.
+		"client_id_metadata_document_supported":          true,
+		"authorization_response_iss_parameter_supported": true,
 	})
 }
 
@@ -208,24 +218,9 @@ func (o *oauthServer) register(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": badMetadata, "error_description": err.Error()})
 		return
 	}
-	if len(in.RedirectURIs) == 0 || len(in.RedirectURIs) > 10 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_redirect_uri", "error_description": "give 1 to 10 redirect_uris"})
+	if err := checkRedirectURIs(in.RedirectURIs); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_redirect_uri", "error_description": err.Error()})
 		return
-	}
-	for _, u := range in.RedirectURIs {
-		p, err := url.Parse(u)
-		local := err == nil && p.Scheme == "http" && (p.Hostname() == "localhost" || p.Hostname() == "127.0.0.1")
-		// A URI Go and a browser could read differently (no host, a
-		// backslash, anything Go would not write back the same) is refused,
-		// so the consent page names the address the browser goes to. A host
-		// outside ASCII is among them (Go writes it back escaped), so the
-		// page never shows a lookalike of a name the person knows; its
-		// punycode form is accepted and shown as written.
-		odd := err != nil || p.Host == "" || p.Opaque != "" || strings.ContainsAny(u, " \t\n\\") || p.String() != u
-		if odd || p.Fragment != "" || (p.Scheme != "https" && !local) {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_redirect_uri", "error_description": u + " is not an https address, or http on localhost, written plainly with no fragment"})
-			return
-		}
 	}
 	id := random(16)
 	if err := o.clients.add(&models.Client{ID: id, Domain: strings.Join(in.RedirectURIs, " "), Public: true}, time.Now()); err != nil {
@@ -241,6 +236,30 @@ func (o *oauthServer) register(w http.ResponseWriter, r *http.Request) {
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
 	})
+}
+
+// checkRedirectURIs says what is wrong with a client's redirect URIs, from
+// a registration or a metadata document: 1 to 10, each https, or http on
+// localhost.
+func checkRedirectURIs(uris []string) error {
+	if len(uris) == 0 || len(uris) > 10 {
+		return errors.New("give 1 to 10 redirect_uris")
+	}
+	for _, u := range uris {
+		p, err := url.Parse(u)
+		local := err == nil && p.Scheme == "http" && (p.Hostname() == "localhost" || p.Hostname() == "127.0.0.1")
+		// A URI Go and a browser could read differently (no host, a
+		// backslash, anything Go would not write back the same) is refused,
+		// so the consent page names the address the browser goes to. A host
+		// outside ASCII is among them (Go writes it back escaped), so the
+		// page never shows a lookalike of a name the person knows; its
+		// punycode form is accepted and shown as written.
+		odd := err != nil || p.Host == "" || p.Opaque != "" || strings.ContainsAny(u, " \t\n\\") || p.String() != u
+		if odd || p.Fragment != "" || (p.Scheme != "https" && !local) {
+			return errors.New(u + " is not an https address, or http on localhost, written plainly with no fragment")
+		}
+	}
+	return nil
 }
 
 // userOf answers go-oauth2's "who is authorizing?". On the request the
@@ -379,6 +398,7 @@ func (o *oauthServer) consent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: consentCookie, Path: "/consent", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	w = issWriter{w, o.issuer} // either answer goes back to the client naming who gave it
 	if r.PostFormValue("allow") != "yes" {
 		to, _ := url.Parse(p.query.Get("redirect_uri"))
 		q := to.Query()
@@ -601,6 +621,19 @@ func (c *clientStore) add(cl *models.Client, now time.Time) error {
 	c.all[cl.ID] = cl
 	c.meta[cl.ID] = clientMeta{At: now.UnixNano()}
 	return c.save()
+}
+
+// put adds a client or, when it is known, replaces its redirect URIs and
+// keeps its record: a metadata document read again is the same client.
+func (c *clientStore) put(cl *models.Client, now time.Time) error {
+	c.mu.Lock()
+	if _, ok := c.all[cl.ID]; ok {
+		c.all[cl.ID] = cl
+		defer c.mu.Unlock()
+		return c.save()
+	}
+	c.mu.Unlock()
+	return c.add(cl, now)
 }
 
 // used records that a person allowed a sign-in through client id.

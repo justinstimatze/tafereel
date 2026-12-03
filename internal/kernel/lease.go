@@ -86,6 +86,11 @@ type Lease struct {
 	Doing     string   // leases: the holder's current step, from its last renewal that named one
 	DoingAt   int64    // when that step was written
 	By        string   // who signed the marker
+	// Upto, on a marker that ends a lease, is the holder's lane tips as the
+	// ender saw them: what the holder wrote under the lease is those commits
+	// and what came before them in its lanes, whatever later commits say
+	// their date is.
+	Upto []string
 }
 
 // MaxStep caps a lease's step: one line, so it cannot forge a marker field.
@@ -143,6 +148,9 @@ func (r Repo) marker(s Signer, parent string, l Lease, at int64) (string, error)
 	}
 	for _, sc := range l.Scopes {
 		msg += "Tafereel-Scope: " + sc + "\n"
+	}
+	for _, u := range l.Upto {
+		msg += "Tafereel-Upto: " + u + "\n"
 	}
 	if l.Doing != "" {
 		msg += fmt.Sprintf("Tafereel-Doing: %s\nTafereel-Doing-At: %d\n", l.Doing, l.DoingAt)
@@ -213,6 +221,10 @@ func leaseFrom(obj object, keys Auth, seen *Verified) (Lease, error) {
 			l.Accepted = v
 		case "Tafereel-Scope":
 			l.Scopes = append(l.Scopes, v)
+		case "Tafereel-Upto":
+			if oidRe.MatchString(v) {
+				l.Upto = append(l.Upto, v)
+			}
 		case "Tafereel-Doing":
 			l.Doing = v
 		case "Tafereel-Doing-At":
@@ -475,8 +487,12 @@ func (r Repo) Reap(s Signer, task string, now int64, keys Auth) error {
 }
 
 func (r Repo) reopen(s Signer, cur Lease, head, why string, now int64) error {
+	upto, err := r.LaneTips(cur.Holder)
+	if err != nil {
+		return err
+	}
 	m, err := r.marker(s, cur.OID, Lease{Task: cur.Task, Objective: cur.Objective, Priority: cur.Priority,
-		Epoch: cur.Epoch, State: "ready", EndedBy: why}, now)
+		Epoch: cur.Epoch, State: "ready", EndedBy: why, Upto: upto}, now)
 	if err != nil {
 		return err
 	}
@@ -573,7 +589,8 @@ func (r Repo) leasesAt(oids []string, keys Auth) ([]Lease, error) {
 type Tenure struct {
 	Holder     string
 	Start, End int64
-	EndedBy    string // "release" or "reap" once it ended
+	EndedBy    string   // "release" or "reap" once it ended
+	Upto       []string // the holder's lane tips when it ended, where the ending marker names them
 }
 
 // History walks a task's head back through its parents and returns each
@@ -817,15 +834,18 @@ func tenures(chain []Lease) map[int]Tenure {
 	h := map[int]Tenure{}
 	ends := map[int]int64{}
 	endedBy := map[int]string{}
+	upto := map[int][]string{}
 	for _, l := range chain {
 		switch l.State {
 		case "ready":
 			if l.EndedBy != "" {
-				ends[l.Epoch], endedBy[l.Epoch] = l.At, l.EndedBy
+				// The chain runs newest first, so the marker that ended the
+				// lease, the oldest, sets these, and a reissue moves neither.
+				ends[l.Epoch], endedBy[l.Epoch], upto[l.Epoch] = l.At, l.EndedBy, l.Upto
 			}
 		case "claimed":
 			t := h[l.Epoch]
-			t.Holder, t.Start, t.End, t.EndedBy = l.Holder, l.At, ends[l.Epoch], endedBy[l.Epoch]
+			t.Holder, t.Start, t.End, t.EndedBy, t.Upto = l.Holder, l.At, ends[l.Epoch], endedBy[l.Epoch], upto[l.Epoch]
 			h[l.Epoch] = t
 		}
 	}

@@ -680,14 +680,19 @@ func main() {
 		if *agentID != "" && *retire {
 			d, ok := doc.Agents[*agentID]
 			need(ok, *agentID+" is not in the policy")
-			d.RetiredAt = time.Now().Unix() // what it signed before still counts
+			// What it signed before still counts: up to now by date, and up to
+			// its lane tips by place, so a later commit backdated past now
+			// does not.
+			upto, err := r.LaneTips(*agentID)
+			check(err)
+			d.RetiredAt, d.RetiredUpto = time.Now().Unix(), upto
 			doc.Agents[*agentID] = d
 		} else if *agentID != "" {
 			// A grant to an agent already in the policy changes only what its
 			// flags name: its hashed aliases cannot be given again, so a
 			// role change must not drop them.
 			d, had := doc.Agents[*agentID]
-			d.RetiredAt = 0
+			d.RetiredAt, d.RetiredUpto = 0, nil
 			if !had || *agentKey != "" {
 				d.Key = *agentKey
 			}

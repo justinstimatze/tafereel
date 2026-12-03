@@ -46,6 +46,7 @@ func (r Repo) AppendBatch(s Signer, epoch int, events []Event, clock int64) ([]s
 	}
 	ref := LaneRef(s.Agent, epoch)
 	first := r.resolve(ref)
+	clock = max(clock, r.commitTime(first))
 	var p pack
 	parent := first
 	oids := make([]string, 0, len(events))

@@ -467,6 +467,10 @@ func logEntries(t *kernel.Task, order string) []string {
 	for _, f := range t.Fenced {
 		add(f.At, f.ID, "fenced out %s by %s at %d, not applied: %s\n", f.ID, f.By, f.At, f.Text)
 	}
+	kind = "held"
+	for _, f := range t.Held {
+		add(f.At, f.ID, "held back %s by %s, not applied yet: %s\n", f.ID, f.By, f.Text)
+	}
 	if slices.Contains(LogKinds, order) {
 		es = slices.DeleteFunc(es, func(e entry) bool { return e.kind != order })
 		order = LogNewest

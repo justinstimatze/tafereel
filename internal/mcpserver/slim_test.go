@@ -50,7 +50,9 @@ func TestAServerHoldsFinishedTasksSlim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	srv.mu.Lock() // the server's first read runs in the background under it
 	st, err := srv.readLocked()
+	srv.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}

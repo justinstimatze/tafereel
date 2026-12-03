@@ -76,6 +76,9 @@ type Delegation struct {
 	Roles     []string `json:"roles"`
 	Expires   int64    `json:"expires,omitempty"`    // unix; 0 = none
 	RetiredAt int64    `json:"retired_at,omitempty"` // events after this do not count
+	// RetiredUpto is the agent's lane tips when it was retired: its events
+	// after them in its lanes do not count, whatever date they carry.
+	RetiredUpto []string `json:"retired_upto,omitempty"`
 	// Personal marks a person's own agent (a chat on a phone): it acts at
 	// the person's level and no lower, so it holds no task role and cannot
 	// claim, patch or verify. The policy refuses a personal delegation that
@@ -407,7 +410,7 @@ func checkTransition(prev *PolicyDoc, next PolicyDoc, signer string, key ed25519
 }
 
 func sameDelegation(a, b Delegation) bool {
-	return a.Key == b.Key && a.Expires == b.Expires && a.RetiredAt == b.RetiredAt && a.Personal == b.Personal &&
+	return a.Key == b.Key && a.Expires == b.Expires && a.RetiredAt == b.RetiredAt && slices.Equal(a.RetiredUpto, b.RetiredUpto) && a.Personal == b.Personal &&
 		sortedJoin(a.Roles) == sortedJoin(b.Roles) && sortedJoin(a.Objectives) == sortedJoin(b.Objectives) &&
 		capOf(a.MaxPriority) == capOf(b.MaxPriority) && a.ReadiesPerDay == b.ReadiesPerDay
 }

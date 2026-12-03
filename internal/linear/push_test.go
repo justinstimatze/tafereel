@@ -239,7 +239,7 @@ func TestAPushMirrorsAnAgentsClaimsAsItsLinearDelegate(t *testing.T) {
 	if _, err := f.run(t, Options{Team: "ENG", Finished: FinishedReference, Queue: []string{"todo", "In Progress"}}); err != nil {
 		t.Fatal(err)
 	}
-	const now = 2000000000
+	const now = 1796100000 // after the fixture's import, before any reader's clock (which holds an event dated ahead of it)
 	for _, id := range []string{strictID, plainID} {
 		if _, err := f.r.Claim(f.work, TaskID(id), 3600, now, f.pol); err != nil {
 			t.Fatal(err)
@@ -288,7 +288,7 @@ func TestAPushMirrorsAnAgentsClaimsAsItsLinearDelegate(t *testing.T) {
 // delegate, when Linear moved it after the release, and when it sits in a
 // later started state such as review.
 func TestAReleaseTakesTheIssueOutOfInProgressInLinear(t *testing.T) {
-	const now = 2000000000
+	const now = 1796100000 // after the fixture's import, before any reader's clock (which holds an event dated ahead of it)
 	setupReleased := func(t *testing.T) (*fixture, map[string]int64) {
 		f := setup(t)
 		if _, err := f.run(t, Options{Team: "ENG", Finished: FinishedReference, Queue: []string{"todo", "In Progress"}}); err != nil {
@@ -420,8 +420,8 @@ func TestAFiledTaskGetsOneLinearIssueAndIsNotImportedBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	file(f.work, "filed-before", start-10) // first: a writer never dates before its lane's tip
 	file(f.work, "rate-cache-cold", start+10)
-	file(f.work, "filed-before", start-10)
 	file(f.work, "closed-already", start+11)
 	file(f.plan, "planners-own", start+12)
 	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindFile, Task: "derived-gap", Source: "check:ci-red", Sections: map[string]string{"spec": "CI is red"}}, start+14); err != nil {

@@ -927,7 +927,7 @@ func TestAClaimedTaskDoesNotStopTheImportQueueing(t *testing.T) {
 	if rep, err := f.run(t, o); err != nil || len(rep.Queued) != 2 {
 		t.Fatalf("queued %v %v", rep.Queued, err)
 	}
-	if _, err := f.r.Claim(f.work, TaskID(strictID), 3600, 2000000000, f.pol); err != nil {
+	if _, err := f.r.Claim(f.work, TaskID(strictID), 3600, 1796100000, f.pol); err != nil {
 		t.Fatal(err)
 	}
 	for _, is := range f.srv.issues {

@@ -502,6 +502,26 @@ must be independent, an agent whose work on a task is kept as fenced for a
 lease the history no longer shows counts as a holder of it, so pointing a
 head back past one's own claim still does not let one verify one's own work.
 
+**A signed date is taken only as far as its lane allows.** Every event's
+time is its signer's own clock, so a reader checks it against what it can
+see. It walks each lane along first parents, so a commit merged in from the
+side is never read. An event dated more than five minutes before the latest
+event its lane kept is dropped and named; a writer never signs a date before
+its lane's tip, so an honest slow clock signs the tip's date instead (the
+largest backward step in the live lanes was 29 s). An event dated more than
+five minutes ahead of the reader's clock waits, with everything after it in
+its lane, until the reader's clock reaches its date less those five minutes,
+and is listed on its task as held until then: a fast clock delays an agent's
+work, visibly, and cannot date a reopen or a patch past every later check.
+Where a date alone would decide, a place in a lane decides instead. A
+release or reap names the holder's lane tips, and what the holder wrote
+under that epoch counts only at or before them, whatever date a later
+commit carries; a reissue of the ready marker keeps the tips the end
+named. Retiring an agent names its lane tips the same way. Markers written
+before this have no tips and are judged by date alone. Work the holder
+wrote before the end but had not pushed when a reaper read its lane is
+kept as fenced, not counted.
+
 **A task's work changes only under its live lease.** The gate checks a
 patch, evidence, handoff or status write against the task's lease when it
 is written. While one agent holds the task, every other agent's such write
@@ -827,10 +847,9 @@ assumptions and facts. Relations are typed: `blocks`, `derived-from`,
   the current key and a new one would unverify all the agent ever signed:
   enroll refuses an agent already in the policy, and a leaked secret is
   ended with `grant -agent x -retire`, which drops what the agent signs
-  after that second and keeps what it signed before. That second is read
-  from each event's own signed time, so someone holding both the leaked
-  key and push access to the workspace can backdate past it; the secret
-  carries no push credential, which keeps that to insiders.
+  after that second and after its lane tips at that moment, and keeps what
+  it signed before. A commit written after them does not count whatever
+  date it carries, so a leaked key cannot backdate past a retirement.
 - **A tamper-evident action log** that verifies offline: tafereel's signed lanes,
   with gemot's register and revoke flow for keys.
 - **Standing is earned.** gemot's reputation is earned through

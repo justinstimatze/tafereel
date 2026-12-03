@@ -92,6 +92,8 @@ type Recorded struct {
 	Parent string // previous event in the same lane, "" for the first
 	Agent  string // lane owner, whose key signed it
 	At     int64  // committer time, unix seconds
+	Lane   string `json:"-"` // the lane ref it was read from
+	Seq    int    `json:"-"` // its place in that lane, along first parents, from 1
 }
 
 // idPattern is what a task or objective id may be. It names a ref

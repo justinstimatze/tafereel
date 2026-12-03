@@ -93,6 +93,11 @@ type Task struct {
 	// Fenced are this task's events the fold dropped for their lease epoch,
 	// in fold order; Text is the event's kind (and section) and the reason.
 	Fenced []Entry `json:"fenced,omitempty"`
+	// Held are this task's events the last read held back for being dated
+	// ahead of the reader's clock (readRange): not folded yet, and named so
+	// a fast clock never hides work silently. The reader sets it, not the
+	// fold.
+	Held []Entry `json:"held,omitempty"`
 	// Partial says this is a finished task held Slim: read it whole from
 	// its events before showing more than its title, state and fields.
 	Partial bool `json:"partial,omitempty"`
@@ -180,6 +185,9 @@ type Opts struct {
 	// objective's tasks carry Budget debiting events, later ones (in the
 	// fold's causal order) are orphaned and a decision is raised.
 	Objectives map[string]Objective
+	// Place is where a lane commit sits, its lane and its place in it, for
+	// the cutoffs a lease end or a retirement names; nil judges by date only.
+	Place func(oid string) (lane string, seq int, ok bool)
 }
 
 // FoldWith is the full fold: fencing, role checks against the current
@@ -245,7 +253,7 @@ func foldInto(st *State, in []Recorded, o Opts) {
 			e.Event = e.Event.redacted()
 		}
 		if e.Fence != 0 {
-			if why := fenced(e, fences); why != "" {
+			if why := fenced(e, fences, o.Place); why != "" {
 				orphan(e, why)
 				what := e.Kind
 				if e.Section != "" {
@@ -253,6 +261,12 @@ func foldInto(st *State, in []Recorded, o Opts) {
 				}
 				e.Text = what + ": " + why
 				fencedOut = append(fencedOut, e)
+				continue
+			}
+		}
+		if p, ok := o.Auth.(*Policy); ok {
+			if d := p.Doc.Agents[e.Agent]; d.RetiredAt != 0 && d.RetiredUpto != nil && !upTo(e, d.RetiredUpto, o.Place) {
+				orphan(e, fmt.Sprintf("written after %s was retired", e.Agent))
 				continue
 			}
 		}
@@ -545,7 +559,7 @@ func (s *State) ContestsBy(agent string) []Contest {
 	return out
 }
 
-func fenced(e Recorded, fences map[string]map[int]Tenure) string {
+func fenced(e Recorded, fences map[string]map[int]Tenure, place func(string) (string, int, bool)) string {
 	t, ok := fences[e.Task][e.Fence]
 	switch {
 	case !ok:
@@ -554,8 +568,27 @@ func fenced(e Recorded, fences map[string]map[int]Tenure) string {
 		return fmt.Sprintf("fenced: epoch %d was held by %q", e.Fence, t.Holder)
 	case t.End != 0 && e.At > t.End:
 		return fmt.Sprintf("fenced: epoch %d ended before this was written", e.Fence)
+	case t.End != 0 && t.Upto != nil && !upTo(e, t.Upto, place):
+		return fmt.Sprintf("fenced: written after epoch %d ended, though dated before", e.Fence)
 	}
 	return ""
+}
+
+// upTo reports whether e sits at or before one of tips in its own lane: a
+// lease end's or a retirement's cutoff. A tip on no lane the reader walked
+// (the zero oid, for an agent that had none) lets nothing after it count.
+// Without a place to judge by, or for an event read from no lane, it
+// judges nothing.
+func upTo(e Recorded, tips []string, place func(string) (string, int, bool)) bool {
+	if place == nil || e.Seq == 0 {
+		return true
+	}
+	for _, t := range tips {
+		if lane, seq, ok := place(t); ok && lane == e.Lane && e.Seq <= seq {
+			return true
+		}
+	}
+	return false
 }
 
 // heldBy reports whether agent held a lease on the task starting at or

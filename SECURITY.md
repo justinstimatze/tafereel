@@ -12,7 +12,7 @@ lets a signed-in login read a workspace its policy does not name.
 
 Already known, and being fixed before tafereel is offered to fleets that do
 not trust each other: anyone who can push to a workspace repository can
-roll back its policy, count events twice or backdate an event. Signatures
+roll back its policy or count events twice. Signatures
 stop them writing as someone else, not those.
 Until then, give push access only to people you would give the workspace's
 keys (DESIGN.md, "Someone deleting another person's lane or claim").

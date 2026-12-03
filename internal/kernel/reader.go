@@ -3,11 +3,13 @@ package kernel
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"runtime/debug"
 	"sort"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // Tips returns every ref under the prefixes with the oid it points at, and
@@ -70,6 +72,15 @@ type Reader struct {
 	texts   map[string]map[string]string // text store ref -> sha256 -> text
 	textTip map[string]string            // text store ref -> tip read
 	state   *State
+	// walks and pos are how far each lane has been walked and where each
+	// lane commit sits, for the cutoffs a lease end or a retirement names.
+	walks map[string]*laneWalk
+	pos   map[[20]byte]lanePos
+	// heldUntil is when the earliest event the last read held back for
+	// being dated ahead of the reader's clock may count; 0 when none was.
+	heldUntil int64
+	held      []heldEvent
+	heldTasks map[string]bool // tasks the last read marked Held
 
 	// Stats, for tests and measurement.
 	CommitsRead int
@@ -82,7 +93,8 @@ type Reader struct {
 func NewReader(r Repo, k Auth) *Reader {
 	return &Reader{Repo: r, Keys: k, seen: r.verified(),
 		lanes: map[string]string{}, events: map[string][]Recorded{}, dropped: map[string][]Dropped{},
-		texts: map[string]map[string]string{}, textTip: map[string]string{}}
+		texts: map[string]map[string]string{}, textTip: map[string]string{},
+		walks: map[string]*laneWalk{}, pos: map[[20]byte]lanePos{}}
 }
 
 // Pulse reports whether anything tafereel derives from has moved since the last
@@ -92,7 +104,7 @@ func (rd *Reader) Pulse() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return h != rd.vector, nil
+	return h != rd.vector || rd.heldDue(), nil
 }
 
 // Read returns the folded state, reusing everything that did not move.
@@ -101,7 +113,7 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if h == rd.vector && rd.state != nil {
+	if h == rd.vector && rd.state != nil && !rd.heldDue() {
 		return rd.state, rd.allDropped(), nil
 	}
 	if rd.state == nil { // a fresh reader: the last fold may still hold
@@ -119,6 +131,7 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 			// An older snapshot: refold from the tips it was made from.
 		}
 	}
+	rd.heldUntil, rd.held = 0, nil
 	if rd.Slim && rd.tips != nil {
 		st, ok, err := rd.refold(all, h)
 		if err != nil {
@@ -126,6 +139,7 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 		}
 		if ok {
 			rd.Refolds++
+			rd.markHeld(st)
 			rd.state, rd.vector = st, h
 			return st, rd.snapDropped, nil
 		}
@@ -157,12 +171,12 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 		} else {
 			rd.events[ref], rd.dropped[ref] = nil, nil // rewritten lane: reread it
 		}
-		dropped, err := rd.readRange(ref, rng, func(e Recorded) { rd.events[ref] = append(rd.events[ref], e) })
+		stop, dropped, err := rd.readRange(ref, rng, func(e Recorded) { rd.events[ref] = append(rd.events[ref], e) })
 		if err != nil {
 			return nil, nil, err
 		}
 		rd.dropped[ref] = append(rd.dropped[ref], dropped...)
-		rd.lanes[ref] = tip
+		rd.lanes[ref] = stop
 	}
 	for ref := range rd.lanes {
 		if !seen[ref] {
@@ -211,18 +225,22 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 		}
 	}
 	dropped := rd.allDropped()
+	read := rd.readTips(all, rd.lanes)
 	if rd.Slim { // keep none of what the state is folded from
-		rd.tips, rd.idx, rd.objs, rd.snapDropped = all, newSlimIndex(), nil, dropped
+		rd.tips, rd.idx, rd.objs, rd.snapDropped = read, newSlimIndex(), nil, dropped
 		rd.lanes, rd.events, rd.dropped = map[string]string{}, map[string][]Recorded{}, map[string][]Dropped{}
 		rd.texts, rd.textTip = map[string]map[string]string{}, map[string]string{}
 	}
-	rd.state, rd.vector = FoldWith(evs, Opts{Fences: fences, Markers: markers, Auth: rd.Keys, Done: done, Objectives: objs}), h
+	rd.state, rd.vector = FoldWith(evs, Opts{Fences: fences, Markers: markers, Auth: rd.Keys, Done: done, Objectives: objs, Place: rd.lanePlace}), h
 	rd.state.Tip = h
 	rd.seen.save()
-	rd.Repo.saveSnapshot(h, rd.Keys, rd.state, dropped, all)
+	if rd.heldUntil == 0 { // a fold that held an event back is not the fold of h
+		rd.Repo.saveSnapshot(h, rd.Keys, rd.state, dropped, all)
+	}
 	if rd.Slim { // and the state slim
 		rd.state = rd.state.Slimmed()
 	}
+	rd.markHeld(rd.state)
 	return rd.state, dropped, nil
 }
 
@@ -257,16 +275,35 @@ func (rd *Reader) isAncestor(a, b string) bool {
 // readChunk is how many commits readRange holds raw at once.
 var readChunk = 1000
 
-// readRange reads the lane commits in rng, oldest first, handing each
-// event that checks out to each and returning the ones dropped.
-func (rd *Reader) readRange(ref, rng string, each func(Recorded)) ([]Dropped, error) {
+// readRange reads the lane commits in rng along first parents, oldest
+// first, handing each event that checks out to each and returning the ones
+// dropped, and the last commit it walked: rng's start, or "", when it walked
+// none. A commit merged in from the side is never read. An event dated
+// further back than ClockSkew before the latest event the lane kept is
+// dropped; at one dated further ahead than ClockSkew of the reader's clock
+// the walk stops, so it and everything after it wait for a later read.
+func (rd *Reader) readRange(ref, rng string, each func(Recorded)) (string, []Dropped, error) {
 	agent := laneAgent(ref)
-	list, err := rd.Repo.git("", "rev-list", "--reverse", rng)
+	from, _, incremental := strings.Cut(rng, "..")
+	w := rd.walks[ref]
+	if incremental && w == nil { // a reader that has not walked up to from: walk there first
+		if _, _, err := rd.readRange(ref, from, func(Recorded) {}); err != nil {
+			return "", nil, err
+		}
+		w = rd.walks[ref]
+	}
+	if !incremental || w == nil {
+		w = &laneWalk{}
+		rd.walks[ref] = w
+		from = ""
+	}
+	list, err := rd.Repo.git("", "rev-list", "--reverse", "--first-parent", rng)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	oids := strings.Fields(list)
 	var dropped []Dropped
+	stop, now := from, readerNow()
 	// In chunks, so a lane of tens of thousands of events (an importer's)
 	// never has all its raw commits in memory at once.
 	for len(oids) > 0 {
@@ -278,19 +315,105 @@ func (rd *Reader) readRange(ref, rng string, each func(Recorded)) ([]Dropped, er
 		oids = oids[n:]
 		objs, err := rd.Repo.readObjects(specs)
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		rd.CommitsRead += n
 		for i := 0; i < len(objs); i += 2 {
+			oid := objs[i].oid
 			rec, reason := checkCommit(agent, objs[i], objs[i+1], rd.Keys, rd.seen)
+			if reason == "" && rec.At > now+ClockSkew {
+				due := rec.At - ClockSkew
+				if rd.heldUntil == 0 || due < rd.heldUntil {
+					rd.heldUntil = due
+				}
+				rd.held = append(rd.held, heldEvent{task: rec.Task, entry: Entry{ID: oid, By: agent, At: rec.At,
+					Text: fmt.Sprintf("%s dated %ds ahead of this reader's clock; it and what follows it in %s's lane count from %s",
+						rec.Kind, rec.At-now, agent, time.Unix(due, 0).UTC().Format(time.RFC3339))}})
+				return stop, dropped, nil
+			}
+			w.seq++
+			var key [20]byte
+			hex.Decode(key[:], []byte(oid))
+			rd.pos[key] = lanePos{lane: ref, seq: int32(w.seq)}
+			stop = oid
+			if reason == "" && rec.At < w.hw-ClockSkew {
+				reason = fmt.Sprintf("dated %ds before an earlier event in its lane", w.hw-rec.At)
+			}
 			if reason != "" {
-				dropped = append(dropped, Dropped{ID: objs[i].oid, Lane: ref, Reason: reason})
+				dropped = append(dropped, Dropped{ID: oid, Lane: ref, Reason: reason})
 				continue
 			}
+			w.hw = max(w.hw, rec.At)
+			rec.Lane, rec.Seq = ref, w.seq
 			each(rec)
 		}
 	}
-	return dropped, nil
+	return stop, dropped, nil
+}
+
+// lanePlace is where oid sits among the lanes this reader has walked.
+func (rd *Reader) lanePlace(oid string) (string, int, bool) {
+	var key [20]byte
+	if _, err := hex.Decode(key[:], []byte(oid)); err != nil {
+		return "", 0, false
+	}
+	p, ok := rd.pos[key]
+	return p.lane, int(p.seq), ok
+}
+
+type heldEvent struct {
+	task  string
+	entry Entry
+}
+
+// markHeld sets Held on each task the last read held an event of back,
+// and clears it where an earlier read set it, each on a copy of the task,
+// so a state an earlier read returned keeps its own.
+func (rd *Reader) markHeld(st *State) {
+	want := map[string][]Entry{}
+	for _, h := range rd.held {
+		want[h.task] = append(want[h.task], h.entry)
+	}
+	for id := range rd.heldTasks {
+		if _, ok := want[id]; !ok {
+			want[id] = nil
+		}
+	}
+	rd.heldTasks = map[string]bool{}
+	for id, hs := range want {
+		t := st.Tasks[id]
+		if t == nil || len(t.Held) == 0 && len(hs) == 0 {
+			continue
+		}
+		c := *t
+		c.Held = hs
+		st.Tasks[id] = &c
+		if len(hs) > 0 {
+			rd.heldTasks[id] = true
+		}
+	}
+}
+
+// heldDue reports whether an event the last read held back for its date
+// may count now.
+func (rd *Reader) heldDue() bool {
+	return rd.heldUntil != 0 && readerNow() >= rd.heldUntil
+}
+
+// readTips is all with each lane at the commit read up to, which is
+// short of its tip where an event was held back for its date.
+func (rd *Reader) readTips(all, lanes map[string]string) map[string]string {
+	if rd.heldUntil == 0 {
+		return all
+	}
+	out := make(map[string]string, len(all))
+	for ref, tip := range all {
+		if strings.HasPrefix(ref, LanePrefix) && !isTextRef(ref) {
+			tip = lanes[ref]
+		}
+		out[ref] = tip
+	}
+	return out
 }
 
 func laneAgent(ref string) string {

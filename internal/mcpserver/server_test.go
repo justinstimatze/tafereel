@@ -51,7 +51,7 @@ func newFixture(t *testing.T, tasks ...string) fixture {
 		e := kernel.Event{V: 1, Kind: kernel.KindFile, Task: id, Sections: map[string]string{
 			"spec": "do " + id, "done-when": "- [ ] " + id + " works",
 		}}
-		if _, err := f.repo.Append(f.planner, 0, e, 0); err != nil {
+		if _, err := f.repo.Append(f.planner, 0, e, 99); err != nil {
 			t.Fatal(err)
 		}
 		if err := f.repo.MakeReady(f.keys, f.planner, id, "", 0, 100); err != nil {

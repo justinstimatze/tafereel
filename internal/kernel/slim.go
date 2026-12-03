@@ -23,8 +23,8 @@ type slimIndex struct {
 // lane it is in. A run breaks where the lane holds a commit the reader
 // dropped, as the fold's lane order does (taskParents).
 type evRef struct {
-	oid       [20]byte
-	lane, seg int32
+	oid            [20]byte
+	lane, seg, seq int32
 }
 
 func newSlimIndex() *slimIndex {
@@ -46,7 +46,7 @@ func (ix *slimIndex) add(ref string, e Recorded) {
 	ix.last[ref] = e.ID
 	var oid [20]byte
 	hex.Decode(oid[:], []byte(e.ID))
-	ix.tasks[e.Task] = append(ix.tasks[e.Task], evRef{oid: oid, lane: n, seg: ix.seg[ref]})
+	ix.tasks[e.Task] = append(ix.tasks[e.Task], evRef{oid: oid, lane: n, seg: ix.seg[ref], seq: int32(e.Seq)})
 }
 
 // index brings the index of one lane or text store up to tip, adding each
@@ -62,16 +62,18 @@ func (rd *Reader) index(ref, tip string, touched map[string]bool) ([]Dropped, er
 	if from != "" {
 		rng = from + ".." + tip
 	}
-	ix.indexed[ref] = tip
 	if isTextRef(ref) {
+		ix.indexed[ref] = tip
 		return nil, rd.indexTexts(rng)
 	}
-	return rd.readRange(ref, rng, func(e Recorded) {
+	stop, dropped, err := rd.readRange(ref, rng, func(e Recorded) {
 		ix.add(ref, e)
 		if touched != nil {
 			touched[e.Task] = true
 		}
 	})
+	ix.indexed[ref] = stop
+	return dropped, err
 }
 
 // indexTexts records where each text blob in the text store commits rng is.
@@ -180,7 +182,7 @@ func (rd *Reader) refold(all map[string]string, h string) (*State, bool, error) 
 		return nil, false, nil
 	}
 	st.Tip = h
-	rd.tips = all
+	rd.tips = rd.readTips(all, rd.idx.indexed)
 	rd.snapDropped = append(rd.snapDropped, dropped...)
 	return st.Slimmed(), true, nil
 }
@@ -214,7 +216,7 @@ func (rd *Reader) opts(tips map[string]string, tasks map[string]bool) (Opts, err
 			return Opts{}, err
 		}
 	}
-	return Opts{Fences: fences, Markers: drops, Auth: rd.Keys, Done: verdicts, Objectives: rd.objs}, nil
+	return Opts{Fences: fences, Markers: drops, Auth: rd.Keys, Done: verdicts, Objectives: rd.objs, Place: rd.lanePlace}, nil
 }
 
 // taskEvents reads every event on the given tasks by oid, checked as a
@@ -247,6 +249,7 @@ func (rd *Reader) taskEvents(tasks map[string]bool) ([]Recorded, error) {
 		if reason != "" {
 			continue
 		}
+		rec.Lane, rec.Seq = ix.lanes[r.lane], int(r.seq)
 		k := run{rec.Task, r.seg}
 		rec.Parent, last[k] = last[k], rec.ID
 		for _, h := range rec.Texts {

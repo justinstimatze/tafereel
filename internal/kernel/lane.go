@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -106,6 +107,7 @@ func (r Repo) laneEvent(s Signer, epoch int, e Event, clock int64) (string, []st
 	}
 	ref := LaneRef(s.Agent, epoch)
 	parent := r.resolve(ref)
+	clock = max(clock, r.commitTime(parent))
 	var lines []string
 	e, blobs := externalize(e, saltKey(s.Key), textPlace(ref, parent, clock, e))
 	if len(blobs) > 0 {
@@ -185,6 +187,8 @@ func (r Repo) ReadLanes(keys Auth, cache *Verified) ([]Recorded, []Dropped, erro
 	if err != nil {
 		return nil, nil, err
 	}
+	rd := NewReader(r, keys)
+	rd.seen = cache
 	var evs []Recorded
 	var dropped []Dropped
 	texts := map[string]string{}
@@ -199,39 +203,44 @@ func (r Repo) ReadLanes(keys Auth, cache *Verified) ([]Recorded, []Dropped, erro
 			}
 			continue
 		}
-		rest := strings.TrimPrefix(ref, LanePrefix)
-		agent, _, ok := strings.Cut(rest, "/")
-		if !ok {
+		if _, _, ok := strings.Cut(strings.TrimPrefix(ref, LanePrefix), "/"); !ok {
 			dropped = append(dropped, Dropped{Lane: ref, Reason: "lane ref not <agent>/<epoch>"})
 			continue
 		}
-		list, err := r.git("", "rev-list", "--reverse", ref)
+		_, d, err := rd.readRange(ref, ref, func(e Recorded) { evs = append(evs, e) })
 		if err != nil {
 			return nil, nil, err
 		}
-		oids := strings.Fields(list)
-		specs := make([]string, 0, 2*len(oids))
-		for _, o := range oids {
-			specs = append(specs, o, o+":event.json")
-		}
-		objs, err := r.readObjects(specs)
-		if err != nil {
-			return nil, nil, err
-		}
-		for i := 0; i < len(objs); i += 2 {
-			c, blob := objs[i], objs[i+1]
-			rec, reason := checkCommit(agent, c, blob, keys, cache)
-			if reason != "" {
-				dropped = append(dropped, Dropped{ID: c.oid, Lane: ref, Reason: reason})
-				continue
-			}
-			evs = append(evs, rec)
-		}
+		dropped = append(dropped, d...)
 	}
 	for i := range evs {
 		evs[i].Event = inflate(evs[i].Event, texts)
 	}
 	return evs, dropped, nil
+}
+
+// ClockSkew is how far a signer's clock may sit from a reader's, or from
+// the signer's own earlier events, before the date it signs stops being
+// taken: an event dated further back than the latest earlier event in its
+// lane is dropped, and one dated further ahead than the reader's clock
+// waits until then. The largest backward step in the live workspaces' lanes
+// was 29 s.
+var ClockSkew int64 = 300
+
+// readerNow is the reader's clock.
+var readerNow = func() int64 { return time.Now().Unix() }
+
+// laneWalk is how far a reader has walked one lane: the commits it has
+// placed, and the latest date of an event it kept.
+type laneWalk struct {
+	seq int
+	hw  int64
+}
+
+// lanePos is where a lane commit sits: its lane and its place in it.
+type lanePos struct {
+	lane string
+	seq  int32
 }
 
 func checkCommit(agent string, c, blob object, keys Auth, seen *Verified) (Recorded, string) {
@@ -288,4 +297,41 @@ func parseIdent(id string) (string, int64) {
 		at, _ = strconv.ParseInt(f[0], 10, 64)
 	}
 	return id[:lt], at
+}
+
+// commitTime is oid's committer time, 0 for none. A writer never dates an
+// event before the one it follows in its lane, so a slow clock does not
+// get its own later events dropped (readRange).
+func (r Repo) commitTime(oid string) int64 {
+	if oid == "" {
+		return 0
+	}
+	out, err := r.git("", "show", "-s", "--format=%ct", oid)
+	if err != nil {
+		return 0
+	}
+	at, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	return at
+}
+
+// LaneTips is the tip of each of agent's lanes, sorted, or the zero oid
+// when it has none: where a lease end or a retirement cuts what the agent
+// wrote under it.
+func (r Repo) LaneTips(agent string) ([]string, error) {
+	out, err := r.git("", "for-each-ref", "--format=%(refname) %(objectname)", LanePrefix+agent+"/")
+	if err != nil {
+		return nil, err
+	}
+	var tips []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		ref, oid, ok := strings.Cut(line, " ")
+		if ok && !isTextRef(ref) {
+			tips = append(tips, oid)
+		}
+	}
+	if len(tips) == 0 {
+		return []string{zeroOID}, nil
+	}
+	sort.Strings(tips)
+	return tips, nil
 }

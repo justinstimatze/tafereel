@@ -184,7 +184,7 @@ func New(cfg Config) (*Server, error) {
 		s.cfg.Binary = "" // nothing to compare a rebuild with
 	}
 	s.srv = mcp.NewServer(&mcp.Implementation{Name: "tafereel", Version: cfg.Version},
-		&mcp.ServerOptions{Instructions: s.instructions(), Logger: cfg.Log})
+		&mcp.ServerOptions{Instructions: s.instructions(), Logger: cfg.Log, Capabilities: Capabilities()})
 	s.srv.AddReceivingMiddleware(s.logCalls, leanList)
 	// The menu a fresh session gets is offered before any read, so the
 	// client's connect (30 s in Claude Code) never waits on a cold fold:

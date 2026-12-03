@@ -18,6 +18,9 @@ func TestTheConnectorServesTheBoardPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
+	if ext := cs.InitializeResult().Capabilities.Extensions; ext["io.modelcontextprotocol/ui"] == nil {
+		t.Errorf("through the connector, the server does not declare the MCP Apps extension: %v", ext)
+	}
 	list, err := cs.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

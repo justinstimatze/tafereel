@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -101,7 +102,9 @@ func newRouter(id who, srcs []source, log *slog.Logger) (*mcp.Server, error) {
 	if len(ps) == 1 {
 		how = "You are in one workspace, " + ps[0].src.name() + "; tools need no workspace."
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: "tafereel"}, &mcp.ServerOptions{Instructions: first.InitializeResult().Instructions + "\n\n" + how})
+	srv := mcp.NewServer(&mcp.Implementation{Name: "tafereel"}, &mcp.ServerOptions{Instructions: first.InitializeResult().Instructions + "\n\n" + how,
+		Capabilities: mcpserver.Capabilities()})
+	srv.AddReceivingMiddleware(rt.logMethods)
 	for _, t := range tools.Tools {
 		var schema map[string]any
 		b, _ := json.Marshal(t.InputSchema)
@@ -192,4 +195,30 @@ func (rt *router) call(ctx context.Context, p place, tool string, args map[strin
 		res.Content = append([]mcp.Content{&mcp.TextContent{Text: note}}, res.Content...)
 	}
 	return res, nil
+}
+
+// logMethods records each MCP method a chat sends, and at initialize the
+// extensions it says it supports, so whether a host asked for a page can be
+// read from the log. Names only; no arguments or results.
+func (rt *router) logMethods(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		attrs := []any{"login", rt.who.login, "method", method}
+		if p, ok := req.GetParams().(*mcp.InitializeParams); ok && p.Capabilities != nil {
+			var ext []string
+			for k := range p.Capabilities.Extensions {
+				ext = append(ext, k)
+			}
+			sort.Strings(ext)
+			client := ""
+			if p.ClientInfo != nil {
+				client = p.ClientInfo.Name
+			}
+			attrs = append(attrs, "client", client, "extensions", strings.Join(ext, ","))
+		}
+		if p, ok := req.GetParams().(*mcp.ReadResourceParams); ok {
+			attrs = append(attrs, "uri", p.URI)
+		}
+		rt.log.Info("mcp", attrs...)
+		return next(ctx, method, req)
+	}
 }

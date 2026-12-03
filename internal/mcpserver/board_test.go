@@ -25,6 +25,9 @@ func TestTheBoardPageIsServedAsAnMCPApp(t *testing.T) {
 	if !listed {
 		t.Fatalf("the board is not listed as an MCP App resource: %+v", rs.Resources)
 	}
+	if ext := cs.InitializeResult().Capabilities.Extensions; ext["io.modelcontextprotocol/ui"] == nil {
+		t.Errorf("the server does not declare the MCP Apps extension: %v", ext)
+	}
 	got, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "ui://tafereel/board"})
 	if err != nil || len(got.Contents) != 1 {
 		t.Fatalf("reading the board: %v %+v", err, got)

@@ -24,6 +24,15 @@ const (
 // boardMeta links a tool to the board page.
 var boardMeta = mcp.Meta{"ui": map[string]any{"resourceUri": boardURI}}
 
+// Capabilities are the server's declared defaults: logging, as go-sdk
+// gives by default, and the MCP Apps extension, so a host that negotiates
+// extensions both ways (SEP-1724) knows the server serves pages.
+func Capabilities() *mcp.ServerCapabilities {
+	c := &mcp.ServerCapabilities{Logging: &mcp.LoggingCapabilities{}}
+	c.AddExtension("io.modelcontextprotocol/ui", map[string]any{"mimeTypes": []string{boardMIME}})
+	return c
+}
+
 func (s *Server) addBoard() {
 	s.srv.AddResource(&mcp.Resource{URI: boardURI, Name: "tafereel board", MIMEType: boardMIME,
 		Description: "Decisions waiting on you and what shipped, from tafereel_export"},

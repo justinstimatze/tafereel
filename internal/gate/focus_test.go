@@ -62,14 +62,14 @@ func focusOrder(t *testing.T, slim bool) {
 		}
 	}
 	rank("launch", 1)
-	rank("intake", 2)
+	rank("support", 2)
 	rank("side", 0)
 	ready := []struct {
 		id, obj string
 		prio    int
 	}{
 		{"launch-old", "launch", 4}, {"loose", "", 4}, {"side", "side", 4},
-		{"intake-low", "intake", 1}, {"intake-urgent", "intake", 3}, {"mine", "side", 0}, {"launch-new", "launch", 1},
+		{"support-low", "support", 1}, {"support-urgent", "support", 3}, {"mine", "side", 0}, {"launch-new", "launch", 1},
 	}
 	for i, q := range ready {
 		now = day + int64(10*i)
@@ -94,18 +94,18 @@ func focusOrder(t *testing.T, slim bool) {
 		return l.Task
 	}
 	got = append(got, take(), take())
-	// The person moves focus to intake with one write; next reads it at once.
-	rank("intake", 1)
+	// The person moves focus to support with one write; next reads it at once.
+	rank("support", 1)
 	rank("launch", 2)
 	for range 5 {
 		got = append(got, take())
 	}
-	// launch-new, at rank 2 now, waits for intake's; side and loose are both
+	// launch-new, at rank 2 now, waits for support's; side and loose are both
 	// unranked: priority, then age.
-	if want := "[mine launch-old intake-urgent intake-low launch-new loose side]"; fmt.Sprint(got) != want {
+	if want := "[mine launch-old support-urgent support-low launch-new loose side]"; fmt.Sprint(got) != want {
 		t.Fatalf("next took %v, want %v", got, want)
 	}
-	if _, err := r.WriteObjective(justin, "intake", kernel.Objective{V: 1, Title: "intake", Rank: -1}, pol, now); err == nil {
+	if _, err := r.WriteObjective(justin, "support", kernel.Objective{V: 1, Title: "support", Rank: -1}, pol, now); err == nil {
 		t.Fatal("a negative rank was written")
 	}
 }
@@ -154,7 +154,7 @@ func wipLimit(t *testing.T, slim bool) {
 		Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
 	p := kernel.Signer{Agent: "p@justin", Key: pk}
 	w1, w2 := kernel.Signer{Agent: "w1@justin", Key: wk}, kernel.Signer{Agent: "w2@justin", Key: vk}
-	if _, err := r.WriteObjective(justin, "intake", kernel.Objective{V: 1, Title: "intake", Rank: 1, WIP: 1}, pol, now); err != nil {
+	if _, err := r.WriteObjective(justin, "support", kernel.Objective{V: 1, Title: "support", Rank: 1, WIP: 1}, pol, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.WriteObjective(justin, "launch", kernel.Objective{V: 1, Title: "launch"}, pol, now); err != nil {
@@ -163,7 +163,7 @@ func wipLimit(t *testing.T, slim bool) {
 	for i, q := range []struct {
 		id, obj string
 		prio    int
-	}{{"intake-a", "intake", 3}, {"intake-b", "intake", 3}, {"intake-mine", "intake", 0}, {"launch-a", "launch", 1}} {
+	}{{"support-a", "support", 3}, {"support-b", "support", 3}, {"support-mine", "support", 0}, {"launch-a", "launch", 1}} {
 		now += int64(10 * i)
 		if _, err := g.Append(p, file(q.id, q.obj)); err != nil {
 			t.Fatal(err)
@@ -172,7 +172,7 @@ func wipLimit(t *testing.T, slim bool) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := g.Append(p, kernel.Event{Kind: kernel.KindFields, Task: "intake-mine", Set: map[string]string{"delegate": "w1@justin"}}); err != nil {
+	if _, err := g.Append(p, kernel.Event{Kind: kernel.KindFields, Task: "support-mine", Set: map[string]string{"delegate": "w1@justin"}}); err != nil {
 		t.Fatal(err)
 	}
 	take := func(s kernel.Signer) string {
@@ -184,19 +184,19 @@ func wipLimit(t *testing.T, slim bool) {
 		}
 		return l.Task
 	}
-	// One intake task claimed is the limit: w2's second next skips intake-b.
+	// One support task claimed is the limit: w2's second next skips support-b.
 	got := []string{take(w2), take(w2), take(w1)}
-	if want := "[intake-a launch-a intake-mine]"; fmt.Sprint(got) != want {
+	if want := "[support-a launch-a support-mine]"; fmt.Sprint(got) != want {
 		t.Fatalf("next took %v, want %v", got, want)
 	}
 	if got := take(w1); !strings.Contains(got, "1 wait while their objective has as many claimed as its wip limit") {
-		t.Fatalf("with intake at its limit next said %q", got)
+		t.Fatalf("with support at its limit next said %q", got)
 	}
 	now += 120 // every lease has run out
-	if got := take(w1); got != "intake-b" {
-		t.Fatalf("after the leases ran out next took %q, want intake-b", got)
+	if got := take(w1); got != "support-b" {
+		t.Fatalf("after the leases ran out next took %q, want support-b", got)
 	}
-	if _, err := r.WriteObjective(justin, "intake", kernel.Objective{V: 1, Title: "intake", WIP: -1}, pol, now); err == nil {
+	if _, err := r.WriteObjective(justin, "support", kernel.Objective{V: 1, Title: "support", WIP: -1}, pol, now); err == nil {
 		t.Fatal("a negative wip was written")
 	}
 }

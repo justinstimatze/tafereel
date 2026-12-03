@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A board opens beside the export.** In Claude Desktop or claude.ai,
+  `tafereel_export` links an MCP App page (`ui://tafereel/board`) showing the
+  decisions waiting on you, what shipped by objective, and the totals. The
+  connector serves it too. Hosts without MCP Apps show the text as before.
 - **The MCP tool list costs a quarter fewer tokens.** A host that loads every
   tool definition up front pays 4,961 tokens for the full menu (from 6,527)
   and 3,531 while a lease is held (from 4,844). The listed schemas leave out

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tafereel</title>
+<style>
+  :root { color-scheme: light dark; --fg: light-dark(#1a1a1a, #ececec); --dim: light-dark(#666, #9a9a9a);
+    --line: light-dark(#e3e3e3, #333); --accent: light-dark(#a3470f, #f0a060); }
+  body { margin: 0; padding: 12px 14px; font: 14px/1.45 var(--font-sans, system-ui, sans-serif); color: var(--fg); background: transparent; }
+  h2 { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; }
+  h2:first-child { margin-top: 0; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 6px 0; border-top: 1px solid var(--line); }
+  li:first-child { border-top: 0; }
+  .meta { color: var(--dim); font-size: 12px; }
+  .key { font-family: ui-monospace, monospace; font-size: 12px; color: var(--accent); }
+  .totals { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--dim); font-size: 12px; }
+  .totals b { color: var(--fg); font-weight: 600; }
+  .empty { color: var(--dim); font-style: italic; }
+  .obj { margin-top: 6px; font-weight: 600; font-size: 13px; }
+</style>
+</head>
+<body>
+<h2>Waiting on you</h2>
+<ul id="decisions"><li class="empty">Loading…</li></ul>
+<h2>Shipped</h2>
+<div id="shipped"><p class="empty">Loading…</p></div>
+<h2>All tasks</h2>
+<div id="totals" class="totals"></div>
+<script>
+// An MCP App (ext-apps 2026-01-26): the host hands this page the result of
+// tafereel_export; the page renders it and never fetches anything itself.
+// Every string from the export is task text written by agents, so it is
+// set as text, never parsed as HTML.
+"use strict";
+let nextId = 1;
+const waiting = new Map();
+function request(method, params) {
+  const id = nextId++;
+  window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+  return new Promise((ok, fail) => waiting.set(id, { ok, fail }));
+}
+function notify(method, params) {
+  window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function ago(unix) {
+  if (!unix) return "";
+  const s = Date.now() / 1000 - unix;
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m ago";
+  if (s < 86400) return Math.round(s / 3600) + "h ago";
+  return Math.round(s / 86400) + "d ago";
+}
+function exportOf(result) {
+  if (result && result.structuredContent && result.structuredContent.schema) return result.structuredContent;
+  for (const c of (result && result.content) || []) {
+    if (c.type === "text") { try { return JSON.parse(c.text); } catch (e) {} }
+  }
+  return null;
+}
+function render(ex) {
+  const dl = document.getElementById("decisions");
+  dl.replaceChildren();
+  const ds = ex.decisions || [];
+  if (!ds.length) dl.append(el("li", "empty", "Nothing waits on you."));
+  for (const d of ds) {
+    const li = el("li");
+    li.append(el("div", "", d.why || d.kind || "a decision"));
+    const m = el("div", "meta");
+    if (d.key || d.task) m.append(el("span", "key", (d.key || d.task) + (d.q ? " Q" + d.q : "")), " ");
+    m.append([d.by, ago(d.at)].filter(Boolean).join(" · "));
+    li.append(m);
+    dl.append(li);
+  }
+  const sh = document.getElementById("shipped");
+  sh.replaceChildren();
+  const done = (ex.tasks || []).filter(t => t.done_at).sort((a, b) => b.done_at - a.done_at);
+  if (!done.length) sh.append(el("p", "empty", "Nothing shipped in this window."));
+  const titles = new Map((ex.objectives || []).map(o => [o.id, o.title || o.id]));
+  const by = new Map();
+  for (const t of done) {
+    const k = t.objective || "";
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(t);
+  }
+  for (const [obj, ts] of by) {
+    if (obj) sh.append(el("div", "obj", titles.get(obj) || obj));
+    const ul = el("ul");
+    for (const t of ts) {
+      const li = el("li");
+      li.append(el("div", "", t.title || t.id));
+      const m = el("div", "meta");
+      m.append(el("span", "key", t.key || t.id), " " + ago(t.done_at));
+      li.append(m);
+      ul.append(li);
+    }
+    sh.append(ul);
+  }
+  const tt = document.getElementById("totals");
+  tt.replaceChildren();
+  for (const [k, v] of Object.entries(ex.totals || {})) {
+    if (typeof v !== "number") continue;
+    const s = el("span");
+    s.append(el("b", "", String(v)), " " + k);
+    tt.append(s);
+  }
+  if (ex.omitted) tt.append(el("span", "", "partial: " + ex.omitted + " omitted"));
+  notify("ui/notifications/size-changed", { width: document.body.scrollWidth, height: document.body.scrollHeight });
+}
+window.addEventListener("message", ev => {
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id !== undefined && waiting.has(m.id)) {
+    const w = waiting.get(m.id);
+    waiting.delete(m.id);
+    m.error ? w.fail(m.error) : w.ok(m.result);
+    return;
+  }
+  if (m.method === "ui/notifications/tool-result") {
+    const ex = exportOf(m.params);
+    if (ex) render(ex);
+  }
+});
+request("ui/initialize", {
+  appCapabilities: { availableDisplayModes: ["inline"] },
+  clientInfo: { name: "tafereel board", version: "1" },
+  protocolVersion: "2026-01-26",
+}).then(() => notify("ui/notifications/initialized", {}), () => {});
+</script>
+</body>
+</html>

@@ -195,6 +195,7 @@ func New(cfg Config) (*Server, error) {
 	var names []string
 	s.menu, names = s.baseMenu()
 	s.addTools(names)
+	s.addBoard()
 	s.mu.Lock()
 	go func() {
 		defer s.mu.Unlock()
@@ -550,7 +551,7 @@ func (s *Server) addTools(names []string) {
 			Description: "Revoke a Done task's verdict after your re-check found it short, with why; its verifier is charged the miss, and verify then wants new evidence. Not for the task's own verifier."}, wrap(s, s.reopen))
 	})
 	add("tafereel_export", func() {
-		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_export", Annotations: readOnly,
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_export", Annotations: readOnly, Meta: boardMeta,
 			Description: "The workspace as JSON (schema tafereel.export/1) for building a view, report or document: tasks with status, lease, sections, evidence and verdict; objectives with spend; open questions and decisions waiting on a person. Ask detail full only for the tasks you open."}, wrap(s, s.export))
 	})
 	add("tafereel_whoami", func() {

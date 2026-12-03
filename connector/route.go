@@ -118,6 +118,19 @@ func newRouter(id who, srcs []source, log *slog.Logger) (*mcp.Server, error) {
 		front.InputSchema, front.OutputSchema = schema, nil
 		srv.AddTool(&front, rt.handler(t.Name))
 	}
+	// The pages tools link to (MCP Apps, such as the board tafereel_export
+	// names) are static and alike in every workspace: serve the first's.
+	if rs, err := first.ListResources(context.Background(), nil); err == nil {
+		for _, r := range rs.Resources {
+			srv.AddResource(r, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+				cs, err := rt.session(ctx, ps[0])
+				if err != nil {
+					return nil, err
+				}
+				return cs.ReadResource(ctx, req.Params)
+			})
+		}
+	}
 	return srv, nil
 }
 

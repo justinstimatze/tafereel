@@ -5,6 +5,11 @@ page, release notes, a list of what needs them. tafereel ships one JSON
 document with a published schema, and a small set of tools for the few things
 a person decides.
 
+One view ships already. In a host that renders MCP Apps, `tafereel_export`
+opens a board beside its result (`ui://tafereel/board`): decisions waiting,
+what shipped, and the totals. Build your own when that is not the view the
+person wants.
+
 ## Practise on the sample
 
 You need `tafereel` on your `PATH`: from a checkout, `make build` writes

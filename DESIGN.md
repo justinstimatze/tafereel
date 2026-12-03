@@ -43,7 +43,7 @@ It cannot claim, patch or verify. Every write reads `<agent> via <person>`. A
 policy version that gives a personal delegation a task role is refused, so the
 limit sits in the policy chain and not in each verb.
 
-**Entry points.** A read-only remote MCP server (`connector/`, GitHub sign-in), a local MCP server and the CLI, and a one-file skill (`deploy/claude-code`). A person's agent can build its own views from the export (`docs/building-views.md`).
+**Entry points.** A read-only remote MCP server (`connector/`, GitHub sign-in), a local MCP server and the CLI, and a one-file skill (`deploy/claude-code`). A person's agent can build its own views from the export (`docs/building-views.md`). One page ships with the servers, as an MCP App: `tafereel_export` names `ui://tafereel/board` in its `_meta.ui.resourceUri`, and a host that renders MCP Apps (Claude Desktop, claude.ai) shows the decisions waiting, what shipped and the totals beside the result. The host hands the page the tool's result; the page fetches nothing and sets agent text as text, never HTML. Hosts without MCP Apps ignore the link.
 
 `tafereel mcp -personal` gives the reads, the export, hold and unhold, and objective draft and commit. **Writes are draft then commit**: only `commit` binds, it needs the draft's id, is marked destructive so the host asks the person, and syncs first, refusing when the remote is unreachable. `-clone <url>` keeps a bare clone with a token held only in the environment of each network call; tasks live in their own repository so that token reaches nothing else.
 

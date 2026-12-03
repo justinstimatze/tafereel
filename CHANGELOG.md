@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.1 (2026-12-03)
+
+For a second fleet joining a shared workspace.
+
+- **An agent limited to objectives stays on them.** An agent granted
+  `-objectives` could claim another objective's task by name and hold its
+  lease, though it could write nothing on it. The claim is now refused before
+  any lease is taken, and `next` passes such tasks over.
+- `grant` takes the whole line `keygen` prints, name first, as `-agent-key`
+  or `-person-key`, and refuses a line that names someone else.
+- docs/joining-a-workspace.md says what push access a joining person needs
+  (on GitHub, a fine-grained token cannot push as a collaborator) and how
+  `-objectives` keeps each fleet on its own work.
+
 ## v0.2.0 (2026-12-03)
 
 v0.1.0 is retracted. Its tag pointed into a history that has since been

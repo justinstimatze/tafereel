@@ -89,10 +89,13 @@ function render(ex) {
     if (!by.has(k)) by.set(k, []);
     by.get(k).push(t);
   }
+  // A fleet ships dozens a day; the newest few per objective say what moved.
+  const shown = 5;
   for (const [obj, ts] of by) {
-    if (obj) sh.append(el("div", "obj", titles.get(obj) || obj));
+    if (obj) sh.append(el("div", "obj", (titles.get(obj) || obj) + " · " + ts.length));
     const ul = el("ul");
-    for (const t of ts) {
+    if (ts.length > shown) ul.dataset.more = ts.length - shown;
+    for (const t of ts.slice(0, shown)) {
       const li = el("li");
       li.append(el("div", "", t.title || t.id));
       const m = el("div", "meta");
@@ -100,6 +103,7 @@ function render(ex) {
       li.append(m);
       ul.append(li);
     }
+    if (ul.dataset.more) ul.append(el("li", "meta", "+" + ul.dataset.more + " more"));
     sh.append(ul);
   }
   const tt = document.getElementById("totals");

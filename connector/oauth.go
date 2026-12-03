@@ -46,14 +46,14 @@ type GitHub struct {
 	UserURL                string // api.github.com/user
 }
 
-// Admits says whether any workspace's policy names a GitHub login; the
-// callback refuses a login none does.
-type Admits func(id who) bool
+// Places names the workspaces whose policy names a GitHub login; the
+// callback refuses a login in none, and consent offers the rest.
+type Places func(id who) []string
 
 type oauthServer struct {
 	issuer  string // https://mcp.tafereel.dev, no trailing slash
 	github  GitHub
-	admits  Admits
+	places  Places
 	pins    *pinStore
 	srv     *server.Server
 	mgr     *manage.Manager
@@ -94,7 +94,7 @@ const consentCookie = "tafereel_consent"
 
 type loginKey struct{}
 
-func newOAuthServer(issuer string, gh GitHub, admits Admits, dir string) (*oauthServer, error) {
+func newOAuthServer(issuer string, gh GitHub, places Places, dir string) (*oauthServer, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -124,12 +124,16 @@ func newOAuthServer(issuer string, gh GitHub, admits Admits, dir string) (*oauth
 	cfg.AllowedGrantTypes = []oauth2.GrantType{oauth2.AuthorizationCode, oauth2.Refreshing}
 	cfg.AllowedCodeChallengeMethods = []oauth2.CodeChallengeMethod{oauth2.CodeChallengeS256}
 	cfg.ForcePKCE = true
-	o := &oauthServer{issuer: strings.TrimRight(issuer, "/"), github: gh, admits: admits, pins: pins, mgr: mgr, clients: clients, pending: map[string]pendingLogin{}, consents: map[string]pendingLogin{}, fetched: map[string]time.Time{}}
+	o := &oauthServer{issuer: strings.TrimRight(issuer, "/"), github: gh, places: places, pins: pins, mgr: mgr, clients: clients, pending: map[string]pendingLogin{}, consents: map[string]pendingLogin{}, fetched: map[string]time.Time{}}
 	o.srv = server.NewServer(cfg, mgr)
 	o.srv.SetClientInfoHandler(server.ClientFormHandler)
 	o.srv.SetUserAuthorizationHandler(o.userOf)
+	o.srv.SetRefreshingScopeHandler(narrowOnly)
 	return o, nil
 }
+
+// admits says whether any workspace's policy names a GitHub login.
+func (o *oauthServer) admits(id who) bool { return len(o.places(id)) > 0 }
 
 func (o *oauthServer) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", o.metadata)
@@ -359,19 +363,23 @@ func (o *oauthServer) callback(w http.ResponseWriter, r *http.Request) {
 	// post, which would stop the browser reaching the client.
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control", "no-store")
-	consentPage.Execute(w, map[string]string{"Login": login, "Host": to.Host, "Token": tok})
+	consentPage.Execute(w, map[string]any{"Login": login, "Host": to.Host, "Token": tok, "Workspaces": o.places(o.pins.who(login))})
 }
 
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Allow tafereel access?</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32em;margin:3em auto;padding:0 1em}button{font:inherit;padding:.4em 1.2em;margin-right:.5em}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32em;margin:3em auto;padding:0 1em}button{font:inherit;padding:.4em 1.2em;margin-right:.5em}fieldset{border:1px solid #ccc;border-radius:6px;margin:1em 0;padding:.6em 1em}label{line-height:2}</style>
 </head><body>
 <h1>Allow access?</h1>
 <p><strong>{{.Host}}</strong> asks to read your tafereel workspaces as <strong>{{.Login}}</strong>.</p>
 <p>Allow it only if you just connected tafereel from a chat at that address.</p>
 <form method="post" action="/consent">
 <input type="hidden" name="consent" value="{{.Token}}">
+<fieldset><legend>Workspaces this chat may read</legend>
+{{range .Workspaces}}<label><input type="checkbox" name="ws" value="{{.}}" checked> {{.}}</label><br>
+{{end}}</fieldset>
+<p><small>Untick a workspace to keep it out of this chat account. To change it later, disconnect and connect again.</small></p>
 <button name="allow" value="yes">Allow</button><button name="allow" value="no">Deny</button>
 </form>
 </body></html>
@@ -410,6 +418,12 @@ func (o *oauthServer) consent(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to.String(), http.StatusFound)
 		return
 	}
+	ws := chosen(r.PostForm["ws"], o.places(o.pins.who(p.login)))
+	if len(ws) == 0 {
+		http.Error(w, "tick at least one workspace this chat may read; start again from your chat", http.StatusBadRequest)
+		return
+	}
+	p.query.Set("scope", scopeOf(ws)) // the chat's own scope, if it sent one, is not what the person chose
 	if err := o.clients.used(p.query.Get("client_id")); err != nil {
 		http.Error(w, "could not record the sign-in; try again", http.StatusInternalServerError)
 		return
@@ -541,12 +555,12 @@ func (p *pinStore) check(login string, id int64) error {
 
 // verify maps a bearer token to the GitHub login it was issued to, for the
 // MCP handler's bearer check.
-func (o *oauthServer) verify(ctx context.Context, token string) (string, time.Time, error) {
+func (o *oauthServer) verify(ctx context.Context, token string) (string, string, time.Time, error) {
 	ti, err := o.mgr.LoadAccessToken(ctx, token)
 	if err != nil {
-		return "", time.Time{}, err
+		return "", "", time.Time{}, err
 	}
-	return ti.GetUserID(), ti.GetAccessCreateAt().Add(ti.GetAccessExpiresIn()), nil
+	return ti.GetUserID(), ti.GetScope(), ti.GetAccessCreateAt().Add(ti.GetAccessExpiresIn()), nil
 }
 
 // clientStore keeps registered clients in a JSON file: a chat registers

@@ -15,16 +15,17 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// router is one signed-in login's MCP server over every workspace it is in.
-// Each tool is the read-only menu's own, with an optional workspace
+// router is one signed-in login's MCP server over every workspace it is in
+// and its sign-in chose (allow). Each tool is the read-only menu's own, with an optional workspace
 // argument; the call goes to a read-only server for that workspace signed as
 // the login's id there. Membership is read again on every call, never kept
 // from sign-in, so someone removed from a workspace's policy loses it at
 // once, and one in two workspaces under different ids reads each as itself.
 type router struct {
-	who  who
-	srcs []source
-	log  *slog.Logger
+	who   who
+	srcs  []source
+	allow map[string]bool // workspace names the token's scope names
+	log   *slog.Logger
 
 	mu    sync.Mutex
 	inner map[string]*mcp.ClientSession // workspace and id -> its server
@@ -39,6 +40,9 @@ type place struct {
 func (rt *router) places() []place {
 	var out []place
 	for _, s := range rt.srcs {
+		if !rt.allow[s.name()] { // the sign-in did not choose it
+			continue
+		}
 		if id := s.member(rt.who); id != "" {
 			out = append(out, place{s, id})
 		}
@@ -84,8 +88,8 @@ func refusal(format string, a ...any) *mcp.CallToolResult {
 
 // newRouter builds the login's server from the menu of the first workspace
 // it is in: the same tools, each taking a workspace.
-func newRouter(id who, srcs []source, log *slog.Logger) (*mcp.Server, error) {
-	rt := &router{who: id, srcs: srcs, log: log, inner: map[string]*mcp.ClientSession{}}
+func newRouter(id who, srcs []source, allow map[string]bool, log *slog.Logger) (*mcp.Server, error) {
+	rt := &router{who: id, srcs: srcs, allow: allow, log: log, inner: map[string]*mcp.ClientSession{}}
 	ps := rt.places()
 	if len(ps) == 0 {
 		return nil, fmt.Errorf("%s is in no workspace", id.login)

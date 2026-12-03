@@ -1,0 +1,152 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-oauth2/oauth2/v4/models"
+	"github.com/go-oauth2/oauth2/v4/store"
+)
+
+// The consent page lists the workspaces the login is in, and a sign-in
+// that ticks one reads only that one: the pulse leaves out the other's
+// question, and naming the other is refused as a workspace it is not in.
+func TestASignInReadsOnlyTheWorkspacesItsPersonTicked(t *testing.T) {
+	a, b := twoWorkspaces(t)
+	c := start(t, a, b)
+	client := c.register(t, "https://chat.example/cb")
+	page := c.toConsent(t, client, "Bo-GH")
+	body, _ := io.ReadAll(page.Body)
+	for _, ws := range []string{"ws", "other"} {
+		if !strings.Contains(string(body), `name="ws" value="`+ws+`" checked`) {
+			t.Fatalf("the consent page does not offer workspace %s:\n%s", ws, body)
+		}
+	}
+
+	_, tok := c.signInChoosing(t, "Bo-GH", false, []string{"ws"})
+	cs, err := c.session(t, tok.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pulse := first(run(t, cs, "tafereel_pulse", map[string]any{}))
+	if !strings.Contains(pulse, "which region is bo's cache in?") || strings.Contains(pulse, "which bucket holds bob's logs?") {
+		t.Fatalf("a sign-in that ticked only ws pulses:\n%s", pulse)
+	}
+	if got, refused := run(t, cs, "tafereel_brief", map[string]any{"task": "t1", "workspace": "other"}); !refused {
+		t.Fatalf("a sign-in that did not tick other read it: %q", got)
+	}
+}
+
+// A chat cannot ask for more than the person ticks: a scope the chat put on
+// its authorize request is replaced by the person's choice.
+func TestTheChatsOwnScopeGivesWayToWhatThePersonTicked(t *testing.T) {
+	a, b := twoWorkspaces(t)
+	c := start(t, a, b)
+	client := c.register(t, "https://chat.example/cb")
+	page := c.toConsentWith(t, client, "Bo-GH", url.Values{"scope": {"workspace:ws workspace:other"}})
+	cb := c.answerWith(t, page, "yes", cookieOf(page), []string{"ws"})
+	back, _ := url.Parse(cb.Header.Get("Location"))
+	res, err := c.c.PostForm(c.url+"/token", url.Values{"grant_type": {"authorization_code"}, "code": {back.Query().Get("code")},
+		"redirect_uri": {"https://chat.example/cb"}, "client_id": {client}, "code_verifier": {strings.Repeat("v", 50)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tok tokens
+	json.NewDecoder(res.Body).Decode(&tok)
+	cs, err := c.session(t, tok.AccessToken)
+	if err != nil {
+		t.Fatalf("session: %v (%+v)", err, tok)
+	}
+	if pulse := first(run(t, cs, "tafereel_pulse", map[string]any{})); strings.Contains(pulse, "which bucket holds bob's logs?") {
+		t.Fatalf("the chat's own scope reached a workspace the person did not tick:\n%s", pulse)
+	}
+}
+
+// What the form says is checked against the policies: a workspace the login
+// is not in is dropped, and a sign-in left with none is refused.
+func TestATickedWorkspaceTheLoginIsNotInIsDroppedAndNoneIsRefused(t *testing.T) {
+	c := start(t, newFixture(t))
+	client := c.register(t, "https://chat.example/cb")
+	page := c.toConsent(t, client, "Bo-GH")
+	res := c.answerWith(t, page, "yes", cookieOf(page), []string{"someone-elses"})
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "tick at least one workspace") {
+		t.Fatalf("a sign-in ticking only a workspace the login is not in: %s %s", res.Status, body)
+	}
+}
+
+// A refresh keeps the workspaces the sign-in chose and cannot add one: the
+// person chose them, and go-oauth2 would otherwise take the scope a
+// refresh names.
+func TestARefreshCannotWidenTheWorkspacesASignInChose(t *testing.T) {
+	a, b := twoWorkspaces(t)
+	c := start(t, a, b)
+	_, tok := c.signInChoosing(t, "Bo-GH", false, []string{"ws"})
+	res, err := c.c.PostForm(c.url+"/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {tok.RefreshToken},
+		"client_id": {tok.client}, "scope": {"workspace:ws workspace:other"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode == http.StatusOK {
+		t.Fatalf("a refresh widened its workspaces: %s", body)
+	}
+	again := c.refresh(t, tok.client, tok.RefreshToken)
+	if again.AccessToken == "" {
+		t.Fatalf("a plain refresh after a refused widening: %+v", again)
+	}
+	cs, err := c.session(t, again.AccessToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pulse := first(run(t, cs, "tafereel_pulse", map[string]any{})); strings.Contains(pulse, "which bucket holds bob's logs?") {
+		t.Fatalf("a refreshed token reads a workspace its sign-in did not choose:\n%s", pulse)
+	}
+}
+
+// A token from before the choice names no workspace; it is refused, so it
+// cannot read a workspace added to the connector after it was issued.
+func TestATokenThatChoseNoWorkspaceIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	ts, err := store.NewFileTokenStore(filepath.Join(dir, "tokens.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.Create(context.Background(), &models.Token{ClientID: "old-chat", UserID: "Bo-GH", Access: "old-token",
+		AccessCreateAt: time.Now(), AccessExpiresIn: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok := ts.(interface{ Close() error }); ok {
+		c.Close()
+	}
+	// Bo-GH signed in here before, so the login is pinned to its account and
+	// admitted: only the missing choice can refuse the token.
+	pins, _ := json.Marshal(map[string]int64{"Bo-GH": ghid("Bo-GH")})
+	for _, f := range []string{"pins.json", "pins.json-legacy"} {
+		body := pins
+		if f == "pins.json-legacy" {
+			body = []byte("{}")
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := startIn(t, dir, newFixture(t))
+	req, _ := http.NewRequest("POST", c.url+"/mcp", strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer old-token")
+	res, err := c.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a token that chose no workspace answered %s", res.Status)
+	}
+}

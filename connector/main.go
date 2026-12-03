@@ -1,6 +1,6 @@
 // Command connector serves tafereel workspaces to hosted chats (claude.ai
 // and the like) over MCP with GitHub sign-in, for people with nothing
-// installed. One sign-in reads every workspace the login is in. This first
+// installed. A sign-in reads the workspaces its person ticks. This first
 // version reads only: the signed-in login picks whose pulse and inbox show,
 // and nothing is signed (DESIGN.md "Signing through the connector"). It is its own module so the OAuth library it uses stays
 // out of tafereel's core go.mod.
@@ -272,18 +272,19 @@ var unauthorized = auth.ErrInvalidToken
 
 // newHandler is every route: the OAuth server's, the protected-resource
 // metadata, and /mcp behind the bearer check, where each signed-in login
-// gets a read-only MCP server of its own over every workspace it is in.
+// gets a read-only MCP server of its own over the workspaces its sign-in chose.
 func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *slog.Logger) (http.Handler, error) {
 	issuer = strings.TrimRight(issuer, "/")
-	admits := func(id who) bool {
+	places := func(id who) []string {
+		var in []string
 		for _, s := range srcs {
 			if s.member(id) != "" {
-				return true
+				in = append(in, s.name())
 			}
 		}
-		return false
+		return in
 	}
-	o, err := newOAuthServer(issuer, gh, admits, stateDir)
+	o, err := newOAuthServer(issuer, gh, places, stateDir)
 	if err != nil {
 		return nil, err
 	}
@@ -302,27 +303,34 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 
 	var mu sync.Mutex
 	servers := map[string]*mcp.Server{}
+	// One server per login and the workspaces its token may read: two chat
+	// accounts signed in as one login with different choices get different
+	// servers.
 	serverFor := func(r *http.Request) *mcp.Server {
-		login := auth.TokenInfoFromContext(r.Context()).UserID
+		ti := auth.TokenInfoFromContext(r.Context())
+		key := ti.UserID + "\x00" + strings.Join(ti.Scopes, " ")
 		mu.Lock()
 		defer mu.Unlock()
-		if s, ok := servers[login]; ok {
+		if s, ok := servers[key]; ok {
 			return s
 		}
-		s, err := newRouter(o.pins.who(login), srcs, log)
+		s, err := newRouter(o.pins.who(ti.UserID), srcs, workspacesIn(strings.Join(ti.Scopes, " ")), log)
 		if err != nil {
-			log.Error("mcp server", "login", login, "error", err)
+			log.Error("mcp server", "login", ti.UserID, "error", err)
 			return nil
 		}
-		servers[login] = s
+		servers[key] = s
 		return s
 	}
 	verify := func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-		login, exp, err := o.verify(ctx, token)
-		if err != nil || !admits(o.pins.who(login)) { // someone removed from every policy loses access at once
+		login, scope, exp, err := o.verify(ctx, token)
+		if err != nil || !o.admits(o.pins.who(login)) { // someone removed from every policy loses access at once
 			return nil, unauthorized
 		}
-		return &auth.TokenInfo{UserID: login, Expiration: exp}, nil
+		if len(workspacesIn(scope)) == 0 { // from before the choice of workspaces: sign in again to make it
+			return nil, unauthorized
+		}
+		return &auth.TokenInfo{UserID: login, Scopes: strings.Fields(scope), Expiration: exp}, nil
 	}
 	// The SDK refuses a loopback listener a request whose Host is not
 	// loopback (DNS-rebinding protection for servers on a person's own

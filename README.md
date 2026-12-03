@@ -274,8 +274,8 @@ such as claude.ai, for people with nothing installed. It is read-only. A
 person signs in with GitHub, and their GitHub account must be a member of the
 workspace's policy. `tafereel invite -member <login>` adds one and records the
 account's id (add `-github <login>` when the member id is not their login). A
-login's name alone admits nobody. One sign-in reads every workspace the
-account is in. You run the connector yourself, behind TLS, with a GitHub OAuth
+login's name alone admits nobody. At sign-in the consent page lists the
+workspaces the account is in, and the chat reads only the ones ticked. You run the connector yourself, behind TLS, with a GitHub OAuth
 app:
 
 ```

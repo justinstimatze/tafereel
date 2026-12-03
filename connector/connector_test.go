@@ -173,8 +173,17 @@ var challenge = func() string {
 // the callback's response.
 func (c *connector) toConsent(t *testing.T, client, login string) *http.Response {
 	t.Helper()
+	return c.toConsentWith(t, client, login, nil)
+}
+
+// toConsentWith is toConsent with extra parameters on the authorize request.
+func (c *connector) toConsentWith(t *testing.T, client, login string, extra url.Values) *http.Response {
+	t.Helper()
 	q := url.Values{"response_type": {"code"}, "client_id": {client}, "redirect_uri": {"https://chat.example/cb"}, "state": {"chat-state"},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"}}
+	for k, v := range extra {
+		q[k] = v
+	}
 	res, err := c.c.Get(c.url + "/authorize?" + q.Encode())
 	if err != nil || res.StatusCode != http.StatusFound {
 		t.Fatalf("authorize: %v %v", err, res.Status)
@@ -194,12 +203,26 @@ var consentToken = regexp.MustCompile(`name="consent" value="([^"]+)"`)
 // so the Secure cookie is sent by hand.
 func (c *connector) answer(t *testing.T, page *http.Response, allow, cookie string) *http.Response {
 	t.Helper()
+	return c.answerWith(t, page, allow, cookie, nil)
+}
+
+var consentWorkspace = regexp.MustCompile(`name="ws" value="([^"]+)" checked`)
+
+// answerWith answers the consent page ticking the workspaces in ws, or,
+// when ws is nil, every one the page ticks by default.
+func (c *connector) answerWith(t *testing.T, page *http.Response, allow, cookie string, ws []string) *http.Response {
+	t.Helper()
 	body, _ := io.ReadAll(page.Body)
 	m := consentToken.FindSubmatch(body)
 	if m == nil {
 		t.Fatalf("no consent form in %s: %s", page.Status, body)
 	}
-	req, _ := http.NewRequest("POST", c.url+"/consent", strings.NewReader(url.Values{"consent": {string(m[1])}, "allow": {allow}}.Encode()))
+	if ws == nil {
+		for _, w := range consentWorkspace.FindAllSubmatch(body, -1) {
+			ws = append(ws, string(w[1]))
+		}
+	}
+	req, _ := http.NewRequest("POST", c.url+"/consent", strings.NewReader(url.Values{"consent": {string(m[1])}, "allow": {allow}, "ws": ws}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: consentCookie, Value: cookie})
@@ -242,12 +265,19 @@ type tokens struct {
 // signInAs is signIn keeping the client and refresh token.
 func (c *connector) signInAs(t *testing.T, login string, skipVerifier bool) (*http.Response, tokens) {
 	t.Helper()
+	return c.signInChoosing(t, login, skipVerifier, nil)
+}
+
+// signInChoosing is signInAs ticking only the workspaces in ws (every one
+// offered when nil).
+func (c *connector) signInChoosing(t *testing.T, login string, skipVerifier bool, ws []string) (*http.Response, tokens) {
+	t.Helper()
 	client := c.register(t, "https://chat.example/cb")
 	cb := c.toConsent(t, client, login)
 	if cb.StatusCode != http.StatusOK {
 		return cb, tokens{}
 	}
-	cb = c.answer(t, cb, "yes", cookieOf(cb))
+	cb = c.answerWith(t, cb, "yes", cookieOf(cb), ws)
 	if cb.StatusCode != http.StatusFound {
 		return cb, tokens{}
 	}

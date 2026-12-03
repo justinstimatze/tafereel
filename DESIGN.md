@@ -438,8 +438,13 @@ the URL a person adds.
 - go-oauth2 checks nothing on a refresh, so the connector checks the token's client
   and that its account is still admitted. `/token` and `/consent` take at most
   8 KiB, and `/token` refuses a query string, which proxies log.
-- One sign-in reads every workspace the login is in, folded once whoever reads it
-  (`mcpserver.Shared`). The token carries the login, never a policy id, so leaving
+- A sign-in reads the workspaces its person ticks on the consent page, of those the
+  login is in, folded once whoever reads it (`mcpserver.Shared`). Every claude.ai
+  chat signs in as one client, so the connector cannot tell a personal chat account
+  from an organization's; the choice is how a person keeps a workspace out of one.
+  The ticks become the token's scope (`workspace:<name>`), checked against the
+  policies, never taken from the chat; a refresh may only narrow it, and a token
+  with no workspace scope is refused, so none reads a workspace added after it. The token carries the login, never a policy id, so leaving
   one policy ends that workspace alone. A workspace whose last sync failed says so
   on every read with the data's age, so it does not read as quiet; the error text
   stays in the connector's log, since git's stderr can name host paths.

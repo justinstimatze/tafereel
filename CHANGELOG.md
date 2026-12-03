@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A sign-in chooses the workspaces its chat may read.** The connector's
+  consent page lists the workspaces your GitHub account is in, each ticked;
+  untick one to keep it out of that chat account, such as a personal one.
+  Connections made before this need one new sign-in.
 - **A board opens beside the export.** In Claude Desktop or claude.ai,
   `tafereel_export` links an MCP App page (`ui://tafereel/board`) showing the
   counts on top, then what waits on you, what is in progress, what is up next

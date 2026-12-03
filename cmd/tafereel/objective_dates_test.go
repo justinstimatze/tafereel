@@ -33,7 +33,7 @@ func TestTheObjectiveCommandKeepsDatesItIsNotGiven(t *testing.T) {
 		t.Fatalf("a rename dropped the dates:\n%s", ex)
 	}
 	run(append([]string{"objective", "-objective", "road", "-title", "Road", "-target", "none", "-milestones", "none"}, as...)...)
-	if ex := run("export", "-detail", "summary"); !strings.Contains(ex, `"id":"road","title":"Road","spent"`) {
+	if ex := run("export", "-detail", "summary"); !strings.Contains(ex, `"id":"road","title":"Road","owner":"pat","spent"`) {
 		t.Fatalf("none did not clear the dates:\n%s", ex)
 	}
 }
@@ -60,7 +60,7 @@ func TestTheObjectiveCommandSetsARankAndKeepsWhatItIsNotGiven(t *testing.T) {
 	as := []string{"-as", "pat", "-key", s + "/pat.key"}
 	run(append([]string{"objective", "-objective", "road", "-title", "Road", "-text", "why it matters", "-budget", "30"}, as...)...)
 	run(append([]string{"objective", "-objective", "road", "-rank", "1", "-wip", "2"}, as...)...)
-	if ex := run("export", "-detail", "summary"); !strings.Contains(ex, `"id":"road","title":"Road","intent":"why it matters","budget":30,"rank":1,"wip":2,`) {
+	if ex := run("export", "-detail", "summary"); !strings.Contains(ex, `"id":"road","title":"Road","intent":"why it matters","owner":"pat","budget":30,"rank":1,"wip":2,`) {
 		t.Fatalf("-rank alone changed more than the rank:\n%s", ex)
 	}
 }

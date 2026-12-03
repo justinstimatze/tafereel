@@ -97,6 +97,9 @@ func inbox(st *kernel.State, reader, person string, since int64, seen map[string
 	all = append(all, batchAssigned(assigned, seen, cmp.Or(person, reader))...)
 	if person != "" {
 		for _, d := range st.Decisions {
+			if d.Owner != "" && d.Owner != person {
+				continue // another person's objective: theirs to decide
+			}
 			all = append(all, InboxItem{ID: "decision:" + d.Objective + ":" + d.Kind + ":" + oneLine(d.Why),
 				Line: fmt.Sprintf("decision on %s (%s): %s", d.Objective, d.Kind, oneLine(d.Why))})
 		}

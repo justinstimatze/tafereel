@@ -93,6 +93,20 @@ func InScope(keys Auth, agent string, t *Task, objective string) bool {
 	return OutOfScope(keys, agent, t, Event{}) == ""
 }
 
+// othersWork says next leaves t to another fleet: it sits under an objective
+// another person owns (State.Owners), and is neither delegated nor assigned
+// to agent or its person. A claim by name still takes it.
+func othersWork(st *State, t *Task, objective, agent string) bool {
+	if st == nil {
+		return false
+	}
+	if t != nil {
+		objective = t.Objective
+	}
+	owner := st.Owners[objective]
+	return owner != "" && owner != PersonOf(agent) && tier(t, agent) == 2
+}
+
 func (p Pick) wants(t *Task, l Lease, agent string) bool {
 	if p.Objective != "" && l.Objective != p.Objective {
 		return false
@@ -140,7 +154,7 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 		return Lease{}, err
 	}
 	for _, id := range offers {
-		if t := task(id); MayTake(t, s.Agent) == nil && InScope(keys, s.Agent, t, "") && p.wants(t, Lease{Objective: t.Objective}, s.Agent) {
+		if t := task(id); MayTake(t, s.Agent) == nil && !othersWork(st, t, "", s.Agent) && InScope(keys, s.Agent, t, "") && p.wants(t, Lease{Objective: t.Objective}, s.Agent) {
 			return Lease{Task: id, Objective: t.Objective, State: StateToVerify, At: now}, nil
 		}
 	}
@@ -173,8 +187,8 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 	for _, l := range ready {
 		t := task(l.Task)
 		switch {
-		case MayTake(t, s.Agent) != nil:
-			held++
+		case MayTake(t, s.Agent) != nil, othersWork(st, t, l.Objective, s.Agent):
+			held++ // another fleet's: claim it by name to help
 		case !p.wants(t, l, s.Agent), !InScope(keys, s.Agent, t, l.Objective):
 			outside++
 		case t != nil && t.Fields["start"] > today, blocked[l.Task], p.Unpromoted[l.Task]:

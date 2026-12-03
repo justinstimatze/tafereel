@@ -171,6 +171,7 @@ func main() {
 	since := fs.String("since", "", "export, stats: only tasks that moved since a date (2026-11-07), days (14d) or a duration (36h)")
 	limit := fs.Int("limit", 0, "export: at most this many tasks; 0 = all; audit: how many to draw (3)")
 	seed := fs.String("seed", "", "audit: the draw's seed, so anyone can redraw the same sample (default: the -since text)")
+	openFlag := fs.Bool("open", false, "objective: let any fleet's next offer its unassigned tasks, not only its owner's agents (-open=false closes it again); omit to keep")
 	wip := fs.Int("wip", 0, "objective: how many of its tasks may be claimed at once before next offers no more of them (delegated work and claims by name aside); 0 = no limit; omit to keep")
 	rank := fs.Int("rank", 0, "objective: where it stands in the fleet's focus; next offers rank 1's tasks first, then 2's, then unranked (0); omit to keep")
 	target := fs.String("target", "", "objective: the day it aims to land by, YYYY-MM-DD, or none; omit to keep")
@@ -655,6 +656,9 @@ func main() {
 		}
 		if explicit(fs, "wip") {
 			next.WIP = *wip
+		}
+		if explicit(fs, "open") {
+			next.Open = *openFlag
 		}
 		switch *target {
 		case "":

@@ -107,6 +107,8 @@ type ExportObj struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Intent string `json:"intent,omitempty"`
+	Owner  string `json:"owner,omitempty"`  // the person who set it (kernel.Objective.Owner)
+	Open   bool   `json:"open,omitempty"`   // other fleets' next may offer its tasks
 	Budget int    `json:"budget,omitempty"` // debits allowed; 0 is no limit
 	// Refs names the record it mirrors in each other system, by that
 	// system's id (notion, linear).
@@ -136,6 +138,7 @@ type ExportObj struct {
 // objectives'.
 type ExportAsk struct {
 	Objective string `json:"objective"`
+	Owner     string `json:"owner,omitempty"` // a budget decision's objective's owner, who alone is asked
 	Kind      string `json:"kind"`
 	Why       string `json:"why"`
 	Task      string `json:"task,omitempty"` // a question's task
@@ -335,14 +338,14 @@ func ExportOf(st *kernel.State, objs map[string]kernel.Objective, leases []kerne
 	sort.Strings(ids)
 	for _, id := range ids {
 		o, sp := objs[id], st.Spend[id]
-		ex.Objectives = append(ex.Objectives, ExportObj{ID: id, Title: o.Title, Intent: o.Intent, Budget: o.Budget, Refs: o.Refs, Target: o.Target, Milestones: o.Milestones, Rank: o.Rank, WIP: o.WIP,
+		ex.Objectives = append(ex.Objectives, ExportObj{ID: id, Title: o.Title, Intent: o.Intent, Owner: o.Owner, Open: o.Open, Budget: o.Budget, Refs: o.Refs, Target: o.Target, Milestones: o.Milestones, Rank: o.Rank, WIP: o.WIP,
 			Spent: sp.Spent, Over: sp.Over, Tasks: counts[id][0], Done: counts[id][1]})
 		if f.narrows() {
 			ex.Objectives[len(ex.Objectives)-1].Matched = matched[id]
 		}
 	}
 	for _, d := range st.Decisions {
-		ex.Decisions = append(ex.Decisions, ExportAsk{Objective: d.Objective, Kind: d.Kind, Why: d.Why})
+		ex.Decisions = append(ex.Decisions, ExportAsk{Objective: d.Objective, Owner: d.Owner, Kind: d.Kind, Why: d.Why})
 	}
 	// A verdict that stopped counting while some of the task's work was
 	// fenced out is likely work dropped, not work undone: raised, so nobody

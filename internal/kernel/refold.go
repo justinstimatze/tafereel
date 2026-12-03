@@ -40,7 +40,7 @@ func Refold(prev *State, touched map[string]bool, evs []Recorded, o Opts) (*Stat
 		}
 	}
 	st := &State{Tasks: make(map[string]*Task, len(prev.Tasks)), Keys: map[string]string{},
-		Spend: prev.Spend, Focus: prev.Focus, WIP: prev.WIP, Decisions: prev.Decisions, OpenOnly: prev.OpenOnly, Finished: prev.Finished}
+		Spend: prev.Spend, Focus: prev.Focus, WIP: prev.WIP, Owners: prev.Owners, Decisions: prev.Decisions, OpenOnly: prev.OpenOnly, Finished: prev.Finished}
 	for id, t := range prev.Tasks {
 		if !touched[id] {
 			st.Tasks[id] = t

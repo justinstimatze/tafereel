@@ -301,3 +301,80 @@ func TestTheFirstGrantLeavesAReadmeThatPointsAgentsIn(t *testing.T) {
 		t.Fatalf("readme: %v %s", err, out)
 	}
 }
+
+// In a workspace two people share, an objective belongs to the person who
+// set it: next offers its unassigned tasks only to that person's agents (a
+// claim by name still crosses), its budget decision reaches that person
+// alone, and an edit by the other person leaves the owner as it was.
+func TestAnObjectivesWorkAndDecisionsStayWithThePersonWhoSetIt(t *testing.T) {
+	root := t.TempDir()
+	bin := root + "/tafereel"
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	repo := root + "/w.git"
+	if out, err := exec.Command("git", "init", "-q", "--bare", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	line := map[string]string{}
+	for _, id := range []string{"pat", "ana", "wp@pat", "bo@ana", "desk@pat", "desk@ana"} {
+		out, err := exec.Command(bin, "keygen", "-as", id, "-key", root+"/"+id+".key").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		line[id] = strings.TrimSpace(string(out))
+	}
+	os.WriteFile(root+"/roots", []byte(line["pat"]+"\n"), 0o644)
+	cli := func(who string, args ...string) (string, error) {
+		out, err := exec.Command(bin, append(args, "-repo", repo, "-roots", root+"/roots", "-as", who, "-key", root+"/"+who+".key")...).CombinedOutput()
+		return string(out), err
+	}
+	must := func(who string, args ...string) string {
+		t.Helper()
+		out, err := cli(who, args...)
+		if err != nil {
+			t.Fatalf("%s %v: %v %s", who, args, err, out)
+		}
+		return out
+	}
+	must("pat", "grant", "-person", "ana", "-person-key", line["ana"])
+	must("pat", "grant", "-agent", "wp@pat", "-agent-key", line["wp@pat"], "-roles", "worker")
+	must("pat", "grant", "-agent", "desk@pat", "-agent-key", line["desk@pat"], "-personal")
+	must("ana", "grant", "-agent", "bo@ana", "-agent-key", line["bo@ana"], "-roles", "worker,planner")
+	must("ana", "grant", "-agent", "desk@ana", "-agent-key", line["desk@ana"], "-personal")
+	must("ana", "objective", "-objective", "search", "-title", "Search", "-text", "find things", "-budget", "1")
+	must("pat", "objective", "-objective", "search", "-title", "Search", "-text", "find things, edited by pat", "-budget", "1")
+	must("bo@ana", "file", "-task", "s1", "-objective", "search", "-section", "spec=x", "-section", "done-when=- [ ] x")
+	must("bo@ana", "ready", "-task", "s1", "-priority", "5")
+
+	if out, err := cli("wp@pat", "next"); err == nil || !strings.Contains(out, "1 are for someone else") {
+		t.Fatalf("pat's worker was offered ana's objective's task: %v %s", err, out)
+	}
+	if !strings.Contains(must("desk@ana", "pulse"), "decision on search (budget)") {
+		t.Fatal("ana's pulse lacks her objective's budget decision")
+	}
+	if out := must("desk@pat", "pulse"); strings.Contains(out, "decision on search") {
+		t.Fatalf("pat's pulse shows ana's objective's decision:\n%s", out)
+	}
+	if out := must("desk@pat", "export", "-detail", "summary"); !strings.Contains(out, `"id":"search","title":"Search","intent":"find things, edited by pat","owner":"ana"`) {
+		t.Fatalf("export does not keep ana as the owner after pat's edit:\n%s", out)
+	}
+	if out := must("bo@ana", "next"); !strings.Contains(out, "s1") {
+		t.Fatalf("ana's agent was not offered her objective's task: %s", out)
+	}
+	must("bo@ana", "release", "-task", "s1", "-text", "handing over")
+	if out, err := cli("wp@pat", "claim", "-task", "s1"); err != nil {
+		t.Fatalf("a claim by name across fleets was refused: %v %s", err, out)
+	}
+	// ana opens her objective to collaboration: pat's idle worker is now
+	// offered its work.
+	must("ana", "objective", "-objective", "search", "-open", "-budget", "10")
+	must("bo@ana", "file", "-task", "s2", "-objective", "search", "-section", "spec=y", "-section", "done-when=- [ ] y")
+	must("bo@ana", "ready", "-task", "s2", "-priority", "5")
+	if out := must("wp@pat", "next"); !strings.Contains(out, "s2") {
+		t.Fatalf("an open objective's task was not offered to the other fleet: %s", out)
+	}
+	if out := must("desk@pat", "export", "-detail", "summary"); !strings.Contains(out, `"owner":"ana","open":true`) {
+		t.Fatalf("export does not show the objective open:\n%s", out)
+	}
+}

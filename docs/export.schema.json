@@ -464,6 +464,8 @@
           "type": "string",
           "description": "What it is for, in a person's words."
         },
+        "open": {"type": "boolean", "description": "Its owner opted it into collaboration: any fleet's next offers its unassigned tasks. Absent, only its owner's agents are offered them."},
+        "owner": {"type": "string", "description": "The person who set it: the signer of its oldest version, or the person whose personal agent signed it. In a workspace several people share, next offers its unassigned tasks only to this person's agents, and its budget decision asks this person alone."},
         "target": {"type": "string", "format": "date", "description": "The day, YYYY-MM-DD, it aims to land by."},
         "rank": {"type": "integer", "minimum": 1, "description": "Its place in the fleet's focus, set by a person: next offers rank 1's tasks first, then 2's; absent means unranked, after every ranked objective."},
         "wip": {"type": "integer", "minimum": 1, "description": "How many of its tasks may be claimed at once before next offers no more of them, set by a person; absent means no limit."},
@@ -513,6 +515,7 @@
           "type": "string",
           "description": "The objective it concerns."
         },
+        "owner": {"type": "string", "description": "For a budget decision, the objective's owner: the one person it asks."},
         "kind": {
           "type": "string",
           "description": "What is being asked: budget, fenced for a task whose verdict stopped counting with work fenced out, or question for a task's open question."

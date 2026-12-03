@@ -51,6 +51,17 @@ type Objective struct {
 	// objectives ranked below this one. Work delegated to an agent, and a
 	// claim by name, are not held back.
 	WIP int `json:"wip,omitempty"`
+	// Owner is the person who set the objective: the signer of its oldest
+	// valid version, or the person whose personal agent signed it. A later
+	// edit by anyone else leaves it. In a workspace two fleets share, next
+	// offers an objective's unassigned tasks only to its owner's agents, and
+	// its decisions go to its owner alone. Read from the versions, never
+	// stored.
+	Owner string `json:"-"`
+	// Open is the owner's opt-in to collaboration: any fleet's next offers
+	// its unassigned tasks, not only the owner's agents'. Off by default,
+	// so fleets stay in their own lanes unless an owner invites help.
+	Open bool `json:"open,omitempty"`
 	// Unknown names the fields of this version that this build does not
 	// know: a newer build wrote them. The version still counts, with what
 	// this build knows of it, and this build refuses to edit it, which
@@ -382,11 +393,23 @@ func (r Repo) objectivesAt(tips map[string]string, a Auth) (map[string]Objective
 		if err != nil {
 			return nil, err
 		}
+		id := strings.TrimPrefix(ref, ObjectivePrefix)
 		for i := 0; i+1 < len(objs); i += 2 {
-			if o, ok := checkObjective(strings.TrimPrefix(ref, ObjectivePrefix), objs[i], objs[i+1], a); ok {
-				out[strings.TrimPrefix(ref, ObjectivePrefix)] = o
-				break
+			o, ok := checkObjective(id, objs[i], objs[i+1], a)
+			if !ok {
+				continue
 			}
+			// The newest valid version is current; the oldest names the owner.
+			for j := len(objs) - 2; j >= i; j -= 2 {
+				if _, ok := checkObjective(id, objs[j], objs[j+1], a); ok {
+					_, _, committer, _ := sshsig.SplitCommit(objs[j].body)
+					signer, _ := parseIdent(committer)
+					o.Owner = PersonOf(signer)
+					break
+				}
+			}
+			out[id] = o
+			break
 		}
 	}
 	return out, nil
@@ -478,7 +501,8 @@ func checkObjective(id string, c, blob object, a Auth) (Objective, bool) {
 // Decision is something the fold raises for a person to answer.
 type Decision struct {
 	Objective string `json:"objective"`
-	Kind      string `json:"kind"` // "budget"
+	Owner     string `json:"owner,omitempty"` // the objective's owner, who alone is asked
+	Kind      string `json:"kind"`            // "budget"
 	Why       string `json:"why"`
 }
 

@@ -306,6 +306,7 @@ type objectiveIn struct {
 	Milestones *[]kernel.Milestone `json:"milestones,omitempty" jsonschema:"its dated stops, each a name and a YYYY-MM-DD date (optional), which tasks name in their milestone field; replaces the list; omit to keep"`
 	Rank       *int                `json:"rank,omitempty" jsonschema:"where it stands in the fleet's focus: next offers rank 1's tasks first, then 2's, then unranked (0); omit to keep"`
 	WIP        *int                `json:"wip,omitempty" jsonschema:"how many of its tasks may be claimed at once before next offers no more of them; 0 is no limit; omit to keep"`
+	Open       *bool               `json:"open,omitempty" jsonschema:"true lets any fleet's agents take its unassigned tasks from next, not only its owner's; false keeps them to the owner's fleet; omit to keep"`
 }
 
 type commitIn struct {
@@ -1074,6 +1075,9 @@ func (s *Server) proposed(in objectiveIn) (cur, next kernel.Objective, exists bo
 	}
 	if in.WIP != nil {
 		next.WIP = *in.WIP
+	}
+	if in.Open != nil {
+		next.Open = *in.Open
 	}
 	body, _ := json.Marshal(next)
 	h := sha256.Sum256([]byte(in.Objective + "\x00" + tips[kernel.ObjectivePrefix+in.Objective] + "\x00" + string(body)))

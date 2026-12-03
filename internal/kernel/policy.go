@@ -147,6 +147,15 @@ var (
 )
 
 // Principal is the person an agent id acts for.
+// PersonOf is the person id answers for: itself for a person, the person
+// after the @ for an agent.
+func PersonOf(id string) string {
+	if p := Principal(id); p != "" {
+		return p
+	}
+	return id
+}
+
 func Principal(agent string) string {
 	_, p, _ := strings.Cut(agent, "@")
 	return p

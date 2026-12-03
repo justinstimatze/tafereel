@@ -130,6 +130,10 @@ type State struct {
 	// WIP is each limited objective's Objective.WIP, which next holds its
 	// claims to; an objective absent has no limit.
 	WIP map[string]int `json:"wip,omitempty"`
+	// Owners is the owner (Objective.Owner) of each objective not open to
+	// other fleets: next offers its unassigned tasks only to its owner's
+	// agents.
+	Owners map[string]string `json:"owners,omitempty"`
 	// Activity is every accepted event's agent, kind, task and time, in the
 	// fold's causal order: what a person reads to see who is coordinating
 	// what. It is derived from the events, so it stays out of the hash.
@@ -211,6 +215,12 @@ func FoldWith(in []Recorded, o Opts) *State {
 			}
 			st.WIP[id] = ob.WIP
 		}
+		if ob.Owner != "" && !ob.Open {
+			if st.Owners == nil {
+				st.Owners = map[string]string{}
+			}
+			st.Owners[id] = ob.Owner
+		}
 	}
 	foldInto(st, in, o)
 	applyDone(st, o, nil)
@@ -225,7 +235,7 @@ func FoldWith(in []Recorded, o Opts) *State {
 			if sp.Over > 0 {
 				why += fmt.Sprintf("; %d write(s) refused", sp.Over)
 			}
-			st.Decisions = append(st.Decisions, Decision{Objective: id, Kind: "budget", Why: why + ": raise it or close the objective"})
+			st.Decisions = append(st.Decisions, Decision{Objective: id, Owner: o.Objectives[id].Owner, Kind: "budget", Why: why + ": raise it or close the objective"})
 		}
 	}
 	if len(st.Spend) == 0 {

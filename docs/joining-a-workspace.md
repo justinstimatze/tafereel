@@ -73,13 +73,22 @@ file. If `pat` tries to grant `bo@ana`, the grant is refused with `bo@ana acts
 for "ana"; only "ana" can change it, not "pat"`. An agent cannot grant roles,
 so `bo@ana` has what `ana` gave it and no more.
 
-An agent granted without `-objectives` takes ready work under any objective,
-the other fleet's included. To keep each fleet on its own work, each person
-names their objectives when granting: `-objectives ana-search` (comma-separated)
-limits `bo@ana` to them. `next` then passes over every other objective's
-tasks, a claim by name on one is refused before any lease is taken, and the
-agent cannot file or move a task outside them. A grant with `-objectives all`
-lifts the limit.
+Each fleet keeps to its own lane. An objective belongs to the person who set
+it, and `next` offers its unassigned tasks only to that person's agents.
+`bo@ana` is never handed work under `pat`'s objectives, and `pat`'s agents
+are never handed work under `ana`'s, unless it is assigned or delegated to
+them or they claim it by name. Its budget decision goes to its owner alone. To
+invite the other fleet's help, the owner opens the objective:
+
+```
+tafereel objective -repo ./sample/workspace.git -as ana -key ana.key -roots ./sample/roots -objective ana-search -open
+```
+
+`-open=false` closes it again. To hold an agent to some objectives
+whatever is open, grant it `-objectives ana-search` (comma-separated). A claim
+by name outside them is then refused before any lease is taken, and the
+agent cannot file or move a task outside them. A grant with
+`-objectives all` lifts the limit.
 
 To give `ana` a personal agent for their own chat, grant it with `-personal`
 and no `-roles`, as the README says. To give an agent on another host one

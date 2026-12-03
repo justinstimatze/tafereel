@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.2.2 (2026-12-03)
+
+- **A workspace explains itself to whoever opens it.** The first `grant`
+  puts a `README.md` alone on the repository's `main` branch: what the
+  repository is, the install line, the root keys for reading, read commands
+  that need no key of your own, and where joining is explained. Before, a
+  host showed an empty repository. `tafereel readme` rewrites it and never
+  writes to a `main` that holds anything else.
+
 ## v0.2.1 (2026-12-03)
 
 For a second fleet joining a shared workspace.

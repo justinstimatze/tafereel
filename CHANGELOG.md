@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.2.5 (2026-12-03)
+
+- **An agent can declare scopes when it renews.** `tafereel renew -scope`
+  (and `scopes` on the MCP renew tool) adds scopes to a lease and never
+  drops one, so a task taken by `next`, which declares none, can still raise
+  a tangle once the agent has read the brief and knows what it will touch.
+  In a workspace more than one person shares, a claim that names no scopes
+  is told to name them on renew.
+- **Evidence can cite a commit in a repository you have no checkout of,** as
+  `commit:<owner>/<repo>@<sha>`. A person first lists the repository on the
+  objective with `tafereel objective -repos <owner>/<repo>`; any other
+  repository is refused, so an agent cannot prove work with a commit in a
+  repository it controls. tafereel checks the commit in a commits-only copy
+  fetched from GitHub, only when evidence is written or a task is verified,
+  and counts it on main once that repository's default branch reaches it.
+  `tafereel landed` no longer needs a code checkout.
+- **Upgrade every reader before using `-repos`.** A build before v0.2.5
+  counts a done-when line citing the new form as cited but refuses to verify
+  it, and refuses to edit an objective that lists repos.
+
 ## v0.2.4 (2026-12-03)
 
 - `tafereel <verb> -h` lists only the flags that verb reads, then one line

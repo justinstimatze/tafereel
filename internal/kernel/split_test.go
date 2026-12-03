@@ -1,6 +1,7 @@
 package kernel
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -136,8 +137,9 @@ func must1(b []byte, err error) []byte {
 }
 
 // A sync fetches every lane repo at once, and fetches that prune packed
-// refs in the same clone, which contend for one lock, still all land: every
-// lane deleted upstream is deleted here and every other lane survives.
+// refs in the same clone, which contend for one lock, still all land: the
+// sync names every lane deleted upstream, each fetch having pruned its
+// mirror, and keeps every lane here.
 func TestParallelLaneFetchesPruneCleanlyUnderOneLock(t *testing.T) {
 	root := t.TempDir()
 	git := func(args ...string) string {
@@ -183,17 +185,17 @@ func TestParallelLaneFetchesPruneCleanlyUnderOneLock(t *testing.T) {
 	for i := 0; i < fleets; i++ {
 		git("-C", fmt.Sprintf("%s/lanes-%02d.git", root, i), "update-ref", "-d", LaneRef(fmt.Sprintf("w%02d-1", i), 0))
 	}
-	if _, err := r.Sync(); err != nil {
-		t.Fatal(err)
+	_, err := r.Sync()
+	if !errors.Is(err, ErrRolledBack) {
+		t.Fatalf("sync after the deletions: %v, want ErrRolledBack", err)
 	}
-	got := lanesOnly(refsIn(t, reader, LanePrefix))
-	if len(got) != fleets {
-		t.Fatalf("%d lanes after the prune, want %d: %v", len(got), fleets, got)
-	}
-	for _, ref := range got {
-		if strings.Contains(ref, "-1/") {
-			t.Fatalf("a deleted lane survived: %s", ref)
+	for i := 0; i < fleets; i++ {
+		if ref := LaneRef(fmt.Sprintf("w%02d-1", i), 0); !strings.Contains(err.Error(), ref) {
+			t.Errorf("the sync did not name %s, deleted upstream: %v", ref, err)
 		}
+	}
+	if got := lanesOnly(refsIn(t, reader, LanePrefix)); len(got) != 2*fleets {
+		t.Fatalf("%d lanes after the prune, want all %d kept: %v", len(got), 2*fleets, got)
 	}
 }
 

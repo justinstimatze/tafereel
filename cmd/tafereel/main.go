@@ -1018,6 +1018,10 @@ func syncFirst(r kernel.Repo) {
 		return
 	}
 	only, err := r.Sync()
+	if errors.Is(err, kernel.ErrRolledBack) || errors.Is(err, kernel.ErrForked) {
+		fmt.Fprintf(os.Stderr, "tafereel: %v\n", err) // reached the remote; this clone kept its own values
+		return
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tafereel: %v\ntafereel: showing this clone only; writes will fail until %s is reachable\n", err, r.Remote)
 		return

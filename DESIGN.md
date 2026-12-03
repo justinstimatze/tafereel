@@ -522,6 +522,26 @@ before this have no tips and are judged by date alone. Work the holder
 wrote before the end but had not pushed when a reaper read its lane is
 kept as fenced, not counted.
 
+**A clone never takes the remote's word that history went backwards.** No
+tafereel write moves the policy, an objective, a short name, a task's head
+or a lane back, or deletes one, and a ready, claim or done marker goes only
+when its task's head moves past it. So a sync keeps this clone's value of
+any of those refs when the remote's value does not continue it along first
+parents, the way every reader walks a chain, or when the remote deleted it
+with nothing written past it. The clone's own ref is the high-water mark:
+an older signed policy that still delegates a revoked agent, an older
+objective with a bigger budget, an unsigned merge whose first parent is
+that older version, or a deleted done marker changes nothing a clone that
+read the newer state shows. Every sync names the refs it kept, with the
+repair, until someone with push access restores them from a clone: `git -C
+<clone> push <remote> +<ref>:<ref>` for each, once they have checked nothing
+was written on top of the rolled-back value, since the push replaces it. A
+verify goes on meanwhile, since the sync reached the remote, and the
+clone's next flush pushes a lane the remote deleted or moved back again by
+itself. A clone made after the rollback has no high-water mark and takes
+what the remote holds. Text stores are
+outside this, since a redaction rewrites them.
+
 **A task's work changes only under its live lease.** The gate checks a
 patch, evidence, handoff or status write against the task's lease when it
 is written. While one agent holds the task, every other agent's such write
@@ -1630,9 +1650,11 @@ Lightsail). That move was answering the wrong costs:
   model, which a server keeps. Only ordering is git's: there is no total order
   between writers, so `causalOrder` and its tie-breaks stay.
 - **Someone deleting another person's lane or claim.** GitHub cannot protect
-  `refs/tafereel/*` from a write token. Signatures still stop forgery, every
-  clone can restore what was lost, and in Linear any member can delete a
-  ticket too. Accepted.
+  `refs/tafereel/*` from a write token. Signatures stop forgery, and a clone
+  that had read a ref keeps it when the remote deletes it or moves it back,
+  names it, and pushes a lost lane back on its next flush
+  ("A clone never takes the remote's word that history went backwards").
+  A clone made after the loss sees only what the remote holds.
 - **Write rate.** One repository takes 2.5 to 4.5 pushes a second and refuses
   24 to 32% of concurrent ones; batched flushes keep a team and its fleets
   far below that (a team's whole Linear history runs to tens of thousands

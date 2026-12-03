@@ -320,15 +320,28 @@ func (r Repo) Sync() (localOnly []string, err error) {
 		}
 	}
 	rewritten := false
+	var kept []string
 	for ref, oid := range remote {
 		if strings.HasPrefix(ref, LanePrefix) && before[ref] != "" && before[ref] != oid && r.isAncestor(oid, before[ref]) {
-			continue // this clone's events, not yet pushed: never dropped
+			// This clone's events, not yet pushed, are never dropped. If the
+			// remote had more of them at the last sync, it moved the lane
+			// back: named, and the next flush pushes the rest again.
+			if was := seen[ref]; !isTextRef(ref) && was != "" && !r.extends(was, oid) {
+				kept = append(kept, ref)
+			}
+			continue
 		}
-		if strings.HasPrefix(ref, LanePrefix) && !isTextRef(ref) && before[ref] != "" && before[ref] != oid && !r.isAncestor(before[ref], oid) {
-			// Another clone writing as the same agent forked the lane. This
-			// clone's events are kept and the fork named, since they cannot
-			// publish.
-			forked = append(forked, ref)
+		if guarded(ref) && before[ref] != "" && !r.extends(before[ref], oid) {
+			if strings.HasPrefix(ref, LanePrefix) && !r.isAncestor(before[ref], oid) {
+				// Another clone writing as the same agent forked the lane.
+				// This clone's events are kept and the fork named, since
+				// they cannot publish.
+				forked = append(forked, ref)
+				continue
+			}
+			// The remote moved this ref back, or onto a history whose first
+			// parents skip what this clone holds: kept, and named.
+			kept = append(kept, ref)
 			continue
 		}
 		if isTextRef(ref) && before[ref] != "" && before[ref] != oid && !r.isAncestor(before[ref], oid) {
@@ -355,8 +368,22 @@ func (r Repo) Sync() (localOnly []string, err error) {
 			ops = append(ops, "update "+ref+" "+oid+" "+old)
 		}
 	}
+	wasKept := map[string]bool{}
+	for _, ref := range r.LastSync().Kept {
+		wasKept[ref] = true
+	}
 	for ref, oid := range before {
 		if _, ok := remote[ref]; ok {
+			continue
+		}
+		if guarded(ref) && !r.superseded(ref, oid, remote) {
+			// Deleted on the remote with nothing written past it. A lane
+			// the remote lacks is pushed back by this clone's next flush.
+			if _, was := seen[ref]; was || wasKept[ref] || r.published(ref, oid, remote) {
+				kept = append(kept, ref)
+			} else {
+				localOnly = append(localOnly, ref)
+			}
 			continue
 		}
 		if was, ok := seen[ref]; ok && isTextRef(ref) {
@@ -401,14 +428,71 @@ func (r Repo) Sync() (localOnly []string, err error) {
 	if len(ops) > 0 {
 		r.packRefs()
 	}
+	var errs []error
 	if len(forked) > 0 {
 		sort.Strings(forked)
-		err := fmt.Errorf("%w: %s: another clone writes as the same agent; this clone keeps its own events, which cannot publish, and does not see the other clone's", ErrForked, strings.Join(forked, ", "))
-		r.saveSyncState(err)
-		return localOnly, err
+		errs = append(errs, fmt.Errorf("%w: %s: another clone writes as the same agent; this clone keeps its own events, which cannot publish, and does not see the other clone's", ErrForked, strings.Join(forked, ", ")))
 	}
-	r.saveSync(nil, len(ops) > 0 || flushed)
-	return localOnly, nil
+	if len(kept) > 0 {
+		sort.Strings(kept)
+		errs = append(errs, fmt.Errorf("%w: %s: the remote deleted these or moved them back, which no tafereel write does; this clone keeps its own values and reads from them. To restore them, someone with push access runs, for each: git -C %s push %s +<ref>:<ref>", ErrRolledBack, strings.Join(kept, ", "), r.Dir, r.Remote))
+	}
+	err = errors.Join(errs...)
+	r.saveSyncKept(err, len(ops) > 0 || flushed, kept)
+	return localOnly, err
+}
+
+// ErrRolledBack is a ref the remote deleted or moved back. No tafereel write
+// does either to these refs, so Sync keeps this clone's value and names it.
+var ErrRolledBack = errors.New("rolled back on the remote")
+
+// guarded says no tafereel write ever moves ref back or deletes it while
+// nothing supersedes it: the policy, objectives, short names, each task's
+// head and lease markers, and lanes. Text stores are not guarded, since a
+// redaction rewrites them.
+func guarded(ref string) bool {
+	if strings.HasPrefix(ref, LanePrefix) {
+		return !isTextRef(ref)
+	}
+	if ref == PolicyRef {
+		return true
+	}
+	for _, p := range []string{ObjectivePrefix, KeyPrefix, HeadPrefix, ReadyPrefix, ClaimPrefix, DonePrefix} {
+		if strings.HasPrefix(ref, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// superseded says a lease marker the remote no longer holds was replaced the
+// way a transition replaces one: the remote's head for its task has moved
+// past it. Only ready, claim and done refs are ever deleted, and only so.
+func (r Repo) superseded(ref, oid string, remote map[string]string) bool {
+	for _, p := range []string{ReadyPrefix, ClaimPrefix, DonePrefix} {
+		if task, ok := strings.CutPrefix(ref, p); ok {
+			head := remote[HeadPrefix+task]
+			return head != "" && head != oid && r.isAncestor(oid, head)
+		}
+	}
+	return false
+}
+
+// extends says next continues old along first parents, the way every reader
+// walks a chain (the policy, an objective, a head, a lane): next is old, or
+// next's first-parent history reaches old. A merge that keeps old only as a
+// second parent does not extend it.
+func (r Repo) extends(old, next string) bool {
+	if old == next {
+		return true
+	}
+	out, err := r.git("", "rev-list", "--first-parent", "--parents", next, "^"+old)
+	if err != nil {
+		return false
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	f := strings.Fields(lines[len(lines)-1])
+	return len(f) > 1 && f[1] == old
 }
 
 // published says a lease marker the remote no longer has was on the remote
@@ -445,6 +529,10 @@ type SyncState struct {
 	At    int64  // unix seconds
 	Error string // "" when it reached the remote
 	Quiet int    // syncs in a row that brought nothing, failures included
+	// Kept are refs the remote deleted or moved back, held here at this
+	// clone's value; a later Sync still names a deletion after the mirror
+	// has forgotten the ref.
+	Kept []string `json:",omitempty"`
 }
 
 func (r Repo) syncStatePath() (string, error) {
@@ -457,14 +545,17 @@ func (r Repo) syncStatePath() (string, error) {
 
 func (r Repo) saveSyncState(err error) { r.saveSync(err, false) }
 
-func (r Repo) saveSync(err error, moved bool) {
+func (r Repo) saveSync(err error, moved bool) { r.saveSyncKept(err, moved, r.LastSync().Kept) }
+
+func (r Repo) saveSyncKept(err error, moved bool, kept []string) {
 	p, perr := r.syncStatePath()
 	if perr != nil {
 		return
 	}
-	st := SyncState{At: time.Now().Unix()}
+	last := r.LastSync()
+	st := SyncState{At: time.Now().Unix(), Kept: kept}
 	if !moved {
-		st.Quiet = r.LastSync().Quiet + 1
+		st.Quiet = last.Quiet + 1
 	}
 	if err != nil {
 		st.Error = err.Error()

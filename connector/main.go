@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -70,7 +71,9 @@ func main() {
 		if err != nil {
 			fail(fmt.Errorf("%s: %w", sp.Name, err))
 		}
-		if _, err := r.Sync(); err != nil {
+		// A ref the remote lost is kept here and named by every later sync;
+		// it is no reason to stay down.
+		if _, err := r.Sync(); err != nil && !errors.Is(err, kernel.ErrRolledBack) && !errors.Is(err, kernel.ErrForked) {
 			fail(fmt.Errorf("%s: %w", sp.Name, err))
 		}
 		rootKeys, err := loadRoots(sp.Roots)

@@ -300,7 +300,11 @@ func (g Gate) Verify(s kernel.Signer, task string, now int64, acceptRewrite bool
 		if sync == nil {
 			sync = func() error { _, err := g.Repo.Sync(); return err }
 		}
-		if err := sync(); err != nil {
+		// A ref the remote lost or moved back was kept here and named; the
+		// sync still reached the remote and applied the rest, and a done
+		// marker for a task whose refs it touched is leased on the remote's
+		// values, so it fails as moved. Nothing else waits on the repair.
+		if err := sync(); err != nil && !errors.Is(err, kernel.ErrRolledBack) {
 			return "", fmt.Errorf("not verified: could not check the remote for newer work: %w", err)
 		}
 	}

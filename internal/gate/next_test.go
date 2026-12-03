@@ -61,7 +61,8 @@ func kernelErr(name string) error {
 	return map[string]error{
 		"ErrNotVerifiable": kernel.ErrNotVerifiable, "ErrBadFiling": kernel.ErrBadFiling,
 		"ErrNoDoneWhen": kernel.ErrNoDoneWhen, "ErrBadRef": kernel.ErrBadRef,
-		"ErrNotReady": kernel.ErrNotReady, "ErrForked": kernel.ErrForked, "ErrMoved": kernel.ErrMoved, "ErrLost": kernel.ErrLost,
+		"ErrRolledBack": kernel.ErrRolledBack,
+		"ErrNotReady":   kernel.ErrNotReady, "ErrForked": kernel.ErrForked, "ErrMoved": kernel.ErrMoved, "ErrLost": kernel.ErrLost,
 		"ErrNotHolder": kernel.ErrNotHolder, "ErrNotExpired": kernel.ErrNotExpired,
 		"ErrNoHandoff": kernel.ErrNoHandoff, "ErrNotClaimed": kernel.ErrNotClaimed, "ErrRole": kernel.ErrRole,
 		"ErrLeaseRanOut": kernel.ErrLeaseRanOut, "ErrPushFailed": kernel.ErrPushFailed, "ErrHeld": kernel.ErrHeld,

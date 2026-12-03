@@ -1,0 +1,145 @@
+{
+  "manifest_version": "0.3",
+  "name": "tafereel",
+  "display_name": "tafereel",
+  "version": "0.0.0",
+  "description": "Read what your agent fleet is doing and set what it works toward, from your own chat.",
+  "long_description": "tafereel tracks the work a fleet of coding agents does, in a git repository. This bundle connects Claude to it as your personal agent: it can read every task, export the workspace as JSON to build you a board, a status page or release notes, and draft changes to objectives and budgets for you to approve. It cannot claim, edit or verify tasks; agents do that. Setup asks for the workspace's address, a GitHub token that can read and push to it, your agent id and your workspace's root keys; tafereel keeps its own copy of the workspace, so you never handle git, though the git program must be installed. On first use, ask Claude who it is in the workspace: it gives the one command your person runs to approve it.",
+  "author": {
+    "name": "Justin Stimatze",
+    "email": "justin@justinstimatze.com"
+  },
+  "server": {
+    "type": "binary",
+    "entry_point": "server/tafereel",
+    "mcp_config": {
+      "command": "${__dirname}/server/tafereel",
+      "args": [
+        "mcp",
+        "-personal",
+        "-clone",
+        "${user_config.workspace_url}",
+        "-as",
+        "${user_config.agent}",
+        "-key",
+        "${user_config.key}"
+      ],
+      "env": {
+        "TAFEREEL_GITHUB_TOKEN": "${user_config.github_token}",
+        "TAFEREEL_ROOTS": "${user_config.roots}"
+      }
+    }
+  },
+  "user_config": {
+    "workspace_url": {
+      "type": "string",
+      "title": "Workspace address",
+      "description": "The tasks repository's HTTPS address, for example https://github.com/acme/work-tasks. Keep tasks in their own repository, apart from your code.",
+      "required": true
+    },
+    "github_token": {
+      "type": "string",
+      "title": "GitHub token",
+      "description": "A fine-grained token with Contents read and write on the tasks repository alone, never your code repository. Stored by Claude Desktop, passed only to git.",
+      "sensitive": true,
+      "required": true
+    },
+    "agent": {
+      "type": "string",
+      "title": "Agent id",
+      "description": "This chat's id in the workspace, as <name>@<you>, for example desk@pat.",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "title": "Key file",
+      "description": "Where this chat's signing key lives. It is made on first use if missing.",
+      "default": "${HOME}/.config/tafereel/desktop.key",
+      "required": true
+    },
+    "roots": {
+      "type": "string",
+      "title": "Workspace root keys",
+      "description": "Paste the workspace's root keys, one '<person> ssh-ed25519 ...' per line, as whoever runs the workspace gave them to you.",
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "tafereel_whoami",
+      "description": "Who you are here, and the one command to approve you."
+    },
+    {
+      "name": "tafereel_export",
+      "description": "The workspace as JSON, for building a view."
+    },
+    {
+      "name": "tafereel_pulse",
+      "description": "What moved since you last asked."
+    },
+    {
+      "name": "tafereel_status",
+      "description": "Move a task to a named status, such as Canceled with a reason."
+    },
+    {
+      "name": "tafereel_fields",
+      "description": "Set a task's priority, assignee, labels and links."
+    },
+    {
+      "name": "tafereel_file",
+      "description": "File a new task for the fleet."
+    },
+    {
+      "name": "tafereel_question",
+      "description": "Answer a question your agents put to you, or ask one on a task."
+    },
+    {
+      "name": "tafereel_comment",
+      "description": "Comment on a task, mention people, reply to a comment."
+    },
+    {
+      "name": "tafereel_brief",
+      "description": "One task, in full."
+    },
+    {
+      "name": "tafereel_log",
+      "description": "A task's whole record, in pages."
+    },
+    {
+      "name": "tafereel_backlog",
+      "description": "Every open task, one line each."
+    },
+    {
+      "name": "tafereel_objective_draft",
+      "description": "Preview a change to an objective."
+    },
+    {
+      "name": "tafereel_objective_commit",
+      "description": "Make a previewed change binding."
+    },
+    {
+      "name": "tafereel_redact",
+      "description": "Erase one event's text for good, when you ask."
+    },
+    {
+      "name": "tafereel_search",
+      "description": "Find tasks by the words they hold."
+    },
+    {
+      "name": "tafereel_hold",
+      "description": "Stop an agent's work on a task, with your reason, until you lift it."
+    },
+    {
+      "name": "tafereel_unhold",
+      "description": "Lift your hold so the work on a task may go on."
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "linux",
+      "win32"
+    ]
+  },
+  "license": "MIT"
+}

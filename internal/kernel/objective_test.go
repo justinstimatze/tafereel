@@ -1,0 +1,229 @@
+package kernel
+
+import (
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+	"testing"
+)
+
+// Only a person in the current policy writes an objective. An agent is
+// refused at write, and an agent-signed version pushed onto the ref by hand
+// is skipped on read, leaving the person's version standing.
+func TestOnlyPeopleWriteObjectives(t *testing.T) {
+	f := newFleet(t, map[string][]string{"p1@justin": {RolePlanner}})
+	pol := f.policy(t)
+	o := Objective{V: 1, Title: "ship it", Budget: 5}
+	if _, err := f.r.WriteObjective(f.agents["p1@justin"], "ship", o, pol, 20); err == nil {
+		t.Fatal("an agent wrote an objective")
+	}
+	if _, err := f.r.WriteObjective(f.people["justin"], "ship", o, pol, 21); err != nil {
+		t.Fatal(err)
+	}
+	// Forge: the planner signs a version raising the budget and moves the ref.
+	ref := ObjectivePrefix + "ship"
+	parent := f.r.resolve(ref)
+	blob, _ := f.r.git(`{"v":1,"title":"ship it","budget":999}`, "hash-object", "-w", "--stdin")
+	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	forged, err := f.r.signedCommit(f.agents["p1@justin"], strings.TrimSpace(tree), parent, "x\n", 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.git("", "update-ref", ref, forged, parent); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.r.Objectives(pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["ship"].Budget != 5 {
+		t.Fatalf("forged version counted: %+v", got["ship"])
+	}
+}
+
+// Once an objective's tasks carry its budget of file and patch events, the
+// next one is refused before it is written, is orphaned if written anyway,
+// and the state raises a budget decision. Evidence still lands, so a worker
+// at the limit can report.
+func TestSpendPastBudgetIsRefusedAndRaisesADecision(t *testing.T) {
+	f := newFleet(t, map[string][]string{"p1@justin": {RolePlanner, RoleWorker}})
+	pol := f.policy(t)
+	p := f.agents["p1@justin"]
+	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship", Budget: 2}, pol, 20); err != nil {
+		t.Fatal(err)
+	}
+	fileID := mustAppend(t, f.r, p, Event{V: 1, Kind: KindFile, Task: "t1", Objective: "ship", Sections: map[string]string{"spec": "a"}}, 30)
+	read := func() *State {
+		st, _, err := NewReader(f.r, pol).Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	mustAppend(t, f.r, p, Event{V: 1, Kind: KindPatch, Task: "t1", Section: "spec", Base: fileID, Text: "b"}, 31)
+	st := read()
+	if len(st.Decisions) != 1 || st.Decisions[0].Objective != "ship" || st.Spend["ship"].Spent != 2 {
+		t.Fatalf("at the limit: spend %+v decisions %+v", st.Spend, st.Decisions)
+	}
+	if err := CheckBudget(st, Event{Kind: KindPatch, Task: "t1"}); !errors.Is(err, ErrOverBudget) {
+		t.Fatalf("a patch past the budget was not refused before writing: %v", err)
+	}
+	if err := CheckBudget(st, Event{Kind: KindEvidence, Task: "t1"}); err != nil {
+		t.Fatalf("evidence refused for budget: %v", err)
+	}
+	cur := st.Tasks["t1"].Sections["spec"].Current.ID
+	over := mustAppend(t, f.r, p, Event{V: 1, Kind: KindPatch, Task: "t1", Section: "spec", Base: cur, Text: "c"}, 32)
+	mustAppend(t, f.r, p, Event{V: 1, Kind: KindEvidence, Task: "t1", Text: "ran it"}, 33)
+	st = read()
+	if st.Tasks["t1"].Sections["spec"].Current.Text != "b" {
+		t.Fatal("a patch past the budget landed")
+	}
+	if len(st.Tasks["t1"].Evidence) != 1 {
+		t.Fatal("evidence at the limit was dropped")
+	}
+	found := false
+	for _, o := range st.Orphans {
+		found = found || (o.ID == over && strings.Contains(o.Reason, "over budget"))
+	}
+	if !found || !strings.Contains(st.Decisions[0].Why, "1 write(s) refused") {
+		t.Fatalf("over-budget patch not named: orphans %+v decisions %+v", st.Orphans, st.Decisions)
+	}
+	// A person raises the budget: the refused patch now counts, and the
+	// decision clears.
+	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship", Budget: 10}, pol, 40); err != nil {
+		t.Fatal(err)
+	}
+	st = read()
+	if st.Tasks["t1"].Sections["spec"].Current.Text != "c" || len(st.Decisions) != 0 {
+		t.Fatalf("raised budget: spec %q decisions %+v", st.Tasks["t1"].Sections["spec"].Current.Text, st.Decisions)
+	}
+}
+
+// Which writes a budget refuses depends on the set of events alone.
+func TestBudgetFoldIsDeterministic(t *testing.T) {
+	r := newRepo(t)
+	a, b := newSigner("a"), newSigner("b")
+	keys := keysOf(a, b)
+	mustAppend(t, r, a, Event{V: 1, Kind: KindFile, Task: "t1", Objective: "o", Sections: map[string]string{"spec": "x"}}, 10)
+	for i := 0; i < 6; i++ {
+		s := a
+		if i%2 == 1 {
+			s = b
+		}
+		mustAppend(t, r, s, Event{V: 1, Kind: KindPatch, Task: "t1", Section: "note" + string(rune('a'+i)), Text: "y"}, int64(11+i/2))
+	}
+	evs, _ := read(t, r, keys)
+	opts := Opts{Objectives: map[string]Objective{"o": {V: 1, Title: "o", Budget: 4}}}
+	want := string(FoldWith(evs, opts).JSON())
+	for i := 0; i < 20; i++ {
+		rand.Shuffle(len(evs), func(x, y int) { evs[x], evs[y] = evs[y], evs[x] })
+		if got := string(FoldWith(evs, opts).JSON()); got != want {
+			t.Fatal("budget fold depends on event order")
+		}
+	}
+}
+
+// An objective names the record it mirrors in another system by that
+// system's id. The refs ride in the person-signed version; a version
+// written before refs existed still folds; a malformed ref is refused
+// before anything is written.
+func TestAnObjectivesRefsAreSignedWithItAndAnOldVersionStillFolds(t *testing.T) {
+	f := newFleet(t, nil)
+	pol := f.policy(t)
+	// The bytes a binary from before refs writes.
+	ref := ObjectivePrefix + "old"
+	blob, _ := f.r.git(`{"v":1,"title":"from before refs","budget":3}`, "hash-object", "-w", "--stdin")
+	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	c, err := f.r.signedCommit(f.people["justin"], strings.TrimSpace(tree), "", "x\n", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.git("", "update-ref", ref, c); err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]string{"notion": "0f3a9c1e2b7d4e5f8a6b9c0d1e2f3a4b", "linear": "6b1e7c2a-0000-4000-8000-000000000001"}
+	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it", Refs: refs}, pol, 21); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.r.Objectives(pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := got["old"]; o.Title != "from before refs" || o.Budget != 3 || o.Refs != nil {
+		t.Fatalf("a version from before refs: %+v", o)
+	}
+	if o := got["ship"]; o.Refs["notion"] != refs["notion"] || o.Refs["linear"] != refs["linear"] || len(o.Refs) != 2 {
+		t.Fatalf("refs did not round-trip: %+v", o)
+	}
+	many := map[string]string{}
+	for i := range MaxRefs + 1 {
+		many[fmt.Sprintf("sys%d", i)] = "x"
+	}
+	for name, bad := range map[string]map[string]string{
+		"an upper-case system": {"Notion": "abc"},
+		"an empty id":          {"notion": ""},
+		"an id with a space":   {"notion": "a b"},
+		"an id too long":       {"notion": strings.Repeat("a", 201)},
+		"too many systems":     many,
+	} {
+		if _, err := f.r.WriteObjective(f.people["justin"], "bad", Objective{V: 1, Title: "t", Refs: bad}, pol, 22); err == nil {
+			t.Errorf("%s was written", name)
+		}
+	}
+}
+
+// writeRawObjective signs body as the next version of objective id, as a
+// build with fields this one lacks would write it.
+func writeRawObjective(t *testing.T, f *fleet, id, body string, at int64) {
+	t.Helper()
+	ref := ObjectivePrefix + id
+	parent := f.r.resolve(ref)
+	blob, _ := f.r.git(body, "hash-object", "-w", "--stdin")
+	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	c, err := f.r.signedCommit(f.people["justin"], strings.TrimSpace(tree), parent, "x\n", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.git("", "update-ref", ref, c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A version a newer build wrote, with fields this build does not know, is
+// still the objective's current version: the known fields read, matched
+// without case as encoding/json matches them, and the unknown ones are named.
+func TestAnObjectiveVersionWithAFieldThisBuildDoesNotKnowStillFolds(t *testing.T) {
+	f := newFleet(t, nil)
+	pol := f.policy(t)
+	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it"}, pol, 20); err != nil {
+		t.Fatal(err)
+	}
+	writeRawObjective(t, f, "ship", `{"v":1,"title":"ship it by spring","Budget":4,"due":"2027-03-01","Owner":"ana"}`, 21)
+	got, err := f.r.Objectives(pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := got["ship"]; o.Title != "ship it by spring" || o.Budget != 4 || strings.Join(o.Unknown, ",") != "Owner,due" {
+		t.Fatalf("the newer version: %+v", o)
+	}
+}
+
+// An edit from this build of an objective whose current version carries
+// fields it does not know is refused, naming them: it would sign a version
+// that drops them. Every writer goes through WriteObjective.
+func TestEditingAnObjectiveWithUnknownFieldsIsRefusedUntilUpgraded(t *testing.T) {
+	f := newFleet(t, nil)
+	pol := f.policy(t)
+	writeRawObjective(t, f, "ship", `{"v":1,"title":"ship it","due":"2027-03-01"}`, 20)
+	_, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it sooner"}, pol, 21)
+	if err == nil || !strings.Contains(err.Error(), "fields this build does not know (due); upgrade tafereel") {
+		t.Fatalf("the edit: %v", err)
+	}
+	if got, _ := f.r.Objectives(pol); got["ship"].Title != "ship it" {
+		t.Fatalf("the objective changed: %+v", got["ship"])
+	}
+	if _, err := f.r.WriteObjective(f.people["justin"], "other", Objective{V: 1, Title: "other"}, pol, 22); err != nil {
+		t.Fatalf("an objective without unknown fields: %v", err)
+	}
+}

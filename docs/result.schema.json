@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tafereel.result/1",
+  "title": "tafereel write result",
+  "description": "What a write verb run with -json prints on stdout: one object, for success and refusal alike. The exit code still says which (0, or 1 for a refusal, 2 for a usage error). Adding a field keeps the version; removing, renaming or changing the meaning of one bumps it.",
+  "type": "object",
+  "required": ["schema", "verb", "ok", "errors", "notes"],
+  "properties": {
+    "schema": {"type": "string", "const": "tafereel.result/1", "description": "This document's shape and version."},
+    "verb": {"type": "string", "description": "The verb that ran: file, patch, evidence, handoff, resolve, ready, claim, next, renew, release, verify, close, objective, grant or derive."},
+    "ok": {"type": "boolean", "description": "true when the write happened; false when it was refused and nothing was written."},
+    "errors": {"type": "array", "items": {"type": "string"}, "description": "Every reason it was refused, one per entry, then for a known kind of refusal an entry starting next: with the call that gets past it; empty when ok. A gate gives all its reasons at once, so fix them all before retrying."},
+    "task": {"type": "string", "description": "The task written to."},
+    "key": {"type": "string", "description": "A filing's short name, such as ACME-4132; any verb takes it in place of the task id."},
+    "id": {"type": "string", "description": "The event written (file, patch, evidence, handoff, resolve), or the commit of the objective or policy version written."},
+    "fence": {"type": "integer", "description": "The lease epoch an event carried as its fence."},
+    "epoch": {"type": "integer", "description": "claim, next, renew: the lease epoch now held."},
+    "expires": {"type": "integer", "description": "claim, next, renew: when the lease runs out, unix seconds."},
+    "notes": {"type": "array", "items": {"type": "string"}, "description": "Checks that could not run, and why; the write still happened."},
+    "missed": {"type": "string", "description": "What moved on the task since this agent last read it, now recorded as read."},
+    "filed": {"type": "array", "items": {"type": "string"}, "description": "derive: tasks filed this tick."},
+    "readied": {"type": "array", "items": {"type": "string"}, "description": "derive: tasks made ready this tick."},
+    "sample": {"type": "array", "items": {"type": "string"}, "description": "audit: Done tasks drawn for a second check, in the seed's order."},
+    "moved": {"type": "array", "items": {"type": "string"}, "description": "landed: tasks moved to Merged because every commit their evidence cites is on main."},
+    "closed": {"type": "array", "items": {"type": "string"}, "description": "derive: tasks closed because their gap is gone. linear import: tasks closed because Linear canceled them."},
+    "import": {"type": "object", "description": "linear import: what was read and written. fetched and requests count issues read and calls to Linear; objectives, filed, retargeted and closed list ids, patched and evidence count events; waiting lists objectives for Linear projects that need -objectives-as to be written; omitted counts, per Linear field tafereel does not model, the issues that had one; cursor is where the next import starts; dry_run says nothing was written."},
+    "push": {"type": "object", "description": "linear push: what was written back to Linear. org is the key's workspace; fetched and requests count issues read and calls; states lists issues moved to tafereel's state; comments counts handoffs and evidence posted; edited lists issues left in their state because they changed in Linear since tafereel's move; no_state lists issues whose tafereel status names no state of their team; hands_off counts issues left alone; dry_run says nothing was written."},
+    "stats": {"type": "object", "description": "stats: what the store records since `since` (unix seconds, 0 for all time): filed and done counts, closed by outcome (duplicate is work done twice), reaped leases, contests open or turned down, undone (Done verdicts that no longer count), and reopened (per verifier, the Done verdicts a second check revoked); idle_hours gives, per agent that has held a lease, the hours it held none while a task it may take sat ready. stale_ticks gives, per agent that last wrote a task's done-when, its ticked lines resting on evidence older than the task's last change. A refused write records nothing, so verify refusals are not counted."}
+  }
+}

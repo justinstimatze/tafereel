@@ -1,0 +1,9 @@
+{
+  "name": "tafereel",
+  "version": "0.1.0",
+  "description": "tafereel's MCP server, configured from TAFEREEL_* in the environment, and a skill for working a task from claim to release. Add tafereel-view from the same marketplace for the status line and pane.",
+  "author": {
+    "name": "Justin Stimatze",
+    "email": "justin@justinstimatze.com"
+  }
+}

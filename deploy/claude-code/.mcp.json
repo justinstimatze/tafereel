@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tafereel": {
+      "command": "tafereel",
+      "args": ["mcp"]
+    }
+  }
+}

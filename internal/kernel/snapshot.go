@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/justinstimatze/tafereel/internal/sshsig"
 )
@@ -282,8 +283,9 @@ type taskLine struct {
 }
 
 // writeLines writes path atomically: header, then each task of tasks in id
-// order.
+// order. It first clears what killed writers of path left behind.
 func writeLines(path string, header any, tasks map[string]*Task) bool {
+	sweepTemps(path, time.Now())
 	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -308,6 +310,32 @@ func writeLines(path string, header any, tasks map[string]*Task) bool {
 		return false
 	}
 	return os.Rename(tmp, path) == nil
+}
+
+// sweepTemps removes the temporary files that writers of path left when
+// they were killed between writing and renaming: siblings named exactly
+// <path>.<pid>.tmp and older than an hour. A snapshot writes in seconds, so
+// no live writer's file is that old; a killed one's would stay for good, as
+// it is named by a pid no later process reuses on purpose. It is best
+// effort: whatever it cannot read or remove waits for the next write.
+func sweepTemps(path string, now time.Time) {
+	dir, base := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		pid, ok := strings.CutPrefix(e.Name(), base+".")
+		if pid, ok = strings.CutSuffix(pid, ".tmp"); !ok || pid == "" || strings.Trim(pid, "0123456789") != "" {
+			continue
+		}
+		if info, err := e.Info(); err == nil && now.Sub(info.ModTime()) > time.Hour {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 // readLines reads a file writeLines wrote into header and returns its

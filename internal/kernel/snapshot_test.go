@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/justinstimatze/tafereel/internal/sshsig"
 )
@@ -340,5 +341,43 @@ func TestVerdictsFromOtherCheckingCodeAreIgnoredAndRewritten(t *testing.T) {
 	now := strings.Split(strings.TrimSpace(string(b)), "\n")
 	if now[0] != verdictHeader || len(now) != len(lines) {
 		t.Fatalf("file not rewritten under this code: first %q, %d lines of %d", now[0], len(now), len(lines))
+	}
+}
+
+// A writer killed between writing its temporary file and renaming it leaves
+// that file for good; the next write of the same snapshot removes it once it
+// is an hour old, and leaves a live writer's file and another snapshot's alone.
+func TestASnapshotWriteRemovesTempFilesAKilledWriterLeft(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "snapshot")
+	old := time.Now().Add(-2 * time.Hour)
+	for _, name := range []string{"snapshot.123.tmp", "snapshot.finished.456.tmp", "snapshot.789.tmp"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("torn"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"snapshot.123.tmp", "snapshot.finished.456.tmp"} {
+		if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !writeLines(path, map[string]int{"v": 1}, map[string]*Task{}) {
+		t.Fatal("the snapshot write failed")
+	}
+	gone := func(name string) bool {
+		_, err := os.Stat(filepath.Join(dir, name))
+		return os.IsNotExist(err)
+	}
+	if !gone("snapshot.123.tmp") {
+		t.Error("a killed writer's two-hour-old temporary file is still there after the next write")
+	}
+	if gone("snapshot.789.tmp") {
+		t.Error("a write removed a fresh temporary file, which a live writer may still be filling")
+	}
+	if gone("snapshot.finished.456.tmp") {
+		t.Error("a write of snapshot removed snapshot.finished's temporary file")
+	}
+	if gone("snapshot") {
+		t.Error("the snapshot itself is missing")
 	}
 }

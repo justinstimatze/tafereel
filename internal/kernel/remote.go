@@ -427,6 +427,7 @@ func (r Repo) Sync() (localOnly []string, err error) {
 	}
 	if len(ops) > 0 {
 		r.packRefs()
+		r.gcAuto()
 	}
 	var errs []error
 	if len(forked) > 0 {
@@ -522,6 +523,13 @@ var ErrForked = errors.New("lane forked")
 // 10 ms. It is best effort: a writer holding packed-refs.lock only defers it
 // to the next sync.
 func (r Repo) packRefs() { _, _ = r.git("", "pack-refs", "--all") }
+
+// gcAuto lets git pack loose objects and merge packs once they pass its own
+// thresholds (6,700 loose objects or 50 packs), so a clone that syncs for
+// months does not read through ever more packs. Below them it returns in
+// about 4 ms, as long as any git call; above them git repacks in a process
+// it detaches, so no read waits on it.
+func (r Repo) gcAuto() { _, _ = r.git("", "gc", "--auto", "--quiet") }
 
 // SyncState is what the last Sync of this clone did, for readers that do not
 // sync themselves (the hook) to say how fresh their view is.

@@ -279,10 +279,11 @@ workspaces the account is in, and the chat reads only the ones ticked.
 
 To comment, answer, ask or file from the chat, the person asks it for
 `tafereel_whoami`, which gives one line for anyone in the workspace to run:
-`tafereel grant -agent connector@<person> -agent-key <key> -personal`. The
-connector holds that key, not the person's own. Their writes are signed
-`connector@<person>` and stay at a member's level: no closing, statuses,
-fields, redaction or objectives.
+`tafereel grant -agent connector@<person> -agent-key <key> -personal -limited`.
+The connector holds that key, not the person's own. Their writes are signed
+`connector@<person>`, and the limited grant keeps the key to commenting,
+asking, answering and filing: no closing, statuses, fields, redaction or
+objectives, even for someone who holds a key of their own.
 
 You run the connector yourself, behind TLS, with a GitHub OAuth app, and,
 for writes, a GitHub App with contents read and write installed on each

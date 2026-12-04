@@ -1122,6 +1122,22 @@ func (s *Server) whoami(_ struct{}) (*mcp.CallToolResult, WhoamiOut, error) {
 	}
 	grant := fmt.Sprintf("tafereel grant -as %s -key <their key> -roots <roots> -agent %s -agent-key %q -personal", who, id, pub)
 	d, granted := pol.Doc.Agents[id]
+	if s.cfg.Hosted {
+		// The connector holds this key, so its grant is always limited, and
+		// any person may run it: an invited member has no key of their own.
+		grant = fmt.Sprintf("tafereel grant -as <you> -key <your key> -roots <roots> -agent %s -agent-key %q -personal -limited", id, pub)
+		switch {
+		case granted && d.Personal && d.Limited && d.Key == pub:
+			out.State = "personal"
+			return text(fmt.Sprintf("you are %s, writing for %s from this chat: you can comment, ask, answer and file", id, who)), out, nil
+		case granted && d.Personal && d.Key == pub:
+			out.State, out.Grant = "unlimited", grant
+			return text(fmt.Sprintf("you are %s, granted without -limited, so this connector's key carries %s's whole personal level. Run this to limit it to commenting, asking, answering and filing:\n  %s", id, who, grant)), out, nil
+		case !granted:
+			out.State, out.Grant = "not-granted", grant
+			return text(fmt.Sprintf("you are %s, not yet granted. Anyone in this workspace runs this once, in their own terminal, with their own key and the workspace's roots:\n  %s\nUntil then you can read, and writes are refused.", id, grant)), out, nil
+		}
+	}
 	switch {
 	case granted && d.Personal && d.Key == pub:
 		out.State = "personal"

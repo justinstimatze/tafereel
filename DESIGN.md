@@ -412,17 +412,20 @@ Sign-in says whose pulse to show. To write, the connector signs as
 first sign-in, one per workspace, and keeps in its state directory
 (`keys/<workspace>/<person>.key`, 0600, readable by the connector's user alone).
 `tafereel_whoami` gives the one grant line; any person in the workspace runs it
-(`grant -agent connector@<person> -agent-key <key> -personal`), since a member
-invited by `invite` holds no key to sign it with. Until then a write is refused
+(`grant -agent connector@<person> -agent-key <key> -personal -limited`), since a
+member invited by `invite` holds no key to sign it with. Until then a write is refused
 naming that line; retiring the grant refuses the next one, even within the second
 it was retired. The menu's only writes are comment, question (ask or answer) and
 file, each pushed the moment it is written.
 
-A personal agent may act for an invited member, but only at a member's level
-(`kernel.RoleAnyPersonal`): it files, asks, answers and comments. Closing, statuses,
-fields, redacting, holding and objectives need `RolePersonal`, whose person holds a
-key, and a task agent still needs a person with a key. So the connector's grant
-never gives a member more than they could do by hand.
+The grant is `-limited`: a limited personal agent (`kernel.RoleAnyPersonal`) files,
+asks, answers and comments, whoever its person is. Closing, statuses, fields,
+redacting, holding and objectives need `RolePersonal`: a personal agent that is not
+limited, whose person holds a key. The limit is on the key, not only the menu, so a
+key held on a host never carries a person's whole level. A personal agent may act
+for an invited member only when limited, and a task agent still needs a person with
+a key. If a connector key was granted without `-limited`, `tafereel_whoami` says so
+and gives the line that limits it.
 
 The host never holds a person key (a person key signs policy) and never one key
 for everyone (a signature must say who wrote). A stolen host can write comments,

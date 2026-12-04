@@ -185,6 +185,7 @@ func main() {
 	assignee := fs.String("assignee", "", "export: only tasks assigned or delegated to this person or agent; none for neither")
 	mine := fs.Bool("mine", false, "next: only tasks delegated to you or assigned to you or your person")
 	detail := fs.String("detail", "full", "export: summary (titles, status, dates, counts) or full")
+	limited := fs.Bool("limited", false, "grant -agent -personal: only file, ask, answer and comment, for a key held off the person's machine such as the connector's")
 	personalMode := fs.Bool("personal", false, "mcp: serve a person's own agent (read, set objectives, nothing else); grant: delegate -agent as personal")
 	after := fs.Duration("after", 0, "sync: wait this long first, so writes in the meantime share one push")
 	clone := fs.String("clone", os.Getenv("TAFEREEL_CLONE"), "workspace URL: use tafereel's own clone of it instead of -repo, made on first use ($TAFEREEL_CLONE); a token for HTTPS comes from $TAFEREEL_GITHUB_TOKEN")
@@ -710,6 +711,7 @@ func main() {
 				d.Key = pastedKey(*agentID, *agentKey)
 			}
 			d.Personal = d.Personal || *personalMode
+			d.Limited = d.Limited || *limited
 			if a := splitList(*aliasesFlag); len(a) > 0 {
 				d.Aliases = nil
 				for _, n := range a {

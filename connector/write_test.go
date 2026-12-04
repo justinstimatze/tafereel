@@ -128,7 +128,7 @@ func grantedNewbie(t *testing.T) (*sampleSide, *mcp.ClientSession, string) {
 		t.Fatal(err)
 	}
 	state, key, grant := whoami(t, cs)
-	if state != "not-granted" || !strings.Contains(grant, "connector@newbie") || !strings.Contains(grant, key) {
+	if state != "not-granted" || !strings.Contains(grant, "connector@newbie") || !strings.Contains(grant, key) || !strings.Contains(grant, "-limited") {
 		t.Fatalf("before the grant whoami says %q, key %q, grant %q", state, key, grant)
 	}
 	if out, refused := run(t, cs, "tafereel_comment", map[string]any{"task": "c4", "text": "before any grant"}); !refused {
@@ -136,7 +136,7 @@ func grantedNewbie(t *testing.T) (*sampleSide, *mcp.ClientSession, string) {
 	} else if !strings.Contains(out, "connector@newbie") {
 		t.Fatalf("a write before the grant is refused without naming whom to grant: %s", out)
 	}
-	side.asPat(t, nil, "grant", "-agent", "connector@newbie", "-agent-key", key, "-personal")
+	side.asPat(t, nil, "grant", "-agent", "connector@newbie", "-agent-key", key, "-personal", "-limited")
 	side.ws.syncOnce()
 	if state, again, _ := whoami(t, cs); state != "personal" || again != key {
 		t.Fatalf("after the grant whoami says %q with key %q, want personal with %q", state, again, key)

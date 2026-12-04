@@ -19,6 +19,10 @@ func withMemberAgent(t *testing.T, f *fleet) (Signer, *Policy) {
 	agent := newSigner("connector@newbie")
 	doc.Agents = copyAgents(p.Doc.Agents)
 	doc.Agents["connector@newbie"] = Delegation{Key: pubOf(agent), Personal: true}
+	if _, err := f.r.WritePolicy(f.people["alex"], doc, f.roots, 21); err == nil {
+		t.Fatal("an invited member's personal agent was granted without -limited")
+	}
+	doc.Agents["connector@newbie"] = Delegation{Key: pubOf(agent), Personal: true, Limited: true}
 	if _, err := f.r.WritePolicy(f.people["alex"], doc, f.roots, 21); err != nil {
 		t.Fatalf("a person could not grant an invited member's personal agent: %v", err)
 	}
@@ -54,6 +58,41 @@ func TestAMembersPersonalAgentFilesAndTalksButSteersNothingElse(t *testing.T) {
 	}
 	if !MayWrite(f.policy(t), "desk@justin", KindClose, 100) {
 		t.Fatal("a person's own personal agent lost the personal level")
+	}
+}
+
+// A limited personal agent of a person who holds a key (the connector's,
+// whose key sits on a host) files and talks and steers nothing else: a
+// stolen host cannot close, redact, hold or set objectives as that person.
+func TestALimitedAgentOfAKeyedPersonFilesAndTalksButSteersNothingElse(t *testing.T) {
+	f := newFleet(t, nil)
+	p := f.policy(t)
+	agent := newSigner("connector@justin")
+	doc := p.Doc
+	doc.Agents = copyAgents(p.Doc.Agents)
+	doc.Agents["connector@justin"] = Delegation{Key: pubOf(agent), Personal: true, Limited: true}
+	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 20); err != nil {
+		t.Fatal(err)
+	}
+	pol := f.policy(t)
+	for _, k := range []string{KindFile, KindAsk, KindAnswer, KindComment} {
+		if !MayWrite(pol, agent.Agent, k, 100) {
+			t.Fatalf("a limited agent may not write %s", k)
+		}
+	}
+	for _, k := range []string{KindClose, KindStatus, KindFields, KindRedact, KindHold, KindUnhold} {
+		if MayWrite(pol, agent.Agent, k, 100) {
+			t.Fatalf("a limited agent of a keyed person may write %s", k)
+		}
+	}
+	if _, err := f.r.WriteObjective(agent, "ship", Objective{V: 1, Title: "From a stolen host"}, pol, 100); err == nil {
+		t.Fatal("a limited agent set an objective")
+	}
+	doc = pol.Doc
+	doc.Agents = copyAgents(pol.Doc.Agents)
+	doc.Agents["w@justin"] = Delegation{Key: pubOf(newSigner("w@justin")), Roles: []string{RoleWorker}, Limited: true}
+	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 30); err == nil {
+		t.Fatal("a task agent was granted as limited, which only a personal agent can be")
 	}
 }
 

@@ -39,12 +39,12 @@ var knownRoles = map[string]bool{RolePlanner: true, RoleWorker: true, RoleVerifi
 // personal delegation, never granted as a role.
 const RolePersonal = "personal"
 
-// RoleAnyPersonal admits any personal agent, an invited member's included:
-// one whose person holds no key, such as the remote connector's agent for
-// someone who joined by invite alone. It files tasks and, with every agent,
-// asks, answers and comments; the rest of a person's level (closing,
-// statuses, fields, redacting, holding, objectives) takes RolePersonal,
-// whose person holds a key. It is never granted as a role.
+// RoleAnyPersonal admits any personal agent, a limited one included (the
+// remote connector's, or an invited member's, whose person holds no key).
+// It files tasks and, with every agent, asks, answers and comments; the
+// rest of a person's level (closing, statuses, fields, redacting, holding,
+// objectives) takes RolePersonal: an agent that is not limited, whose
+// person holds a key. It is never granted as a role.
 const RoleAnyPersonal = "any-personal"
 
 // AnyAgent, in RolesFor, admits every current agent in the policy, personal
@@ -92,6 +92,12 @@ type Delegation struct {
 	// claim, patch or verify. The policy refuses a personal delegation that
 	// lists any role.
 	Personal bool `json:"personal,omitempty"`
+	// Limited keeps a personal agent to filing, asking, answering and
+	// commenting, whoever its person is: a key held off the person's own
+	// machine, such as the remote connector's, must not carry their whole
+	// level, so a stolen host cannot close, redact, hold or set objectives.
+	// An invited member's personal agent must be limited.
+	Limited bool `json:"limited,omitempty"`
 	// Aliases are how other trackers name the agent (AliasOf), so an
 	// import can find it.
 	Aliases []string `json:"aliases,omitempty"`
@@ -197,7 +203,10 @@ func (d PolicyDoc) validate() error {
 		// connector").
 		_, person := d.People[Principal(a)]
 		_, member := d.Members[Principal(a)]
-		if !person && !(del.Personal && member) {
+		if del.Limited && !del.Personal {
+			return fmt.Errorf("policy: %s is limited, which only a personal agent can be", a)
+		}
+		if !person && !(del.Personal && del.Limited && member) {
 			return fmt.Errorf("policy: %s acts for %q, who is not a person in this policy", a, Principal(a))
 		}
 		if _, err := sshsig.ParseAuthorizedKey(del.Key); err != nil {
@@ -260,7 +269,7 @@ func (p *Policy) Can(agent, role string, at int64) bool {
 	}
 	if role == RolePersonal {
 		_, keyed := p.Doc.People[Principal(agent)]
-		return d.Personal && keyed
+		return d.Personal && keyed && !d.Limited
 	}
 	for _, r := range d.Roles {
 		if r == role {
@@ -457,7 +466,7 @@ func checkTransition(prev *PolicyDoc, next PolicyDoc, signer string, key ed25519
 }
 
 func sameDelegation(a, b Delegation) bool {
-	return a.Key == b.Key && a.Expires == b.Expires && a.RetiredAt == b.RetiredAt && slices.Equal(a.RetiredUpto, b.RetiredUpto) && a.Personal == b.Personal &&
+	return a.Key == b.Key && a.Expires == b.Expires && a.RetiredAt == b.RetiredAt && slices.Equal(a.RetiredUpto, b.RetiredUpto) && a.Personal == b.Personal && a.Limited == b.Limited &&
 		sortedJoin(a.Roles) == sortedJoin(b.Roles) && sortedJoin(a.Objectives) == sortedJoin(b.Objectives) &&
 		capOf(a.MaxPriority) == capOf(b.MaxPriority) && a.ReadiesPerDay == b.ReadiesPerDay
 }

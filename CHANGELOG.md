@@ -6,8 +6,10 @@
   key for each person and signs their writes as `connector@<person>`. Ask the
   chat for `tafereel_whoami`; anyone in the workspace runs the one grant line it
   gives, and from then on the chat can comment, answer or ask a question, and
-  file a task. A member invited with `invite` can be granted too, at a member's
-  level only: no closing, statuses, fields, redaction or objectives. Retiring
+  file a task. The grant is `-limited` (new): that key can comment, ask,
+  answer and file, and never close, set statuses or fields, redact, hold or
+  set objectives, whoever it writes for. A member invited with `invite` can
+  be granted too. Retiring
   the grant refuses the next write at once. Writes push with a GitHub App
   installation token (`GITHUB_APP_ID`, `GITHUB_APP_KEY`); the connector module
   now depends on `ghinstallation` (Apache-2.0).

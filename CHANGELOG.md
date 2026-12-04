@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.6 (2026-12-03)
 
 - **Say why you gave work back.** `release -reason <r>` (and `reason` on the MCP release tool) records why unfinished work went back: needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task. The brief and log show it, and `stats` prints stalls by reason, counting each reaped lease as lease-expired. **Upgrade every reader first:** a tafereel older than this release drops a handoff that carries a reason, note and all.
 - **A release no longer loses its handoff across a second boundary.** A release that began in one second and wrote its handoff in the next was dated before that handoff, and readers fenced the note out.
@@ -19,7 +19,6 @@
   now depends on `ghinstallation` (Apache-2.0).
 - **A retired agent writes nothing more,** even within the second it was
   retired; before, the gate let that second through.
-
 - **A sign-in chooses the workspaces its chat may read.** The connector's
   consent page lists the workspaces your GitHub account is in, each ticked;
   untick one to keep it out of that chat account, such as a personal one.
@@ -30,9 +29,9 @@
   and what shipped, one line a task with the full title on hover, in the
   host's own fonts and colours. The
   connector serves it too. Hosts without MCP Apps show the text as before.
-- **The MCP tool list costs a quarter fewer tokens.** A host that loads every
-  tool definition up front pays 4,961 tokens for the full menu (from 6,527)
-  and 3,531 while a lease is held (from 4,844). The listed schemas leave out
+- **The MCP tool list costs about a quarter fewer tokens** for a host that
+  loads every tool definition up front, both the full menu and the narrow one
+  shown while a lease is held. The listed schemas leave out
   `additionalProperties: false` and nullable array types; calls are still
   validated against the full schema. A tool's `task` defaults to the one
   you hold, as the server instructions now say once. `make tokens` counts

@@ -69,7 +69,7 @@ gh attestation verify tafereel_*.tar.gz -R justinstimatze/tafereel   # optional:
 later you can install a tagged release:
 
 ```
-go install github.com/justinstimatze/tafereel/cmd/tafereel@v0.2.5
+go install github.com/justinstimatze/tafereel/cmd/tafereel@v0.2.6
 ```
 
 or build from a clone:

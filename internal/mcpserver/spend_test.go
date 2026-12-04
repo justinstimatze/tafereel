@@ -71,7 +71,8 @@ func TestReportedSpendSumsIntoStatsPerObjective(t *testing.T) {
 }
 
 // A release retried after its spend landed and its handoff was refused
-// reports that spend once; the next lease's release reports its own again.
+// reports that spend once, even from a server started since; the next
+// lease's release reports its own again.
 func TestARetriedReleaseCountsItsSpendOnce(t *testing.T) {
 	f := newFixture(t, "t1")
 	ws, _ := connect(t, f)
@@ -89,6 +90,9 @@ func TestARetriedReleaseCountsItsSpendOnce(t *testing.T) {
 		}
 		if release("bored") {
 			t.Fatal("an unknown reason was accepted")
+		}
+		if stint == 2 {
+			ws, _ = connect(t, f) // the retry comes from a restarted server
 		}
 		if !release("needs-person") {
 			t.Fatal("the retried release was refused")

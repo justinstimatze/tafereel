@@ -102,8 +102,7 @@ type Server struct {
 	store     view.Store
 	heldVec   string // tip hash the held-lease answer was computed at
 	held      *kernel.Lease
-	spent     spendWritten // the last release spend written, so a retry skips it
-	menu      string       // "full" or "narrow:<task>"
+	menu      string // "full" or "narrow:<task>"
 
 	syncMu   sync.Mutex  // one fetch at a time; never held with mu by the ticker
 	flushing atomic.Bool // a flush is scheduled within kernel.FlushAfter
@@ -1466,27 +1465,35 @@ func (s *Server) release(in releaseIn) (*mcp.CallToolResult, OKOut, error) {
 		return nil, OKOut{}, err
 	}
 	if c := in.cost(); c != nil {
-		w := spendWritten{task: id, epoch: s.fenceFor(id), cost: *c}
-		if s.spent != w {
+		text := fmt.Sprintf("spend reported at release, lease epoch %d", s.fenceFor(id))
+		if !s.spendLanded(id, text) {
 			// The spend is kept as evidence, written under the lease before
 			// it is handed back; the handoff stays the agent's own words.
-			if _, _, err := s.appendEvent(kernel.Event{Kind: kernel.KindEvidence, Task: id, Text: "spend reported at release", Spent: c}); err != nil {
+			if _, _, err := s.appendEvent(kernel.Event{Kind: kernel.KindEvidence, Task: id, Text: text, Spent: c}); err != nil {
 				return nil, OKOut{}, err
 			}
-			s.spent = w
 		}
 	}
 	err = g.ReleaseWhy(s.cfg.Signer, id, in.Handoff, in.Reason, s.cfg.Now())
 	return nil, OKOut{OK: err == nil, Task: id}, err
 }
 
-// spendWritten is the release spend this server wrote on a task under the
-// lease it holds now, kept until the release lands: a release retried after
-// its spend was written and its handoff refused must not count it twice.
-type spendWritten struct {
-	task  string
-	epoch int
-	cost  kernel.Cost
+// spendLanded says whether this lease's release spend is already on the
+// task. A lease reports one: a release retried after its spend was written
+// and its handoff refused, from this server or one started since, must not
+// count it twice. The text names the epoch, new with every claim, so a later
+// lease's spend is never taken for this one's.
+func (s *Server) spendLanded(task, text string) bool {
+	st, err := s.readLocked()
+	if err != nil || st.Tasks[task] == nil {
+		return false
+	}
+	for _, e := range st.Tasks[task].Evidence {
+		if e.Text == text {
+			return true
+		}
+	}
+	return false
 }
 
 // fenceFor is the epoch a write on a task carries: the lease this agent holds

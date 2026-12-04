@@ -11,21 +11,21 @@ import (
 )
 
 // onceFleet is a workspace whose objective "ship" has the budget given
-// and has spent 3 of it: one file, two patches and evidence by p1@justin, all in
+// and has spent 3 of it: one file, two patches and evidence by p1@casey, all in
 // lane 0. With no budget a slim reader refolds only the touched task.
 func onceFleet(t *testing.T, budget int) (*fleet, Auth, string) {
 	t.Helper()
-	f := newFleet(t, map[string][]string{"p1@justin": {RolePlanner, RoleWorker}})
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner, RoleWorker}})
 	pol := f.policy(t)
-	p := f.agents["p1@justin"]
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship", Budget: budget}, pol, 20); err != nil {
+	p := f.agents["p1@casey"]
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship", Budget: budget}, pol, 20); err != nil {
 		t.Fatal(err)
 	}
 	id := mustAppend(t, f.r, p, Event{V: 1, Kind: KindFile, Task: "t1", Objective: "ship", Sections: map[string]string{"spec": "a"}}, 30)
 	id = mustAppend(t, f.r, p, Event{V: 1, Kind: KindPatch, Task: "t1", Section: "spec", Base: id, Text: "b"}, 31)
 	mustAppend(t, f.r, p, Event{V: 1, Kind: KindPatch, Task: "t1", Section: "spec", Base: id, Text: "c"}, 32)
 	mustAppend(t, f.r, p, Event{V: 1, Kind: KindEvidence, Task: "t1", Text: "ran it"}, 33)
-	return f, pol, LanePrefix + "p1@justin/0"
+	return f, pol, LanePrefix + "p1@casey/0"
 }
 
 func gitIn(t *testing.T, r Repo, stdin []byte, args ...string) string {
@@ -101,8 +101,8 @@ func twoLaneRefs(t *testing.T, budget int) {
 	f, pol, lane := onceFleet(t, budget)
 	warm, want := warmReaders(t, f, pol)
 	tip := gitIn(t, f.r, nil, "rev-parse", lane)
-	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@justin/7", tip)
-	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@justin/8", tip+"~1")
+	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@casey/7", tip)
+	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@casey/8", tip+"~1")
 	readEach(t, f, pol, want, warm...)
 }
 
@@ -157,7 +157,7 @@ func TestAReArmoredCopyOfASignedEventIsRefusedAndNamed(t *testing.T) {
 			t.Fatalf("%s: the copy is the original", name)
 		}
 		n++
-		gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@justin/"+strconv.Itoa(n), oid)
+		gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@casey/"+strconv.Itoa(n), oid)
 	}
 	dropped := readEach(t, f, pol, want, warm...)[0]
 	refused := 0
@@ -181,11 +181,11 @@ func laneRefOutside(t *testing.T, budget int) {
 	f, pol, lane := onceFleet(t, budget)
 	warm, want := warmReaders(t, f, pol)
 	tip := gitIn(t, f.r, nil, "rev-parse", lane)
-	bad := []string{"p1@justin/00", "p1@justin/07", "p1@justin/x", "p1@justin/5/1", "p1@justin/a/text", "p1@justin/1234567890"}
+	bad := []string{"p1@casey/00", "p1@casey/07", "p1@casey/x", "p1@casey/5/1", "p1@casey/a/text", "p1@casey/1234567890"}
 	for _, b := range bad {
 		gitIn(t, f.r, nil, "update-ref", LanePrefix+b, tip)
 	}
-	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@justin/12", tip) // a well-formed second name: read, counted once
+	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@casey/12", tip) // a well-formed second name: read, counted once
 	for i, dropped := range readEach(t, f, pol, want, warm...) {
 		for _, b := range bad {
 			named := false
@@ -197,12 +197,12 @@ func laneRefOutside(t *testing.T, budget int) {
 			}
 		}
 		for _, d := range dropped {
-			if d.Lane == LanePrefix+"p1@justin/12" {
+			if d.Lane == LanePrefix+"p1@casey/12" {
 				t.Errorf("reader %d: a well-formed lane ref was refused: %+v", i, d)
 			}
 		}
 	}
-	for _, ok := range []string{"p1@justin/0", "p1@justin/12", "p1@justin/text", "a/987654321"} {
+	for _, ok := range []string{"p1@casey/0", "p1@casey/12", "p1@casey/text", "a/987654321"} {
 		if why := laneRefShape(LanePrefix + ok); why != "" {
 			t.Errorf("%s refused: %s", ok, why)
 		}
@@ -215,7 +215,7 @@ func laneRefOutside(t *testing.T, budget int) {
 func TestARefOfAnotherAgentAtALaneGivesItsCommitsNoPlace(t *testing.T) {
 	f, pol, lane := onceFleet(t, 10)
 	tip := gitIn(t, f.r, nil, "rev-parse", lane)
-	gitIn(t, f.r, nil, "update-ref", LanePrefix+"a@justin/0", tip) // sorts before p1@justin
+	gitIn(t, f.r, nil, "update-ref", LanePrefix+"a@casey/0", tip) // sorts before p1@casey
 	rd := NewReader(f.r, pol)
 	if _, _, err := rd.Read(); err != nil {
 		t.Fatal(err)
@@ -233,11 +233,11 @@ func TestARefOfAnotherAgentAtALaneGivesItsCommitsNoPlace(t *testing.T) {
 // same as a full one.
 func TestAnEventOnlyAMisshapenRefHoldsIsReadByNoReader(t *testing.T) {
 	f, pol, lane := onceFleet(t, 0)
-	p := f.agents["p1@justin"]
+	p := f.agents["p1@casey"]
 	mustAppend(t, f.r, p, Event{V: 1, Kind: KindEvidence, Task: "t1", Text: "only under the bad ref"}, 34)
 	tip := gitIn(t, f.r, nil, "rev-parse", lane)
 	gitIn(t, f.r, nil, "update-ref", lane, tip+"~1")
-	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@justin/x", tip)
+	gitIn(t, f.r, nil, "update-ref", LanePrefix+"p1@casey/x", tip)
 	warm, before := warmReaders(t, f, pol)
 	mustAppend(t, f.r, p, Event{V: 1, Kind: KindEvidence, Task: "t1", Text: "later"}, 35)
 	readEach(t, f, pol, [2]int{before[0], before[1] + 1}, warm...)

@@ -27,12 +27,12 @@ func TestAnAgentLimitedToObjectivesActsOnlyOnThoseObjectivesTasks(t *testing.T) 
 	_, mk, _ := ed25519.GenerateKey(rand.Reader)
 	root := pk.Public().(ed25519.PublicKey)
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
-			"w1@justin":    {Key: pub(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
-			"coord@justin": {Key: pub(mk), Personal: true, Objectives: []string{"pai"}},
+			"w1@casey":    {Key: pub(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
+			"coord@casey": {Key: pub(mk), Personal: true, Objectives: []string{"pai"}},
 		}}
-	if _, err := r.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, []ed25519.PublicKey{root}, 10); err != nil {
+	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy([]ed25519.PublicKey{root})
@@ -43,9 +43,9 @@ func TestAnAgentLimitedToObjectivesActsOnlyOnThoseObjectivesTasks(t *testing.T) 
 	clock := int64(1000)
 	g := Gate{Repo: r, Auth: pol, Now: func() int64 { clock++; return clock }, // apart, so an answer never ties its ask
 		Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	w, coord := kernel.Signer{Agent: "w1@justin", Key: wk}, kernel.Signer{Agent: "coord@justin", Key: mk}
+	w, coord := kernel.Signer{Agent: "w1@casey", Key: wk}, kernel.Signer{Agent: "coord@casey", Key: mk}
 	for _, o := range []string{"pai", "lexicon"} {
-		if _, err := r.WriteObjective(kernel.Signer{Agent: "justin", Key: pk}, o, kernel.Objective{V: 1, Title: o}, pol, 20); err != nil {
+		if _, err := r.WriteObjective(kernel.Signer{Agent: "casey", Key: pk}, o, kernel.Objective{V: 1, Title: o}, pol, 20); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestAnAgentLimitedToObjectivesActsOnlyOnThoseObjectivesTasks(t *testing.T) 
 	}
 	for task, obj := range map[string]string{"t1": "pai", "t2": "lexicon"} {
 		must(g.Append(w, file(task, obj)))
-		must(g.Append(w, kernel.Event{Kind: kernel.KindAsk, Task: task, Text: "which one?", To: "justin"}))
+		must(g.Append(w, kernel.Event{Kind: kernel.KindAsk, Task: task, Text: "which one?", To: "casey"}))
 	}
 
 	must(g.Append(coord, kernel.Event{Kind: kernel.KindAnswer, Task: "t1", Answers: "Q1", Text: "the first"}))
@@ -94,10 +94,10 @@ func TestAnAgentLimitedToObjectivesActsOnlyOnThoseObjectivesTasks(t *testing.T) 
 	}
 
 	// An objective the agent wrote before its scope narrowed stops counting.
-	d := doc.Agents["coord@justin"]
+	d := doc.Agents["coord@casey"]
 	d.Objectives = nil
-	doc.Agents["coord@justin"] = d
-	if _, err := r.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, []ed25519.PublicKey{root}, 40); err != nil {
+	doc.Agents["coord@casey"] = d
+	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 40); err != nil {
 		t.Fatal(err)
 	}
 	wide, err := r.LoadPolicy([]ed25519.PublicKey{root})
@@ -108,8 +108,8 @@ func TestAnAgentLimitedToObjectivesActsOnlyOnThoseObjectivesTasks(t *testing.T) 
 		t.Fatal(err)
 	}
 	d.Objectives = []string{"pai"}
-	doc.Agents["coord@justin"] = d
-	if _, err := r.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, []ed25519.PublicKey{root}, 60); err != nil {
+	doc.Agents["coord@casey"] = d
+	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 60); err != nil {
 		t.Fatal(err)
 	}
 	narrow, err := r.LoadPolicy([]ed25519.PublicKey{root})

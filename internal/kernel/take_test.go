@@ -24,14 +24,14 @@ func TestATaskDelegatedOrAssignedIsTakenOnlyByItsOwn(t *testing.T) {
 		agent  string
 		ok     bool
 	}{
-		{nil, "w1@justin", true},
-		{map[string]string{"assignee": "justin"}, "w1@justin", true},
-		{map[string]string{"assignee": "alex"}, "w1@justin", false},
-		{map[string]string{"assignee": "w2@justin"}, "w1@justin", false},
-		{map[string]string{"assignee": "w2@justin"}, "w2@justin", true},
-		{map[string]string{"delegate": "w2@justin"}, "w2@justin", true},
-		{map[string]string{"assignee": "justin", "delegate": "w2@justin"}, "w1@justin", false},
-		{map[string]string{"assignee": "alex", "delegate": "w1@justin"}, "w1@justin", true},
+		{nil, "w1@casey", true},
+		{map[string]string{"assignee": "casey"}, "w1@casey", true},
+		{map[string]string{"assignee": "alex"}, "w1@casey", false},
+		{map[string]string{"assignee": "w2@casey"}, "w1@casey", false},
+		{map[string]string{"assignee": "w2@casey"}, "w2@casey", true},
+		{map[string]string{"delegate": "w2@casey"}, "w2@casey", true},
+		{map[string]string{"assignee": "casey", "delegate": "w2@casey"}, "w1@casey", false},
+		{map[string]string{"assignee": "alex", "delegate": "w1@casey"}, "w1@casey", true},
 	}
 	for _, c := range cases {
 		err := MayTake(taskWith("t1", c.fields), c.agent)
@@ -47,15 +47,15 @@ func TestATaskDelegatedOrAssignedIsTakenOnlyByItsOwn(t *testing.T) {
 // nothing is left it says how much was held for others or filtered out.
 func TestClaimNextOffersAnAgentsOwnWorkFirstAndNeverSomeoneElses(t *testing.T) {
 	r := newRepo(t)
-	p, w1 := newSigner("p@justin"), newSigner("w1@justin")
+	p, w1 := newSigner("p@casey"), newSigner("w1@casey")
 	keys := keysOf(p, w1)
 	st := &State{Tasks: map[string]*Task{
 		"open-hi":   taskWith("open-hi", nil),
 		"labelled":  taskWith("labelled", nil, "api", "infra"),
-		"mine":      taskWith("mine", map[string]string{"assignee": "justin"}),
-		"delegated": taskWith("delegated", map[string]string{"delegate": "w1@justin"}),
+		"mine":      taskWith("mine", map[string]string{"assignee": "casey"}),
+		"delegated": taskWith("delegated", map[string]string{"delegate": "w1@casey"}),
 		"alex":      taskWith("alex", map[string]string{"assignee": "alex"}),
-		"w2":        taskWith("w2", map[string]string{"delegate": "w2@justin"}),
+		"w2":        taskWith("w2", map[string]string{"delegate": "w2@casey"}),
 	}}
 	for id, prio := range map[string]int{"open-hi": 9, "labelled": 5, "mine": 1, "delegated": 0, "alex": 99, "w2": 99} {
 		if err := r.MakeReady(keys, p, id, "", prio, 100); err != nil {
@@ -91,12 +91,12 @@ func TestClaimNextOffersAnAgentsOwnWorkFirstAndNeverSomeoneElses(t *testing.T) {
 // A task labelled no-agents is people-only: no agent may claim it, not even
 // its delegate, and ClaimNext passes over it however high its priority.
 func TestAHandsOffLabelKeepsEveryAgentOffTheTask(t *testing.T) {
-	off := taskWith("off", map[string]string{"delegate": "w1@justin"}, "api", HandsOffLabel)
-	if err := MayTake(off, "w1@justin"); err == nil || !strings.Contains(err.Error(), "people only") {
+	off := taskWith("off", map[string]string{"delegate": "w1@casey"}, "api", HandsOffLabel)
+	if err := MayTake(off, "w1@casey"); err == nil || !strings.Contains(err.Error(), "people only") {
 		t.Fatalf("claim of a hands-off task: %v", err)
 	}
 	r := newRepo(t)
-	p, w1 := newSigner("p@justin"), newSigner("w1@justin")
+	p, w1 := newSigner("p@casey"), newSigner("w1@casey")
 	keys := keysOf(p, w1)
 	st := &State{Tasks: map[string]*Task{"off": off, "on": taskWith("on", nil)}}
 	for id, prio := range map[string]int{"off": 9, "on": 1} {
@@ -114,7 +114,7 @@ func TestAHandsOffLabelKeepsEveryAgentOffTheTask(t *testing.T) {
 // not a date is refused as a field.
 func TestNextSkipsATaskUntilItsStartDate(t *testing.T) {
 	r := newRepo(t)
-	p, w1 := newSigner("p@justin"), newSigner("w1@justin")
+	p, w1 := newSigner("p@casey"), newSigner("w1@casey")
 	keys := keysOf(p, w1)
 	st := &State{Tasks: map[string]*Task{"later": taskWith("later", map[string]string{"start": "2026-12-01"})}}
 	if err := r.MakeReady(keys, p, "later", "", 3, 100); err != nil {
@@ -141,12 +141,12 @@ func TestNextSkipsATaskUntilItsStartDate(t *testing.T) {
 // it since the release.
 func TestNextNeverOffersAnAgentTheCheckOfWorkItHeld(t *testing.T) {
 	r := newRepo(t)
-	p, w1, w2 := newSigner("p@justin"), newSigner("w1@justin"), newSigner("w2@justin")
+	p, w1, w2 := newSigner("p@casey"), newSigner("w1@casey"), newSigner("w2@casey")
 	keys := keysOf(p, w1, w2)
 	st := &State{Tasks: map[string]*Task{
 		"merged": {ID: "merged", Status: "Merged"},
 		"verify": {ID: "verify", Status: "verify"},
-		"redo":   {ID: "redo", Status: "In Progress", LastAt: 118, LastBy: "p@justin"},
+		"redo":   {ID: "redo", Status: "In Progress", LastAt: 118, LastBy: "p@casey"},
 	}}
 	for id, prio := range map[string]int{"merged": 3, "verify": 2, "redo": 1} {
 		if err := r.MakeReady(keys, p, id, "", prio, 100); err != nil {
@@ -182,9 +182,9 @@ func TestNextNeverOffersAnAgentTheCheckOfWorkItHeld(t *testing.T) {
 // and so is one it worked on and released ReleasedRest ago.
 func TestNextSkipsATaskTheAgentReleasedUntilSomeoneElseWritesToIt(t *testing.T) {
 	r := newRepo(t)
-	p, w1, w2 := newSigner("p@justin"), newSigner("w1@justin"), newSigner("w2@justin")
+	p, w1, w2 := newSigner("p@casey"), newSigner("w1@casey"), newSigner("w2@casey")
 	keys := keysOf(p, w1, w2)
-	scoped := &Task{ID: "scoped", Status: "Todo", Evidence: []Entry{{By: "w1@justin", At: 111, Text: "half done"}}}
+	scoped := &Task{ID: "scoped", Status: "Todo", Evidence: []Entry{{By: "w1@casey", At: 111, Text: "half done"}}}
 	st := &State{Tasks: map[string]*Task{"scoped": scoped, "reaped": {ID: "reaped", Status: "Todo"}}}
 	for id, prio := range map[string]int{"scoped": 2, "reaped": 1} {
 		if err := r.MakeReady(keys, p, id, "", prio, 100); err != nil {
@@ -226,11 +226,11 @@ func TestNextSkipsATaskTheAgentReleasedUntilSomeoneElseWritesToIt(t *testing.T) 
 // left work behind brings it back after the rest.
 func TestNextNeverOffersBackATaskTheAgentReleasedUntouched(t *testing.T) {
 	r := newRepo(t)
-	p, w := newSigner("p@justin"), newSigner("w@justin")
+	p, w := newSigner("p@casey"), newSigner("w@casey")
 	keys := keysOf(p, w)
-	declined := &Task{ID: "declined", Status: "Todo", Fields: map[string]string{"delegate": "w@justin"},
-		Evidence: []Entry{{By: "w@justin", At: 50, Text: "an earlier lease"}},
-		Sections: map[string]*Section{"spec": {Current: Version{By: "w@justin", At: 200}}}}
+	declined := &Task{ID: "declined", Status: "Todo", Fields: map[string]string{"delegate": "w@casey"},
+		Evidence: []Entry{{By: "w@casey", At: 50, Text: "an earlier lease"}},
+		Sections: map[string]*Section{"spec": {Current: Version{By: "w@casey", At: 200}}}}
 	st := &State{Tasks: map[string]*Task{"declined": declined}}
 	if err := r.MakeReady(keys, p, "declined", "", 1, 100); err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestNextNeverOffersBackATaskTheAgentReleasedUntouched(t *testing.T) {
 // keeps everyone else off it.
 func TestACheckIsOfferedToEveryoneButTheDelegate(t *testing.T) {
 	r := newRepo(t)
-	p, d, w := newSigner("p@justin"), newSigner("d@justin"), newSigner("w@justin")
+	p, d, w := newSigner("p@casey"), newSigner("d@casey"), newSigner("w@casey")
 	keys := keysOf(p, d, w)
 	st := &State{Tasks: map[string]*Task{
 		"merged": {ID: "merged", Status: "Merged", Fields: map[string]string{"delegate": d.Agent}},
@@ -293,10 +293,10 @@ func TestACheckIsOfferedToEveryoneButTheDelegate(t *testing.T) {
 // and the worker may still claim a check by name.
 func TestNextOffersACheckOnlyToAVerifier(t *testing.T) {
 	f := newFleet(t, map[string][]string{
-		"p@justin": {RolePlanner}, "w1@justin": {RoleWorker}, "w2@justin": {RoleWorker},
-		"v@justin": {RoleVerifier, RoleWorker}})
+		"p@casey": {RolePlanner}, "w1@casey": {RoleWorker}, "w2@casey": {RoleWorker},
+		"v@casey": {RoleVerifier, RoleWorker}})
 	r, pol := f.r, f.policy(t)
-	p, w1, w2, v := f.agents["p@justin"], f.agents["w1@justin"], f.agents["w2@justin"], f.agents["v@justin"]
+	p, w1, w2, v := f.agents["p@casey"], f.agents["w1@casey"], f.agents["w2@casey"], f.agents["v@casey"]
 	st := &State{Tasks: map[string]*Task{
 		"merged": {ID: "merged", Status: "Merged"},
 		"dark":   {ID: "dark", Status: "Dark"},
@@ -354,7 +354,7 @@ func TestWaitingOnMainListsTheChecksAPromotionReleases(t *testing.T) {
 		return &Task{Status: status, Evidence: []Entry{{Ref: "commit:" + sha}}}
 	}
 	finished := cites("Verify", pending)
-	finished.Done = &Verdict{By: "v@justin"}
+	finished.Done = &Verdict{By: "v@casey"}
 	st := &State{Tasks: map[string]*Task{
 		"merged":   cites("Merged", pending),
 		"missing":  cites("Verify", "0123456789abcdef0123456789abcdef01234567"),
@@ -377,7 +377,7 @@ func TestWaitingOnMainListsTheChecksAPromotionReleases(t *testing.T) {
 // state lacks blocks nothing, and a blocked task is still claimable by name.
 func TestNextPassesOverATaskUntilItsBlockerIsFinished(t *testing.T) {
 	r := newRepo(t)
-	p, w1, w2 := newSigner("p@justin"), newSigner("w1@justin"), newSigner("w2@justin")
+	p, w1, w2 := newSigner("p@casey"), newSigner("w1@casey"), newSigner("w2@casey")
 	keys := keysOf(p, w1, w2)
 	waits := &Task{ID: "waits", Lists: map[string][]string{"blocked-by": {"first"}}}
 	keyed := &Task{ID: "keyed"}
@@ -397,8 +397,8 @@ func TestNextPassesOverATaskUntilItsBlockerIsFinished(t *testing.T) {
 	if _, err := r.ClaimNext(w1, st, Pick{}, 60, 111, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "2 wait for a start date, a blocker or a promotion to main") {
 		t.Fatalf("with only blocked tasks left: %v", err)
 	}
-	first.Done = &Verdict{By: "v@justin"}
-	second.Closed = &Entry{By: "p@justin"}
+	first.Done = &Verdict{By: "v@casey"}
+	second.Closed = &Entry{By: "p@casey"}
 	got := map[string]bool{}
 	for i := range 2 {
 		l, err := r.ClaimNext(w1, st, Pick{}, 60, int64(112+i), keys)
@@ -424,7 +424,7 @@ func TestNextPassesOverATaskUntilItsBlockerIsFinished(t *testing.T) {
 // longer named; it is still claimable by name.
 func TestNextPassesOverACheckAPromotionHasNotReleased(t *testing.T) {
 	r := newRepo(t)
-	p, v1, v2 := newSigner("p@justin"), newSigner("v1@justin"), newSigner("v2@justin")
+	p, v1, v2 := newSigner("p@casey"), newSigner("v1@casey"), newSigner("v2@casey")
 	keys := keysOf(p, v1, v2)
 	st := &State{Tasks: map[string]*Task{"check": {ID: "check", Status: "Merged"}}}
 	if err := r.MakeReady(keys, p, "check", "", 3, 100); err != nil {
@@ -451,10 +451,10 @@ func TestNextPassesOverACheckAPromotionHasNotReleased(t *testing.T) {
 // verifier. A done-when with a line left open is still work.
 func TestNextKeepsWorkWaitingOnMergeOrFullyTickedForAVerifier(t *testing.T) {
 	f := newFleet(t, map[string][]string{
-		"p@justin": {RolePlanner}, "w@justin": {RoleWorker},
-		"b@justin": {RoleVerifier, RoleWorker}, "v@justin": {RoleVerifier, RoleWorker}})
+		"p@casey": {RolePlanner}, "w@casey": {RoleWorker},
+		"b@casey": {RoleVerifier, RoleWorker}, "v@casey": {RoleVerifier, RoleWorker}})
 	r, pol := f.r, f.policy(t)
-	p, w, b, v := f.agents["p@justin"], f.agents["w@justin"], f.agents["b@justin"], f.agents["v@justin"]
+	p, w, b, v := f.agents["p@casey"], f.agents["w@casey"], f.agents["b@casey"], f.agents["v@casey"]
 	dw := func(text string) map[string]*Section {
 		return map[string]*Section{"done-when": {Current: Version{Text: text}}}
 	}
@@ -500,14 +500,14 @@ func TestNextKeepsWorkWaitingOnMergeOrFullyTickedForAVerifier(t *testing.T) {
 // the verifier wrote to under someone else's lease.
 func TestNextOffersAReadyCheckAsAVerifyWithoutALeaseWhenVerifyingMustBeIndependent(t *testing.T) {
 	f := newFleet(t, map[string][]string{
-		"p@justin": {RolePlanner}, "b@justin": {RoleWorker}, "v@justin": {RoleVerifier, RoleWorker}})
+		"p@casey": {RolePlanner}, "b@casey": {RoleWorker}, "v@casey": {RoleVerifier, RoleWorker}})
 	pol := f.strict(t)
-	r, p, b, v := f.r, f.agents["p@justin"], f.agents["b@justin"], f.agents["v@justin"]
+	r, p, b, v := f.r, f.agents["p@casey"], f.agents["b@casey"], f.agents["v@casey"]
 	st := &State{Tasks: map[string]*Task{
 		"ticked": {ID: "ticked", Status: "In Progress", Sections: map[string]*Section{"done-when": {Current: Version{Text: "- [x] it works · commit:abcdef1"}}}},
 		"review": {ID: "review", Status: "In Review"},
 		"wrote": {ID: "wrote", Status: "In Progress", Sections: map[string]*Section{"done-when": {Current: Version{Text: "- [x] it works · commit:abcdef1"}}},
-			Fenced: []Entry{{By: "v@justin", Text: "a patch under b's lease"}}},
+			Fenced: []Entry{{By: "v@casey", Text: "a patch under b's lease"}}},
 	}}
 	for id, prio := range map[string]int{"wrote": 3, "ticked": 2, "review": 1} {
 		if err := r.MakeReady(pol, p, id, "", prio, 100); err != nil {

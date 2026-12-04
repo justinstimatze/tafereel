@@ -27,10 +27,10 @@ func TestVerifyOverMCPNeedsAHoldersRewriteAccepted(t *testing.T) {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
 		return kernel.Signer{Agent: name, Key: k}
 	}
-	person, w, v := signerOf("justin"), signerOf("w1@justin"), signerOf("v1@justin")
+	person, w, v := signerOf("casey"), signerOf("w1@casey"), signerOf("v1@casey")
 	key := func(s kernel.Signer) string { return sshsig.AuthorizedKey(s.Key.Public().(ed25519.PublicKey)) }
 	root := person.Key.Public().(ed25519.PublicKey)
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": key(person)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": key(person)},
 		Agents: map[string]kernel.Delegation{
 			w.Agent: {Key: key(w), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
 			v.Agent: {Key: key(v), Roles: []string{kernel.RoleVerifier}},

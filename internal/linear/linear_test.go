@@ -848,7 +848,7 @@ func TestAnIssueLabelledHandsOffAfterItsImportCannotBeClaimed(t *testing.T) {
 		t.Fatalf("re-import %+v %v", rep, err)
 	}
 	task := f.state(t).Tasks[TaskID(plainID)]
-	if err := kernel.MayTake(task, "w1@justin"); err == nil || !strings.Contains(err.Error(), "people only") {
+	if err := kernel.MayTake(task, "w1@casey"); err == nil || !strings.Contains(err.Error(), "people only") {
 		t.Fatalf("a task labelled hands-off in Linear may still be claimed; labels %v", task.Lists["labels"])
 	}
 }

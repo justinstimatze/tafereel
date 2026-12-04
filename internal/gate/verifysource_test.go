@@ -22,8 +22,8 @@ func TestAnImportedSourceChangeDoesNotMakeAVerifyStale(t *testing.T) {
 	}
 	_, kw, _ := ed25519.GenerateKey(rand.Reader)
 	_, ki, _ := ed25519.GenerateKey(rand.Reader)
-	w := kernel.Signer{Agent: "w@justin", Key: kw}
-	imp := kernel.Signer{Agent: "linear@justin", Key: ki}
+	w := kernel.Signer{Agent: "w@casey", Key: kw}
+	imp := kernel.Signer{Agent: "linear@casey", Key: ki}
 	keys := kernel.Keys{w.Agent: kw.Public().(ed25519.PublicKey), imp.Agent: ki.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)
@@ -75,8 +75,8 @@ func TestOnlyTheImporterPatchesASourceSection(t *testing.T) {
 	}
 	_, kw, _ := ed25519.GenerateKey(rand.Reader)
 	_, ki, _ := ed25519.GenerateKey(rand.Reader)
-	w := kernel.Signer{Agent: "w@justin", Key: kw}
-	imp := kernel.Signer{Agent: "linear@justin", Key: ki}
+	w := kernel.Signer{Agent: "w@casey", Key: kw}
+	imp := kernel.Signer{Agent: "linear@casey", Key: ki}
 	keys := kernel.Keys{w.Agent: kw.Public().(ed25519.PublicKey), imp.Agent: ki.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)
@@ -100,7 +100,7 @@ func TestOnlyTheImporterPatchesASourceSection(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := g.Append(w, kernel.Event{V: 1, Kind: kernel.KindPatch, Task: "t1", Section: "source", Base: source(), Text: "my notes"})
-	if !errors.Is(err, ErrMirrorSection) || !strings.Contains(err.Error(), "only linear@justin") || !strings.Contains(err.Error(), "notes") {
+	if !errors.Is(err, ErrMirrorSection) || !strings.Contains(err.Error(), "only linear@casey") || !strings.Contains(err.Error(), "notes") {
 		t.Fatalf("an agent's patch to source: %v", err)
 	}
 	if _, err := gi.Append(imp, kernel.Event{V: 1, Kind: kernel.KindPatch, Task: "t1", Section: "source", Base: source(), Text: "linear ENG-1\nhash sha256:bb"}); err != nil {

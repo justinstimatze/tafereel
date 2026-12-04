@@ -35,7 +35,7 @@ func TestNextWaitsForAPromotionToMainBeforeOfferingACheck(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	_, k, _ := ed25519.GenerateKey(rand.Reader)
-	v := kernel.Signer{Agent: "v1@justin", Key: k}
+	v := kernel.Signer{Agent: "v1@casey", Key: k}
 	keys := kernel.Keys{v.Agent: k.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	st := &kernel.State{Tasks: map[string]*kernel.Task{

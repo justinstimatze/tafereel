@@ -21,15 +21,15 @@ func TestACommentMentioningSomeoneOutsideThePolicyIsRefusedWithEveryName(t *test
 		t.Fatal(err)
 	}
 	before, _ := g.Read()
-	bad := comment("t1", "ping", []string{"justin", "nobody", "ana", "w9@justin"}, "")
+	bad := comment("t1", "ping", []string{"casey", "nobody", "ana", "w9@casey"}, "")
 	_, errAppend := g.Append(w, bad)
 	_, _, errBatch := g.AppendBatch(w, []kernel.Event{bad}, 100)
 	for name, err := range map[string]error{"append": errAppend, "batch": errBatch} {
-		if err == nil || !strings.Contains(err.Error(), `"nobody"`) || !strings.Contains(err.Error(), `"w9@justin"`) {
+		if err == nil || !strings.Contains(err.Error(), `"nobody"`) || !strings.Contains(err.Error(), `"w9@casey"`) {
 			t.Errorf("%s did not name every bad mention: %v", name, err)
 			continue
 		}
-		if strings.Contains(err.Error(), `"justin"`) || strings.Contains(err.Error(), `"ana"`) {
+		if strings.Contains(err.Error(), `"casey"`) || strings.Contains(err.Error(), `"ana"`) {
 			t.Errorf("%s refused a known id: %v", name, err)
 		}
 	}
@@ -37,12 +37,12 @@ func TestACommentMentioningSomeoneOutsideThePolicyIsRefusedWithEveryName(t *test
 	if len(after.Activity) != len(before.Activity) || len(after.Tasks["t1"].Comments) != 0 {
 		t.Fatal("a refused comment was written")
 	}
-	for _, ok := range []kernel.Event{comment("t1", "to a person", []string{"justin"}, ""), comment("t1", "to a member", []string{"ana"}, ""), comment("t1", "to an agent", []string{"w1@justin"}, "")} {
+	for _, ok := range []kernel.Event{comment("t1", "to a person", []string{"casey"}, ""), comment("t1", "to a member", []string{"ana"}, ""), comment("t1", "to an agent", []string{"w1@casey"}, "")} {
 		if _, err := g.Append(w, ok); err != nil {
 			t.Errorf("%v: %v", ok.Mentions, err)
 		}
 	}
-	if _, _, err := g.AppendBatch(w, []kernel.Event{comment("t1", "batched", []string{"ana", "justin"}, "")}, 101); err != nil {
+	if _, _, err := g.AppendBatch(w, []kernel.Event{comment("t1", "batched", []string{"ana", "casey"}, "")}, 101); err != nil {
 		t.Fatalf("batch of known mentions: %v", err)
 	}
 }
@@ -79,7 +79,7 @@ func TestACommentReplyMustNameACommentOnTheTask(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `"nobody"`) || !strings.Contains(err.Error(), "names no comment") {
 		t.Fatalf("one reason only: %v", err)
 	}
-	if _, err := g.Append(w, comment("t1", "reply", []string{"justin"}, first.ID)); err != nil {
+	if _, err := g.Append(w, comment("t1", "reply", []string{"casey"}, first.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := g.AppendBatch(w, []kernel.Event{comment("t1", "reply again", nil, first.ID)}, 101); err != nil {

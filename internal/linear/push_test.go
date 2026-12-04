@@ -538,10 +538,10 @@ func TestASpecLineTooLongForALinearTitleIsCreatedWholeAndReadBackUnchanged(t *te
 // may go on.
 func TestAPushPostsAPersonsHoldAndItsLift(t *testing.T) {
 	task := &kernel.Task{ID: "t1", Holds: []kernel.Entry{
-		{ID: "h1", By: "desk@justin", At: 10, Text: "the customer pulled the request"},
-		{ID: "h2", By: "desk@justin", At: 20},
+		{ID: "h1", By: "desk@casey", At: 10, Text: "the customer pulled the request"},
+		{ID: "h2", By: "desk@casey", At: 20},
 	}}
-	got := commentsFor(task, Issue{}, "importer@justin", "", 0, nil)
+	got := commentsFor(task, Issue{}, "importer@casey", "", 0, nil)
 	if len(got) != 1 || !strings.Contains(got[0], "hold, hold lifted") || !strings.Contains(got[0], "the customer pulled the request") ||
 		!strings.Contains(got[0], "The hold is lifted") || !strings.Contains(got[0], mark("h1")) || !strings.Contains(got[0], mark("h2")) {
 		t.Fatalf("comments %q", got)

@@ -7,10 +7,10 @@
 //	tafereel evidence|handoff -as bob -key bob.key -task t1 -text "..."
 //	tafereel fields  -as bob -key b.key -task t1 -set priority=high -add labels=bug [-remove labels=ui] [-take-over]
 //	tafereel status  -as bob -key b.key -task t1 -status-name "In Review" [-text reason]   # done verifies; closed closes with -text
-//	tafereel ask     -as bob -key b.key -task t1 -text "Which region?" [-to justin] [-check <done-when line>]
-//	tafereel comment -as bob -key b.key -task t1 -text "ship it Friday" [-mention justin]... [-reply-to <comment-id>]
+//	tafereel ask     -as bob -key b.key -task t1 -text "Which region?" [-to casey] [-check <done-when line>]
+//	tafereel comment -as bob -key b.key -task t1 -text "ship it Friday" [-mention casey]... [-reply-to <comment-id>]
 //	tafereel answer  -as carol -key c.key -task t1 -answers Q1 -text "us-east"
-//	tafereel redact  -as me@justin -key m.key -roots roots -event <event-id>   # a person's agent erases an event's text
+//	tafereel redact  -as me@casey -key m.key -roots roots -event <event-id>   # a person's agent erases an event's text
 //	tafereel resolve -as carol -key carol.key -task t1 -section spec -winner <version-id>
 //	tafereel fleet   -keys keys [-hours 24]            # per agent: events, tasks, objectives, widest first
 //	tafereel show    -keys keys [-task t1] [-for bob]        # folded state, drops, contests
@@ -33,11 +33,11 @@
 //
 // With a policy, people sign roles to agents and -roots replaces -keys:
 //
-//	tafereel keygen  -as justin -key j.key > roots           # a person's key; roots pins it
-//	tafereel grant   -as justin -key j.key -roots roots -agent w1@justin -agent-key "ssh-ed25519 ..." -roles worker
-//	tafereel verify  -as v1@justin -key v.key -roots roots -task t1
-//	tafereel grant   -as justin -key j.key -roots roots -agent coord@justin -objectives pai   # it acts on pai's tasks alone
-//	tafereel grant   -as justin -key j.key -roots roots -independent-verify on   # only a verifier that never held a task marks it Done
+//	tafereel keygen  -as casey -key j.key > roots           # a person's key; roots pins it
+//	tafereel grant   -as casey -key j.key -roots roots -agent w1@casey -agent-key "ssh-ed25519 ..." -roles worker
+//	tafereel verify  -as v1@casey -key v.key -roots roots -task t1
+//	tafereel grant   -as casey -key j.key -roots roots -agent coord@casey -objectives pai   # it acts on pai's tasks alone
+//	tafereel grant   -as casey -key j.key -roots roots -independent-verify on   # only a verifier that never held a task marks it Done
 //
 // -repo defaults to the current directory; any git repository works, bare or
 // not, since tafereel writes only objects and refs under refs/tafereel/.

@@ -24,7 +24,7 @@ func TestARefTheRemoteRolledBackDoesNotStopVerifyingAnotherTask(t *testing.T) {
 		}
 	}
 	_, kw, _ := ed25519.GenerateKey(rand.Reader)
-	w := kernel.Signer{Agent: "w@justin", Key: kw}
+	w := kernel.Signer{Agent: "w@casey", Key: kw}
 	keys := kernel.Keys{w.Agent: kw.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	if r.LocalOnly() {

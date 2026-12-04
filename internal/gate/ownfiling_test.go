@@ -21,16 +21,16 @@ func TestAWorkerClaimsItsOwnFilingWithoutAPlanner(t *testing.T) {
 	}
 	r := kernel.OpenRepo(dir)
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: pk}
+	person := kernel.Signer{Agent: "casey", Key: pk}
 	root := pk.Public().(ed25519.PublicKey)
 	signers := map[string]kernel.Signer{}
 	agents := map[string]kernel.Delegation{}
-	for name, roles := range map[string][]string{"w1@justin": {kernel.RoleWorker}, "w2@justin": {kernel.RoleWorker}, "p@justin": {kernel.RolePlanner}} {
+	for name, roles := range map[string][]string{"w1@casey": {kernel.RoleWorker}, "w2@casey": {kernel.RoleWorker}, "p@casey": {kernel.RolePlanner}} {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
 		signers[name] = kernel.Signer{Agent: name, Key: k}
 		agents[name] = kernel.Delegation{Key: sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)), Roles: roles}
 	}
-	if _, err := r.WritePolicy(person, kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)}, Agents: agents}, []ed25519.PublicKey{root}, 10); err != nil {
+	if _, err := r.WritePolicy(person, kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)}, Agents: agents}, []ed25519.PublicKey{root}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy([]ed25519.PublicKey{root})
@@ -39,7 +39,7 @@ func TestAWorkerClaimsItsOwnFilingWithoutAPlanner(t *testing.T) {
 	}
 	rd := kernel.NewReader(r, pol)
 	g := Gate{Repo: r, Auth: pol, Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	w1, w2, p := signers["w1@justin"], signers["w2@justin"], signers["p@justin"]
+	w1, w2, p := signers["w1@casey"], signers["w2@casey"], signers["p@casey"]
 	for _, e := range []kernel.Event{file("mine", ""), file("taken-back", ""), {V: 1, Kind: kernel.KindFile, Task: "nodw", Sections: map[string]string{"spec": "s"}}} {
 		if _, err := g.Append(w1, e); err != nil {
 			t.Fatal(err)

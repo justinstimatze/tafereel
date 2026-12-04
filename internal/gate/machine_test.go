@@ -32,7 +32,7 @@ func TestASkippedStepIsRefusedBeforeWriting(t *testing.T) {
 	}
 }
 
-// machineGate is a workspace whose policy names justin and w1@justin and a
+// machineGate is a workspace whose policy names casey and w1@casey and a
 // Todo → In Progress → Verify → Done machine.
 func machineGate(t *testing.T) (Gate, kernel.Signer) {
 	t.Helper()
@@ -43,11 +43,11 @@ func machineGate(t *testing.T) (Gate, kernel.Signer) {
 	r := kernel.OpenRepo(dir)
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
 	_, wk, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: pk}
-	w := kernel.Signer{Agent: "w1@justin", Key: wk}
+	person := kernel.Signer{Agent: "casey", Key: pk}
+	w := kernel.Signer{Agent: "w1@casey", Key: wk}
 	root := pk.Public().(ed25519.PublicKey)
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
-		Agents:  map[string]kernel.Delegation{"w1@justin": {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}}},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
+		Agents:  map[string]kernel.Delegation{"w1@casey": {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}}},
 		Members: map[string]kernel.Member{"ana": {Name: "Ana"}},
 		Statuses: []kernel.StatusDef{
 			{Name: "Todo", Stage: kernel.StageOpen, On: map[string]kernel.Transition{"CLAIM": {Target: "In Progress"}}},
@@ -107,7 +107,7 @@ func TestAnAssigneeIsSomeoneInThePolicy(t *testing.T) {
 	set := func(f, v string) kernel.Event {
 		return kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{f: v}, TakeOver: true}
 	}
-	for _, bad := range []kernel.Event{set("assignee", "nobody"), set("delegate", "justin"), set("delegate", "ana"), set("delegate", "w9@justin")} {
+	for _, bad := range []kernel.Event{set("assignee", "nobody"), set("delegate", "casey"), set("delegate", "ana"), set("delegate", "w9@casey")} {
 		if _, err := g.Append(w, bad); err == nil || !strings.Contains(err.Error(), "policy") {
 			t.Errorf("append %v: %v", bad.Set, err)
 		}
@@ -115,7 +115,7 @@ func TestAnAssigneeIsSomeoneInThePolicy(t *testing.T) {
 			t.Errorf("batch %v: %v", bad.Set, err)
 		}
 	}
-	for _, ok := range []kernel.Event{set("assignee", "justin"), set("assignee", "ana"), set("assignee", "w1@justin"), set("delegate", "w1@justin"), set("assignee", "")} {
+	for _, ok := range []kernel.Event{set("assignee", "casey"), set("assignee", "ana"), set("assignee", "w1@casey"), set("delegate", "w1@casey"), set("assignee", "")} {
 		if _, err := g.Append(w, ok); err != nil {
 			t.Errorf("%v: %v", ok.Set, err)
 		}

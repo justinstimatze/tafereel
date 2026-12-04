@@ -12,16 +12,16 @@ import (
 // whose text was redacted.
 func dumpFixture(t *testing.T) (*fleet, *Policy) {
 	t.Helper()
-	f := newFleet(t, map[string][]string{"p1@justin": {RolePlanner}, "w1@justin": {RoleWorker}})
-	f.agents["me@justin"] = newSigner("me@justin")
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
+	f.agents["me@casey"] = newSigner("me@casey")
 	doc := f.policy(t).Doc
-	doc.Agents["me@justin"] = Delegation{Key: pubOf(f.agents["me@justin"]), Personal: true}
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 12); err != nil {
+	doc.Agents["me@casey"] = Delegation{Key: pubOf(f.agents["me@casey"]), Personal: true}
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 12); err != nil {
 		t.Fatal(err)
 	}
 	pol := f.policy(t)
-	p, w, me := f.agents["p1@justin"], f.agents["w1@justin"], f.agents["me@justin"]
-	if _, err := f.r.WriteObjective(f.people["justin"], "o1", Objective{V: 1, Title: "ship"}, pol, 13); err != nil {
+	p, w, me := f.agents["p1@casey"], f.agents["w1@casey"], f.agents["me@casey"]
+	if _, err := f.r.WriteObjective(f.people["casey"], "o1", Objective{V: 1, Title: "ship"}, pol, 13); err != nil {
 		t.Fatal(err)
 	}
 	spec := Event{Kind: KindFile, Task: "t1", Objective: "o1", Sections: map[string]string{"spec": "s", "done-when": "- [x] it works · commit:abc1234"}}

@@ -166,16 +166,16 @@ func TestATornVerdictLineIsIgnored(t *testing.T) {
 // and drops the revoked agent's authority without re-checking a single
 // signature: every verdict it needs is already on record.
 func TestRevokingARoleRefoldsWithoutRecheckingSignatures(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w1@justin": {RoleWorker}, "v1@justin": {RoleVerifier}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w1@casey": {RoleWorker}, "v1@casey": {RoleVerifier}})
 	p := f.strict(t) // a verifier demoted to worker no longer counts
 	r, A := f.r, f.agents
-	fid := mustAppend(t, r, A["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s", "done-when": "- [ ] a"}}, 100)
-	r.MakeReady(p, A["plan@justin"], "t1", "", 0, 101)
-	l, _ := r.Claim(A["w1@justin"], "t1", 600, 102, p)
-	mustAppend(t, r, A["w1@justin"], Event{Kind: KindPatch, Task: "t1", Section: "done-when", Base: fid, Fence: l.Epoch, Text: "- [x] a · run:x-1"}, 103)
-	r.Release(A["w1@justin"], "t1", "done", 104, p)
+	fid := mustAppend(t, r, A["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s", "done-when": "- [ ] a"}}, 100)
+	r.MakeReady(p, A["plan@casey"], "t1", "", 0, 101)
+	l, _ := r.Claim(A["w1@casey"], "t1", 600, 102, p)
+	mustAppend(t, r, A["w1@casey"], Event{Kind: KindPatch, Task: "t1", Section: "done-when", Base: fid, Fence: l.Epoch, Text: "- [x] a · run:x-1"}, 103)
+	r.Release(A["w1@casey"], "t1", "done", 104, p)
 	st, _, _ := NewReader(r, p).Read()
-	if err := r.Verify(A["v1@justin"], "t1", st, 105, p); err != nil {
+	if err := r.Verify(A["v1@casey"], "t1", st, 105, p); err != nil {
 		t.Fatal(err)
 	}
 	if st, _, _ := NewReader(r, p).Read(); st.Tasks["t1"].Done == nil {
@@ -183,10 +183,10 @@ func TestRevokingARoleRefoldsWithoutRecheckingSignatures(t *testing.T) {
 	}
 	doc := p.Doc
 	doc.Agents = copyAgents(p.Doc.Agents)
-	d := doc.Agents["v1@justin"]
+	d := doc.Agents["v1@casey"]
 	d.Roles = []string{RoleWorker}
-	doc.Agents["v1@justin"] = d
-	if _, err := r.WritePolicy(f.people["justin"], doc, f.roots, 106); err != nil {
+	doc.Agents["v1@casey"] = d
+	if _, err := r.WritePolicy(f.people["casey"], doc, f.roots, 106); err != nil {
 		t.Fatal(err)
 	}
 	forgetVerified()

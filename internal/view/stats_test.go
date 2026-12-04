@@ -116,10 +116,10 @@ func TestStatsNamesTheDoneThatNoLongerCountsByReason(t *testing.T) {
 	st := &kernel.State{Tasks: map[string]*kernel.Task{
 		"a": {ID: "a", NotDone: "done-when changed after it was verified"},
 		"b": {ID: "b", NotDone: "done-when changed after it was verified"},
-		"c": {ID: "c", NotDone: "reopened by v@justin: the build is red again"},
+		"c": {ID: "c", NotDone: "reopened by v@casey: the build is red again"},
 	}}
 	txt := StatsOf(st, nil, 100, "").Text()
-	want := "done verdicts that no longer count, of any age: 3 (done-when changed after it was verified 2, reopened by v@justin 1)"
+	want := "done verdicts that no longer count, of any age: 3 (done-when changed after it was verified 2, reopened by v@casey 1)"
 	if !strings.Contains(txt, want) {
 		t.Fatalf("text does not say %q:\n%s", want, txt)
 	}
@@ -132,14 +132,14 @@ func TestStatsNamesTheDoneThatNoLongerCountsByReason(t *testing.T) {
 // worker's own sign-off; one signed by an agent that never held it is not.
 func TestStatsCountsTheDoneItsVerifierHeld(t *testing.T) {
 	st := &kernel.State{Tasks: map[string]*kernel.Task{
-		"own":   {ID: "own", Done: &kernel.Verdict{By: "w@justin", At: 200}},
-		"other": {ID: "other", Done: &kernel.Verdict{By: "v@justin", At: 200}},
-		"early": {ID: "early", Done: &kernel.Verdict{By: "v@justin", At: 200}},
+		"own":   {ID: "own", Done: &kernel.Verdict{By: "w@casey", At: 200}},
+		"other": {ID: "other", Done: &kernel.Verdict{By: "v@casey", At: 200}},
+		"early": {ID: "early", Done: &kernel.Verdict{By: "v@casey", At: 200}},
 	}}
 	fences := map[string]map[int]kernel.Tenure{
-		"own":   {1: {Holder: "w@justin", Start: 100, End: 150}},
-		"other": {1: {Holder: "w@justin", Start: 100, End: 150}},
-		"early": {1: {Holder: "v@justin", Start: 10, End: 20}, 2: {Holder: "w@justin", Start: 100, End: 150}},
+		"own":   {1: {Holder: "w@casey", Start: 100, End: 150}},
+		"other": {1: {Holder: "w@casey", Start: 100, End: 150}},
+		"early": {1: {Holder: "v@casey", Start: 10, End: 20}, 2: {Holder: "w@casey", Start: 100, End: 150}},
 	}
 	s := StatsOf(st, fences, 100, "")
 	if s.Done != 3 || s.SelfDone != 2 {

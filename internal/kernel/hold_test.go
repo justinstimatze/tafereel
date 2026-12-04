@@ -10,28 +10,28 @@ import (
 // dropped by the fold. The newest of a task's holds and lifts stands, so a
 // lift ends the hold and a later hold starts another.
 func TestOnlyAPersonsOwnAgentHoldsATaskAndTheNewestHoldOrLiftStands(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w1@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
 	doc := f.policy(t).Doc
 	doc.Agents = copyAgents(doc.Agents)
-	desk := newSigner("desk@justin")
-	doc.Agents["desk@justin"] = Delegation{Key: pubOf(desk), Personal: true}
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 20); err != nil {
+	desk := newSigner("desk@casey")
+	doc.Agents["desk@casey"] = Delegation{Key: pubOf(desk), Personal: true}
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 20); err != nil {
 		t.Fatal(err)
 	}
 	p := f.policy(t)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindHold, Task: "t1", Text: "a planner stops it"}, 101)
-	mustAppend(t, f.r, f.agents["w1@justin"], Event{Kind: KindHold, Task: "t1", Text: "a worker stops it"}, 102)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindHold, Task: "t1", Text: "a planner stops it"}, 101)
+	mustAppend(t, f.r, f.agents["w1@casey"], Event{Kind: KindHold, Task: "t1", Text: "a worker stops it"}, 102)
 	if h := Hold(stateOf(t, f.r, p).Tasks["t1"]); h != nil {
 		t.Fatalf("a task agent's hold stands: %+v", h)
 	}
 	mustAppend(t, f.r, desk, Event{Kind: KindHold, Task: "t1", Text: "wrong customer, stop"}, 103)
 	st := stateOf(t, f.r, p)
 	err := Held(st.Tasks["t1"])
-	if !errors.Is(err, ErrHeld) || !strings.Contains(err.Error(), "desk@justin held t1") || !strings.Contains(err.Error(), "wrong customer, stop") {
+	if !errors.Is(err, ErrHeld) || !strings.Contains(err.Error(), "desk@casey held t1") || !strings.Contains(err.Error(), "wrong customer, stop") {
 		t.Fatalf("held: %v", err)
 	}
-	if MayTake(st.Tasks["t1"], "w1@justin") == nil {
+	if MayTake(st.Tasks["t1"], "w1@casey") == nil {
 		t.Fatal("a held task may be taken")
 	}
 	mustAppend(t, f.r, desk, Event{Kind: KindUnhold, Task: "t1"}, 104)

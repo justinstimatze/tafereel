@@ -54,16 +54,16 @@ func mustRollBack(t *testing.T, r Repo, refs ...string) {
 func TestAPolicyResetToAnOlderSignedVersionIsRefusedAndTheRevokedAgentStaysRevoked(t *testing.T) {
 	origin, rs := clones(t, 2)
 	a, b := rs[0], rs[1]
-	justin, x := newSigner("justin"), newSigner("x@justin")
-	roots := []ed25519.PublicKey{justin.Key.Public().(ed25519.PublicKey)}
-	doc := PolicyDoc{V: 1, People: map[string]string{"justin": pubOf(justin)},
-		Agents: map[string]Delegation{"x@justin": {Key: pubOf(x), Roles: []string{RoleWorker}}}}
-	v1, err := a.WritePolicy(justin, doc, roots, 10)
+	casey, x := newSigner("casey"), newSigner("x@casey")
+	roots := []ed25519.PublicKey{casey.Key.Public().(ed25519.PublicKey)}
+	doc := PolicyDoc{V: 1, People: map[string]string{"casey": pubOf(casey)},
+		Agents: map[string]Delegation{"x@casey": {Key: pubOf(x), Roles: []string{RoleWorker}}}}
+	v1, err := a.WritePolicy(casey, doc, roots, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	doc.Agents = map[string]Delegation{}
-	if _, err := a.WritePolicy(justin, doc, roots, 20); err != nil {
+	if _, err := a.WritePolicy(casey, doc, roots, 20); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := b.Sync(); err != nil {
@@ -75,7 +75,7 @@ func TestAPolicyResetToAnOlderSignedVersionIsRefusedAndTheRevokedAgentStaysRevok
 		if err != nil {
 			t.Fatal(err)
 		}
-		if p.Can("x@justin", RoleWorker, 30) {
+		if p.Can("x@casey", RoleWorker, 30) {
 			t.Fatalf("the revoked agent works again under policy %s", p.OID)
 		}
 	}
@@ -94,20 +94,20 @@ func TestAPolicyResetToAnOlderSignedVersionIsRefusedAndTheRevokedAgentStaysRevok
 func TestAnObjectiveRolledBackToABiggerBudgetIsRefused(t *testing.T) {
 	origin, rs := clones(t, 2)
 	a, b := rs[0], rs[1]
-	justin := newSigner("justin")
-	roots := []ed25519.PublicKey{justin.Key.Public().(ed25519.PublicKey)}
-	if _, err := a.WritePolicy(justin, PolicyDoc{V: 1, People: map[string]string{"justin": pubOf(justin)}, Agents: map[string]Delegation{}}, roots, 10); err != nil {
+	casey := newSigner("casey")
+	roots := []ed25519.PublicKey{casey.Key.Public().(ed25519.PublicKey)}
+	if _, err := a.WritePolicy(casey, PolicyDoc{V: 1, People: map[string]string{"casey": pubOf(casey)}, Agents: map[string]Delegation{}}, roots, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := a.LoadPolicy(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	big, err := a.WriteObjective(justin, "ship", Objective{V: 1, Title: "ship", Budget: 10}, pol, 20)
+	big, err := a.WriteObjective(casey, "ship", Objective{V: 1, Title: "ship", Budget: 10}, pol, 20)
 	if err != nil {
 		t.Fatal(err)
 	}
-	small, err := a.WriteObjective(justin, "ship", Objective{V: 1, Title: "ship", Budget: 2}, pol, 30)
+	small, err := a.WriteObjective(casey, "ship", Objective{V: 1, Title: "ship", Budget: 2}, pol, 30)
 	if err != nil {
 		t.Fatal(err)
 	}

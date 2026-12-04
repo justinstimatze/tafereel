@@ -23,7 +23,7 @@ import (
 // and a planner writes freely on a task nobody holds.
 func TestATasksWorkChangesOnlyUnderItsLiveLease(t *testing.T) {
 	g, signers, clock := fenceGate(t)
-	w, w2, p := signers["w@justin"], signers["w2@justin"], signers["p@justin"]
+	w, w2, p := signers["w@casey"], signers["w2@casey"], signers["p@casey"]
 	write := func(s kernel.Signer, e kernel.Event) (Written, error) {
 		e.Task = "t1"
 		return g.Append(s, e)
@@ -114,13 +114,13 @@ func fenceGateOn(t *testing.T, remote string) (Gate, map[string]kernel.Signer, *
 	root := pk.Public().(ed25519.PublicKey)
 	agents := map[string]kernel.Delegation{}
 	signers := map[string]kernel.Signer{}
-	for name, role := range map[string]string{"w@justin": kernel.RoleWorker, "w2@justin": kernel.RoleWorker, "p@justin": kernel.RolePlanner} {
+	for name, role := range map[string]string{"w@casey": kernel.RoleWorker, "w2@casey": kernel.RoleWorker, "p@casey": kernel.RolePlanner} {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
 		agents[name] = kernel.Delegation{Key: sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)), Roles: []string{role}}
 		signers[name] = kernel.Signer{Agent: name, Key: k}
 	}
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)}, Agents: agents}
-	if _, err := r.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, []ed25519.PublicKey{root}, 1); err != nil {
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)}, Agents: agents}
+	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 1); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy([]ed25519.PublicKey{root})
@@ -140,7 +140,7 @@ func fenceGateOn(t *testing.T, remote string) (Gate, map[string]kernel.Signer, *
 // and the last holder still changes nothing else without claiming.
 func TestTheLastHolderCitesEvidenceAfterReleasing(t *testing.T) {
 	g, signers, _ := fenceGate(t)
-	w, w2, p := signers["w@justin"], signers["w2@justin"], signers["p@justin"]
+	w, w2, p := signers["w@casey"], signers["w2@casey"], signers["p@casey"]
 	if _, err := g.Append(p, file("t1", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestTheLastHolderCitesEvidenceAfterReleasing(t *testing.T) {
 // else's evidence lands.
 func TestTheLastHolderAddsEvidenceAfterItsLeaseRanOut(t *testing.T) {
 	g, signers, clock := fenceGate(t)
-	w, w2, p := signers["w@justin"], signers["w2@justin"], signers["p@justin"]
+	w, w2, p := signers["w@casey"], signers["w2@casey"], signers["p@casey"]
 	if _, err := g.Append(p, file("t1", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestTheLastHolderAddsEvidenceAfterItsLeaseRanOut(t *testing.T) {
 func TestAWorkersReleaseUndoesItsClaimsMoveWithoutAnError(t *testing.T) {
 	g, signers, clock := fenceGate(t)
 	*clock = 20
-	w, p := signers["w@justin"], signers["p@justin"]
+	w, p := signers["w@casey"], signers["p@casey"]
 	if _, err := g.Append(p, file("t1", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -273,10 +273,10 @@ func TestAWorkersReleaseUndoesItsClaimsMoveWithoutAnError(t *testing.T) {
 // resolves no contest, while it may file what it finds.
 func TestAWriteNoRoleAllowsIsRefusedNotDroppedLater(t *testing.T) {
 	g, signers, _ := fenceGate(t)
-	if _, err := g.Append(signers["w@justin"], kernel.Event{Kind: kernel.KindResolve, Task: "t9", Section: "spec", Winner: "x"}); !errors.Is(err, kernel.ErrRole) || !strings.Contains(err.Error(), "judge") {
+	if _, err := g.Append(signers["w@casey"], kernel.Event{Kind: kernel.KindResolve, Task: "t9", Section: "spec", Winner: "x"}); !errors.Is(err, kernel.ErrRole) || !strings.Contains(err.Error(), "judge") {
 		t.Fatalf("a worker's resolve: %v", err)
 	}
-	if _, err := g.Append(signers["w@justin"], file("t9", "")); err != nil {
+	if _, err := g.Append(signers["w@casey"], file("t9", "")); err != nil {
 		t.Fatalf("a worker's filing: %v", err)
 	}
 	st, err := g.Read()
@@ -296,7 +296,7 @@ func TestAWriteNoRoleAllowsIsRefusedNotDroppedLater(t *testing.T) {
 // holds, duplicates included) are never stopped.
 func TestAFilingLikeAnOpenTaskIsRefusedUntilItNamesItRelated(t *testing.T) {
 	g, signers, _ := fenceGate(t)
-	w, p := signers["w@justin"], signers["p@justin"]
+	w, p := signers["w@casey"], signers["p@casey"]
 	spec := func(title string) map[string]string {
 		return map[string]string{"spec": title + "\n\nmore", "done-when": "- [ ] x"}
 	}
@@ -336,7 +336,7 @@ func TestAFilingLikeAnOpenTaskIsRefusedUntilItNamesItRelated(t *testing.T) {
 func TestAReleaseOnTheHoldersOwnLapsedLeaseHandsTheTaskBack(t *testing.T) {
 	g, signers, clock := fenceGate(t)
 	*clock = 20
-	w, w2, p := signers["w@justin"], signers["w2@justin"], signers["p@justin"]
+	w, w2, p := signers["w@casey"], signers["w2@casey"], signers["p@casey"]
 	for _, id := range []string{"t1", "t2", "t3"} {
 		if _, err := g.Append(p, file(id, "")); err != nil {
 			t.Fatal(err)
@@ -408,7 +408,7 @@ func TestAReleaseOnTheHoldersOwnLapsedLeaseHandsTheTaskBack(t *testing.T) {
 // was reaped is not brought back by its old holder's write.
 func TestAHoldersWriteOnItsTaskExtendsALeaseThatIsPastHalfItsLength(t *testing.T) {
 	g, signers, clock := fenceGate(t)
-	w, w2, p := signers["w@justin"], signers["w2@justin"], signers["p@justin"]
+	w, w2, p := signers["w@casey"], signers["w2@casey"], signers["p@casey"]
 	for _, task := range []string{"t1", "t2"} {
 		if _, err := g.Append(p, file(task, "")); err != nil {
 			t.Fatal(err)
@@ -473,7 +473,7 @@ func TestAReleaseTheHostRefusedIsRetriedWithoutASecondHandoff(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	g, signers, clock := fenceGateOn(t, remote)
-	w, p := signers["w@justin"], signers["p@justin"]
+	w, p := signers["w@casey"], signers["p@casey"]
 	if _, err := g.Append(p, file("t1", "")); err != nil {
 		t.Fatal(err)
 	}

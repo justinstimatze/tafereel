@@ -247,8 +247,8 @@ func TestExportFiltersByLabelsAssigneeAndWhatAnAgentMayClaim(t *testing.T) {
 		"free":  {ID: "free", Lists: map[string][]string{"labels": {"api", "infra"}}},
 		"api":   {ID: "api", Lists: map[string][]string{"labels": {"api"}}},
 		"alex":  {ID: "alex", Fields: map[string]string{"assignee": "alex"}, Lists: map[string][]string{"labels": {"api"}}},
-		"mine":  {ID: "mine", Fields: map[string]string{"delegate": "w1@justin"}},
-		"other": {ID: "other", Fields: map[string]string{"assignee": "justin", "delegate": "w2@justin"}},
+		"mine":  {ID: "mine", Fields: map[string]string{"delegate": "w1@casey"}},
+		"other": {ID: "other", Fields: map[string]string{"assignee": "casey", "delegate": "w2@casey"}},
 	}}
 	ids := func(f Filter) string {
 		var out []string
@@ -261,9 +261,9 @@ func TestExportFiltersByLabelsAssigneeAndWhatAnAgentMayClaim(t *testing.T) {
 		{Labels: []string{"api", "infra"}}: "free",
 		{Labels: []string{"api"}}:          "alex api free",
 		{Assignee: "none"}:                 "api free",
-		{Assignee: "w2@justin"}:            "other",
+		{Assignee: "w2@casey"}:            "other",
 		{Assignee: "alex"}:                 "alex",
-		{For: "w1@justin"}:                 "api free mine",
+		{For: "w1@casey"}:                 "api free mine",
 	} {
 		if got := ids(*f); got != want {
 			t.Errorf("%+v kept %q, want %q", *f, got, want)
@@ -298,7 +298,7 @@ func TestAFilteredExportSaysWhatWasHeldForOthersAndListsOnlyItsObjectives(t *tes
 		"done": {ID: "done", Objective: "o1", Done: &kernel.Verdict{By: "v"}},
 	}}
 	objs := map[string]kernel.Objective{"o1": {V: 1, Title: "a"}, "o2": {V: 1, Title: "b"}, "o3": {V: 1, Title: "c"}}
-	ex := ExportOf(st, objs, nil, Filter{Status: "open", For: "w1@justin"})
+	ex := ExportOf(st, objs, nil, Filter{Status: "open", For: "w1@casey"})
 	if ex.Held != 1 || len(ex.Tasks) != 1 {
 		t.Fatalf("held %d, kept %d tasks", ex.Held, len(ex.Tasks))
 	}
@@ -315,10 +315,10 @@ func TestAFilteredExportSaysWhatWasHeldForOthersAndListsOnlyItsObjectives(t *tes
 // task, its short name and Q<n>. Answered ones and those on finished tasks
 // are not.
 func TestAnExportListsEveryOpenQuestionAsADecision(t *testing.T) {
-	ans := &kernel.Entry{By: "me@justin"}
+	ans := &kernel.Entry{By: "me@casey"}
 	st := &kernel.State{Tasks: map[string]*kernel.Task{
-		"a": {ID: "a", Key: "ACME-1", Questions: []kernel.Question{{N: 1, Text: "old", At: 10, To: "justin", By: "w1@justin"}, {N: 2, Text: "answered", At: 30, Answer: ans}}},
-		"b": {ID: "b", Questions: []kernel.Question{{N: 1, Text: "new", At: 20, By: "w2@justin"}}},
+		"a": {ID: "a", Key: "ACME-1", Questions: []kernel.Question{{N: 1, Text: "old", At: 10, To: "casey", By: "w1@casey"}, {N: 2, Text: "answered", At: 30, Answer: ans}}},
+		"b": {ID: "b", Questions: []kernel.Question{{N: 1, Text: "new", At: 20, By: "w2@casey"}}},
 		"d": {ID: "d", Done: &kernel.Verdict{By: "v"}, Questions: []kernel.Question{{N: 1, Text: "on finished work", At: 40}}},
 		"c": {ID: "c", Closed: &kernel.Entry{}, Questions: []kernel.Question{{N: 1, Text: "on closed work", At: 50}}},
 	}}
@@ -327,7 +327,7 @@ func TestAnExportListsEveryOpenQuestionAsADecision(t *testing.T) {
 	for _, d := range ex.Decisions {
 		got = append(got, d.Task+" "+d.Key+" "+d.Q+" "+d.To+" "+d.Why)
 	}
-	if want := []string{"b  Q1  new", "a ACME-1 Q1 justin old"}; !slices.Equal(got, want) {
+	if want := []string{"b  Q1  new", "a ACME-1 Q1 casey old"}; !slices.Equal(got, want) {
 		t.Fatalf("decisions %q, want %q", got, want)
 	}
 }

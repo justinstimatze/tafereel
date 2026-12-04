@@ -10,7 +10,7 @@ import (
 // new span, and a withdrawal ends one.
 func TestReadySpansRunFromEachMarkerToTheNextMove(t *testing.T) {
 	r := newRepo(t)
-	a, p := newSigner("a1@justin"), newSigner("plan@justin")
+	a, p := newSigner("a1@casey"), newSigner("plan@casey")
 	keys := keysOf(a, p)
 	must := func(err error) {
 		t.Helper()

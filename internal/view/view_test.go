@@ -249,7 +249,7 @@ func TestStoreRoundTripsAndRefusesPathAgents(t *testing.T) {
 	if _, err := OpenStore(dir, "../escape"); err == nil {
 		t.Fatal("an agent id with a path separator named a directory")
 	}
-	s, err := OpenStore(dir, "w1@justin")
+	s, err := OpenStore(dir, "w1@casey")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestStoreRoundTripsAndRefusesPathAgents(t *testing.T) {
 	if err != nil || c == nil || Diff(task, lease, c, DiffMax).Text != "" {
 		t.Fatalf("cursor did not round-trip: %v %v", c, err)
 	}
-	if m, _ := filepath.Glob(filepath.Join(dir, "tafereel", "agents", "w1@justin", "seen", ".tmp-*")); len(m) != 0 {
+	if m, _ := filepath.Glob(filepath.Join(dir, "tafereel", "agents", "w1@casey", "seen", ".tmp-*")); len(m) != 0 {
 		t.Fatalf("temp files left behind: %v", m)
 	}
 }
@@ -568,12 +568,12 @@ func TestABriefShowsTheNewestEvidenceBeforeTheSpecAndExtraSections(t *testing.T)
 func TestBacklogDatesAnImportOnlyTaskByLinearsUpdate(t *testing.T) {
 	imported := int64(1795000000) // the day of the import
 	src := func(updated string) map[string]*kernel.Section {
-		return map[string]*kernel.Section{"source": {Current: kernel.Version{By: "linear@justin", Text: "linear ACME-1 https://x\nid u\nupdated " + updated + "\nhash sha256:0"}}}
+		return map[string]*kernel.Section{"source": {Current: kernel.Version{By: "linear@casey", Text: "linear ACME-1 https://x\nid u\nupdated " + updated + "\nhash sha256:0"}}}
 	}
 	st := &kernel.State{Tasks: map[string]*kernel.Task{
-		"fresh":   {ID: "fresh", LastAt: imported, LastBy: "linear@justin", Sections: src("2026-11-01T00:00:00.000Z")},
-		"stale":   {ID: "stale", LastAt: imported, LastBy: "linear@justin", Sections: src("2026-09-01T00:00:00.000Z")},
-		"touched": {ID: "touched", LastAt: imported, LastBy: "w1@justin", Sections: src("2026-08-01T00:00:00.000Z")},
+		"fresh":   {ID: "fresh", LastAt: imported, LastBy: "linear@casey", Sections: src("2026-11-01T00:00:00.000Z")},
+		"stale":   {ID: "stale", LastAt: imported, LastBy: "linear@casey", Sections: src("2026-09-01T00:00:00.000Z")},
+		"touched": {ID: "touched", LastAt: imported, LastBy: "w1@casey", Sections: src("2026-08-01T00:00:00.000Z")},
 	}}
 	lines := strings.Split(Backlog(st, nil, nil, nil, "", nil, 0, BacklogMax).Text, "\n")
 	var got []string

@@ -28,13 +28,13 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 	_, wk, _ := ed25519.GenerateKey(rand.Reader)
 	_, vk, _ := ed25519.GenerateKey(rand.Reader)
 	_, xk, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: pk}
-	w := kernel.Signer{Agent: "w1@justin", Key: wk}
-	v := kernel.Signer{Agent: "v2@justin", Key: vk}
-	x := kernel.Signer{Agent: "x3@justin", Key: xk} // a worker, not a verifier
+	person := kernel.Signer{Agent: "casey", Key: pk}
+	w := kernel.Signer{Agent: "w1@casey", Key: wk}
+	v := kernel.Signer{Agent: "v2@casey", Key: vk}
+	x := kernel.Signer{Agent: "x3@casey", Key: xk} // a worker, not a verifier
 	root := pk.Public().(ed25519.PublicKey)
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
 			w.Agent: {Key: pub(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker, kernel.RoleVerifier}},
 			v.Agent: {Key: pub(vk), Roles: []string{kernel.RoleWorker, kernel.RoleVerifier}},

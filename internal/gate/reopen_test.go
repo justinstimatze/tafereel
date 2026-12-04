@@ -31,11 +31,11 @@ func TestAFailedRecheckReopensADoneTaskAndCountsAgainstItsVerifier(t *testing.T)
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
 	_, wk, _ := ed25519.GenerateKey(rand.Reader)
 	_, ak, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: pk}
-	w := kernel.Signer{Agent: "w1@justin", Key: wk}
-	a := kernel.Signer{Agent: "audit@justin", Key: ak}
+	person := kernel.Signer{Agent: "casey", Key: pk}
+	w := kernel.Signer{Agent: "w1@casey", Key: wk}
+	a := kernel.Signer{Agent: "audit@casey", Key: ak}
 	root := pk.Public().(ed25519.PublicKey)
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
 			w.Agent: {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: []string{kernel.RolePlanner, kernel.RoleWorker, kernel.RoleVerifier}},
 			a.Agent: {Key: sshsig.AuthorizedKey(ak.Public().(ed25519.PublicKey)), Roles: []string{kernel.RoleAuditor}},
@@ -109,7 +109,7 @@ func TestAFailedRecheckReopensADoneTaskAndCountsAgainstItsVerifier(t *testing.T)
 
 	must(nil, g.Ready(w, "t1", "", 1, clock))
 	must(r.Claim(w, "t1", 3600, time.Now().Unix(), pol))
-	if err := verify("t1"); err == nil || !strings.Contains(err.Error(), "reopened by audit@justin") {
+	if err := verify("t1"); err == nil || !strings.Contains(err.Error(), "reopened by audit@casey") {
 		t.Fatalf("verified a reopened task with only evidence from before: %v", err)
 	}
 	must(g.Append(w, kernel.Event{Kind: kernel.KindEvidence, Task: "t1", Text: "guest page loads", Ref: "run:fixed"}))

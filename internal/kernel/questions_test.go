@@ -19,12 +19,12 @@ func answerEv(id string, at int64, ref, text string) Recorded {
 func TestAnAnswerClosesTheQuestionItNamesOnce(t *testing.T) {
 	ask2 := strings.Repeat("b", 40)
 	st := Fold([]Recorded{filed(),
-		askEv("a", 2, "Which region?", "justin"), askEv(ask2, 3, "Keep the flag?", ""),
+		askEv("a", 2, "Which region?", "casey"), askEv(ask2, 3, "Keep the flag?", ""),
 		answerEv("c", 4, "Q1", "us-east"), answerEv("d", 5, ask2, "no"),
 		answerEv("e", 6, "Q1", "eu-west"), answerEv("g", 7, "Q9", "?"),
 	})
 	qs := st.Tasks["t1"].Questions
-	if len(qs) != 2 || qs[0].N != 1 || qs[1].N != 2 || qs[0].To != "justin" {
+	if len(qs) != 2 || qs[0].N != 1 || qs[1].N != 2 || qs[0].To != "casey" {
 		t.Fatalf("questions %+v", qs)
 	}
 	if qs[0].Answer == nil || qs[0].Answer.Text != "us-east" || qs[1].Answer == nil || qs[1].Answer.Text != "no" {
@@ -54,7 +54,7 @@ func TestAnAskOrAnswerOutOfShapeIsRefused(t *testing.T) {
 		"answer naming nothing": {Kind: KindAnswer, Text: "x"},
 		"answer naming Q0":      {Kind: KindAnswer, Text: "x", Answers: "Q0"},
 		"answer naming junk":    {Kind: KindAnswer, Text: "x", Answers: "the first one"},
-		"to on an answer":       {Kind: KindAnswer, Text: "x", Answers: "Q1", To: "justin"},
+		"to on an answer":       {Kind: KindAnswer, Text: "x", Answers: "Q1", To: "casey"},
 		"to with a space":       {Kind: KindAsk, Text: "x", To: "two people"},
 		"answers on an ask":     {Kind: KindAsk, Text: "x", Answers: "Q1"},
 	}

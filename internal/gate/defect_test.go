@@ -49,7 +49,7 @@ func TestVerifyWaitsWhileADefectiveCheckIsOpenOnTheTask(t *testing.T) {
 		return err
 	}
 	err = verify()
-	if err == nil || !strings.Contains(err.Error(), "Q1 by w1@justin calls a done-when check defective (p99 under 1 ms on the laptop); plan@justin answers it") {
+	if err == nil || !strings.Contains(err.Error(), "Q1 by w1@casey calls a done-when check defective (p99 under 1 ms on the laptop); plan@casey answers it") {
 		t.Fatalf("verify with a defective check open: %v", err)
 	}
 	must(g.Append(p, kernel.Event{Kind: kernel.KindAnswer, Task: "t1", Answers: "Q1", Text: "laptop is the target for now; keep it"}))
@@ -71,11 +71,11 @@ func verifyRig(t *testing.T) (Gate, kernel.Signer, kernel.Signer, func() (*kerne
 	_, rk, _ := ed25519.GenerateKey(rand.Reader)
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
 	_, wk, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: rk}
-	p := kernel.Signer{Agent: "plan@justin", Key: pk}
-	w := kernel.Signer{Agent: "w1@justin", Key: wk}
+	person := kernel.Signer{Agent: "casey", Key: rk}
+	p := kernel.Signer{Agent: "plan@casey", Key: pk}
+	w := kernel.Signer{Agent: "w1@casey", Key: wk}
 	root := rk.Public().(ed25519.PublicKey)
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
 			p.Agent: {Key: sshsig.AuthorizedKey(pk.Public().(ed25519.PublicKey)), Roles: []string{kernel.RolePlanner}},
 			w.Agent: {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: []string{kernel.RoleWorker, kernel.RoleVerifier}},

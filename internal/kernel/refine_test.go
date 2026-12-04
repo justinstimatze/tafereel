@@ -38,8 +38,8 @@ func TestReprioritizeReordersTheQueue(t *testing.T) {
 	if err := r.Reprioritize(p, "a", 9, keys, 400); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("reprioritised a claimed task: %v", err)
 	}
-	f := newFleet(t, map[string][]string{"w@justin": {RoleWorker}})
-	if err := f.r.Reprioritize(f.agents["w@justin"], "a", 1, f.policy(t), 1); !errors.Is(err, ErrRole) {
+	f := newFleet(t, map[string][]string{"w@casey": {RoleWorker}})
+	if err := f.r.Reprioritize(f.agents["w@casey"], "a", 1, f.policy(t), 1); !errors.Is(err, ErrRole) {
 		t.Fatalf("a worker reprioritised: %v", err)
 	}
 }

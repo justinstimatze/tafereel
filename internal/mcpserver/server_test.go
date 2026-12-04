@@ -741,7 +741,7 @@ func TestPersonalModeReadsAndDraftsThenCommitsObjectives(t *testing.T) {
 	}
 	var cout CommitOut
 	raw, _ = json.Marshal(cres.StructuredContent)
-	if json.Unmarshal(raw, &cout); cout.Version == "" || cout.SignedBy != "desk@justin" && cout.SignedBy == "" || cout.Objective != "ship" {
+	if json.Unmarshal(raw, &cout); cout.Version == "" || cout.SignedBy != "desk@casey" && cout.SignedBy == "" || cout.Objective != "ship" {
 		t.Fatalf("commit's structured content %s", raw)
 	}
 	wres := call(t, cs, "tafereel_whoami", map[string]any{})
@@ -880,13 +880,13 @@ func TestTheStatusToolDispatchesByStage(t *testing.T) {
 func TestAQuestionShowsInTheBriefUntilAnswered(t *testing.T) {
 	f := newFixture(t, "t1")
 	cs, _ := connect(t, f)
-	if r := call(t, cs, "tafereel_question", map[string]any{"task": "t1", "text": "Which region?", "to": "justin"}); r.IsError || !strings.Contains(body(r), `"q":"Q1"`) {
+	if r := call(t, cs, "tafereel_question", map[string]any{"task": "t1", "text": "Which region?", "to": "casey"}); r.IsError || !strings.Contains(body(r), `"q":"Q1"`) {
 		t.Fatalf("asking did not say it was Q1: %s", body(r))
 	}
 	if r := call(t, cs, "tafereel_question", map[string]any{"task": "t1", "text": "Which zone?"}); r.IsError || !strings.Contains(body(r), `"q":"Q2"`) {
 		t.Fatalf("a second question did not say it was Q2: %s", body(r))
 	}
-	if b := body(call(t, cs, "tafereel_brief", map[string]any{"task": "t1"})); !strings.Contains(b, "open question Q1") || !strings.Contains(b, "to justin") {
+	if b := body(call(t, cs, "tafereel_brief", map[string]any{"task": "t1"})); !strings.Contains(b, "open question Q1") || !strings.Contains(b, "to casey") {
 		t.Fatalf("brief:\n%s", b)
 	}
 	if r := call(t, cs, "tafereel_question", map[string]any{"task": "t1", "text": "x", "answers": "Q3"}); !r.IsError || !strings.Contains(body(r), "no question on t1: Q3") {
@@ -958,12 +958,12 @@ func TestClaimingMovesATaskIntoWork(t *testing.T) {
 func TestACommentThroughTheToolReachesTheBriefAndSurvivesALease(t *testing.T) {
 	f := newFixture(t, "t1", "t2")
 	cs, _ := connect(t, f)
-	if r := call(t, cs, "tafereel_comment", map[string]any{"task": "t1", "text": "ship it Friday", "mentions": []string{"justin"}}); r.IsError {
+	if r := call(t, cs, "tafereel_comment", map[string]any{"task": "t1", "text": "ship it Friday", "mentions": []string{"casey"}}); r.IsError {
 		t.Fatal(body(r))
 	}
 	st, _, _ := kernel.NewReader(f.repo, f.keys).Read()
 	cs1 := st.Tasks["t1"].Comments
-	if len(cs1) != 1 || cs1[0].Mentions[0] != "justin" {
+	if len(cs1) != 1 || cs1[0].Mentions[0] != "casey" {
 		t.Fatalf("comments %+v", cs1)
 	}
 	if r := call(t, cs, "tafereel_comment", map[string]any{"task": "t1", "text": "will do", "reply_to": cs1[0].ID}); r.IsError {
@@ -973,7 +973,7 @@ func TestACommentThroughTheToolReachesTheBriefAndSurvivesALease(t *testing.T) {
 	if r := call(t, cs, "tafereel_comment", map[string]any{"task": "t1", "text": "x", "reply_to": ghost}); !r.IsError || !strings.Contains(body(r), "names no comment on t1") {
 		t.Fatalf("a reply to nothing was not refused: %s", body(r))
 	}
-	if b := body(call(t, cs, "tafereel_brief", map[string]any{"task": "t1"})); !strings.Contains(b, "will do") || !strings.Contains(b, " @justin") || !strings.Contains(b, "re "+cs1[0].ID) {
+	if b := body(call(t, cs, "tafereel_brief", map[string]any{"task": "t1"})); !strings.Contains(b, "will do") || !strings.Contains(b, " @casey") || !strings.Contains(b, "re "+cs1[0].ID) {
 		t.Fatalf("brief:\n%s", b)
 	}
 	if r := call(t, cs, "tafereel_claim", map[string]any{"task": "t1"}); r.IsError {

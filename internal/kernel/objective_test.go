@@ -12,13 +12,13 @@ import (
 // refused at write, and an agent-signed version pushed onto the ref by hand
 // is skipped on read, leaving the person's version standing.
 func TestOnlyPeopleWriteObjectives(t *testing.T) {
-	f := newFleet(t, map[string][]string{"p1@justin": {RolePlanner}})
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}})
 	pol := f.policy(t)
 	o := Objective{V: 1, Title: "ship it", Budget: 5}
-	if _, err := f.r.WriteObjective(f.agents["p1@justin"], "ship", o, pol, 20); err == nil {
+	if _, err := f.r.WriteObjective(f.agents["p1@casey"], "ship", o, pol, 20); err == nil {
 		t.Fatal("an agent wrote an objective")
 	}
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", o, pol, 21); err != nil {
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", o, pol, 21); err != nil {
 		t.Fatal(err)
 	}
 	// Forge: the planner signs a version raising the budget and moves the ref.
@@ -26,7 +26,7 @@ func TestOnlyPeopleWriteObjectives(t *testing.T) {
 	parent := f.r.resolve(ref)
 	blob, _ := f.r.git(`{"v":1,"title":"ship it","budget":999}`, "hash-object", "-w", "--stdin")
 	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
-	forged, err := f.r.signedCommit(f.agents["p1@justin"], strings.TrimSpace(tree), parent, "x\n", 22)
+	forged, err := f.r.signedCommit(f.agents["p1@casey"], strings.TrimSpace(tree), parent, "x\n", 22)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,10 +47,10 @@ func TestOnlyPeopleWriteObjectives(t *testing.T) {
 // and the state raises a budget decision. Evidence still lands, so a worker
 // at the limit can report.
 func TestSpendPastBudgetIsRefusedAndRaisesADecision(t *testing.T) {
-	f := newFleet(t, map[string][]string{"p1@justin": {RolePlanner, RoleWorker}})
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner, RoleWorker}})
 	pol := f.policy(t)
-	p := f.agents["p1@justin"]
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship", Budget: 2}, pol, 20); err != nil {
+	p := f.agents["p1@casey"]
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship", Budget: 2}, pol, 20); err != nil {
 		t.Fatal(err)
 	}
 	fileID := mustAppend(t, f.r, p, Event{V: 1, Kind: KindFile, Task: "t1", Objective: "ship", Sections: map[string]string{"spec": "a"}}, 30)
@@ -91,7 +91,7 @@ func TestSpendPastBudgetIsRefusedAndRaisesADecision(t *testing.T) {
 	}
 	// A person raises the budget: the refused patch now counts, and the
 	// decision clears.
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship", Budget: 10}, pol, 40); err != nil {
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship", Budget: 10}, pol, 40); err != nil {
 		t.Fatal(err)
 	}
 	st = read()
@@ -135,7 +135,7 @@ func TestAnObjectivesRefsAreSignedWithItAndAnOldVersionStillFolds(t *testing.T) 
 	ref := ObjectivePrefix + "old"
 	blob, _ := f.r.git(`{"v":1,"title":"from before refs","budget":3}`, "hash-object", "-w", "--stdin")
 	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
-	c, err := f.r.signedCommit(f.people["justin"], strings.TrimSpace(tree), "", "x\n", 20)
+	c, err := f.r.signedCommit(f.people["casey"], strings.TrimSpace(tree), "", "x\n", 20)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAnObjectivesRefsAreSignedWithItAndAnOldVersionStillFolds(t *testing.T) 
 		t.Fatal(err)
 	}
 	refs := map[string]string{"notion": "0f3a9c1e2b7d4e5f8a6b9c0d1e2f3a4b", "linear": "6b1e7c2a-0000-4000-8000-000000000001"}
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it", Refs: refs}, pol, 21); err != nil {
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship it", Refs: refs}, pol, 21); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.r.Objectives(pol)
@@ -167,7 +167,7 @@ func TestAnObjectivesRefsAreSignedWithItAndAnOldVersionStillFolds(t *testing.T) 
 		"an id too long":       {"notion": strings.Repeat("a", 201)},
 		"too many systems":     many,
 	} {
-		if _, err := f.r.WriteObjective(f.people["justin"], "bad", Objective{V: 1, Title: "t", Refs: bad}, pol, 22); err == nil {
+		if _, err := f.r.WriteObjective(f.people["casey"], "bad", Objective{V: 1, Title: "t", Refs: bad}, pol, 22); err == nil {
 			t.Errorf("%s was written", name)
 		}
 	}
@@ -181,7 +181,7 @@ func writeRawObjective(t *testing.T, f *fleet, id, body string, at int64) {
 	parent := f.r.resolve(ref)
 	blob, _ := f.r.git(body, "hash-object", "-w", "--stdin")
 	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
-	c, err := f.r.signedCommit(f.people["justin"], strings.TrimSpace(tree), parent, "x\n", at)
+	c, err := f.r.signedCommit(f.people["casey"], strings.TrimSpace(tree), parent, "x\n", at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func writeRawObjective(t *testing.T, f *fleet, id, body string, at int64) {
 func TestAnObjectiveVersionWithAFieldThisBuildDoesNotKnowStillFolds(t *testing.T) {
 	f := newFleet(t, nil)
 	pol := f.policy(t)
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it"}, pol, 20); err != nil {
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship it"}, pol, 20); err != nil {
 		t.Fatal(err)
 	}
 	writeRawObjective(t, f, "ship", `{"v":1,"title":"ship it by spring","Budget":4,"due":"2027-03-01","Owner":"ana"}`, 21)
@@ -216,14 +216,14 @@ func TestEditingAnObjectiveWithUnknownFieldsIsRefusedUntilUpgraded(t *testing.T)
 	f := newFleet(t, nil)
 	pol := f.policy(t)
 	writeRawObjective(t, f, "ship", `{"v":1,"title":"ship it","due":"2027-03-01"}`, 20)
-	_, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it sooner"}, pol, 21)
+	_, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship it sooner"}, pol, 21)
 	if err == nil || !strings.Contains(err.Error(), "fields this build does not know (due); upgrade tafereel") {
 		t.Fatalf("the edit: %v", err)
 	}
 	if got, _ := f.r.Objectives(pol); got["ship"].Title != "ship it" {
 		t.Fatalf("the objective changed: %+v", got["ship"])
 	}
-	if _, err := f.r.WriteObjective(f.people["justin"], "other", Objective{V: 1, Title: "other"}, pol, 22); err != nil {
+	if _, err := f.r.WriteObjective(f.people["casey"], "other", Objective{V: 1, Title: "other"}, pol, 22); err != nil {
 		t.Fatalf("an objective without unknown fields: %v", err)
 	}
 }

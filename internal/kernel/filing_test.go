@@ -61,9 +61,9 @@ func TestFilingNamingMissingThingsIsRefusedWithEveryReason(t *testing.T) {
 // A rough idea files without a done-when but cannot be queued until a patch
 // adds one with a checklist line a verifier can pass; a closed or unfiled task cannot be queued at all.
 func TestTaskWithoutDoneWhenFilesButCannotBeQueued(t *testing.T) {
-	f := newFleet(t, map[string][]string{"pm@justin": {RolePlanner}})
+	f := newFleet(t, map[string][]string{"pm@casey": {RolePlanner}})
 	pol := f.policy(t)
-	pm := f.agents["pm@justin"]
+	pm := f.agents["pm@casey"]
 	mustAppend(t, f.r, pm, Event{V: 1, Kind: KindFile, Task: "idea", Sections: map[string]string{"spec": "maybe cache briefs"}}, 100)
 	if err := CheckReady(stateOf(t, f.r, pol), "idea"); !errors.Is(err, ErrNoDoneWhen) {
 		t.Fatalf("queued with no done-when: %v", err)

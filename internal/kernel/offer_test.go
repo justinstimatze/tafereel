@@ -25,7 +25,7 @@ func TestAReopenedTaskIsNotOfferedToVerifiersUntilEvidenceOfTheFix(t *testing.T)
 // one whose done-when is contested.
 func TestATaskVerifyWouldRefuseIsNotOfferedToVerifiers(t *testing.T) {
 	base := func() *Task {
-		return &Task{ID: "t1", NotDone: "w1@justin held this task and cannot verify it",
+		return &Task{ID: "t1", NotDone: "w1@casey held this task and cannot verify it",
 			Sections: map[string]*Section{"done-when": {Current: Version{Text: "- [x] it works · fact:seen"}}}}
 	}
 	if !offerable(base(), "v2", 0, nil) {

@@ -151,9 +151,9 @@ func TestFiledTaskExpiresAtItsTTL(t *testing.T) {
 // ready queue, and the reason stays in the record. A worker cannot close, a
 // close needs a reason, and a closed task cannot be closed again.
 func TestCloseCancelsATaskWithItsReason(t *testing.T) {
-	f := newFleet(t, map[string][]string{"pm@justin": {RolePlanner}, "w1@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"pm@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
 	pol := f.policy(t)
-	pm, w := f.agents["pm@justin"], f.agents["w1@justin"]
+	pm, w := f.agents["pm@casey"], f.agents["w1@casey"]
 	mustAppend(t, f.r, pm, Event{V: 1, Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "x"}}, 100)
 	if err := f.r.MakeReady(pol, pm, "t1", "", 0, 100); err != nil {
 		t.Fatal(err)
@@ -171,7 +171,7 @@ func TestCloseCancelsATaskWithItsReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := stateOf(t, f.r, pol)
-	if c := st.Tasks["t1"].Closed; c == nil || c.Text != "superseded by t2" || c.By != "pm@justin" || st.Tasks["t1"].ClosedAs != "duplicate" {
+	if c := st.Tasks["t1"].Closed; c == nil || c.Text != "superseded by t2" || c.By != "pm@casey" || st.Tasks["t1"].ClosedAs != "duplicate" {
 		t.Fatalf("closed %+v", c)
 	}
 	if f.r.resolve(ReadyPrefix+"t1") != "" {
@@ -187,9 +187,9 @@ func TestCloseCancelsATaskWithItsReason(t *testing.T) {
 // the filer may not while a live lease is held; an expired one does not
 // count.
 func TestTheFilerClosesItsOwnUnclaimedFilingAndNoOtherWorkerMay(t *testing.T) {
-	f := newFleet(t, map[string][]string{"pm@justin": {RolePlanner}, "w1@justin": {RoleWorker}, "w2@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"pm@casey": {RolePlanner}, "w1@casey": {RoleWorker}, "w2@casey": {RoleWorker}})
 	pol := f.policy(t)
-	pm, w1, w2 := f.agents["pm@justin"], f.agents["w1@justin"], f.agents["w2@justin"]
+	pm, w1, w2 := f.agents["pm@casey"], f.agents["w1@casey"], f.agents["w2@casey"]
 	for _, id := range []string{"t1", "t2"} {
 		mustAppend(t, f.r, w1, Event{V: 1, Kind: KindFile, Task: id, Sections: map[string]string{"spec": "spec of " + id, "done-when": "- [ ] x"}}, 100)
 		if err := f.r.MakeReady(pol, pm, id, "", 0, 100); err != nil {
@@ -203,7 +203,7 @@ func TestTheFilerClosesItsOwnUnclaimedFilingAndNoOtherWorkerMay(t *testing.T) {
 		t.Fatalf("the filer could not close its unclaimed filing: %v", err)
 	}
 	st := stateOf(t, f.r, pol)
-	if c := st.Tasks["t1"].Closed; c == nil || c.By != "w1@justin" {
+	if c := st.Tasks["t1"].Closed; c == nil || c.By != "w1@casey" {
 		t.Fatalf("the fold dropped the filer's close: %+v, orphans %+v", c, st.Orphans)
 	}
 	if f.r.resolve(ReadyPrefix+"t1") != "" {

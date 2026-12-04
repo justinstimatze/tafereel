@@ -29,7 +29,7 @@ func openState(ts ...*kernel.Task) *kernel.State {
 	return st
 }
 
-func onlyPerson(agent string, _ int64) bool { return agent == "justin" }
+func onlyPerson(agent string, _ int64) bool { return agent == "casey" }
 
 func lines(text string) []string { return strings.Split(strings.TrimSuffix(text, "\n"), "\n") }
 
@@ -40,17 +40,17 @@ func TestOpenListsQuestionsOldestFirstThenTasksByExpiryThenPassedThenOldestActiv
 		openTask("late", day0+86400, 20*86400, ""),
 		openTask("soon", day0+2*86400, 3*86400, ""),
 		openTask("asks", day0, 0, "",
-			kernel.Question{N: 2, At: day0 + 200, By: "a@justin", To: "justin", Text: "second ask"},
-			kernel.Question{N: 1, At: day0 + 100, By: "a@justin", To: "justin", Text: "first ask"},
-			kernel.Question{N: 3, At: day0 + 50, By: "a@justin", To: "someone-else", Text: "not for justin"}),
+			kernel.Question{N: 2, At: day0 + 200, By: "a@casey", To: "casey", Text: "second ask"},
+			kernel.Question{N: 1, At: day0 + 100, By: "a@casey", To: "casey", Text: "first ask"},
+			kernel.Question{N: 3, At: day0 + 50, By: "a@casey", To: "someone-else", Text: "not for casey"}),
 		&kernel.Task{ID: "closed", Objective: "p", Closed: &kernel.Entry{}},
 		&kernel.Task{ID: "elsewhere", Objective: "q"},
 	)
-	got := lines(Open(st, "p", "justin", 10, onlyPerson, day0+30*86400, OpenMax).Text)
+	got := lines(Open(st, "p", "casey", 10, onlyPerson, day0+30*86400, OpenMax).Text)
 	want := []string{
-		"tafereel open p for justin: 2 questions, 4 of 4 open tasks",
-		"Q1 on asks (asked by a@justin 2026-11-18): first ask",
-		"Q2 on asks (asked by a@justin 2026-11-18): second ask",
+		"tafereel open p for casey: 2 questions, 4 of 4 open tasks",
+		"Q1 on asks (asked by a@casey 2026-11-18): first ask",
+		"Q2 on asks (asked by a@casey 2026-11-18): second ask",
 		"soon · expires 2026-11-23 · title of soon",
 		"late · expires 2026-12-09 · title of late",
 		"passed · done-when passed · title of passed",
@@ -64,8 +64,8 @@ func TestOpenListsQuestionsOldestFirstThenTasksByExpiryThenPassedThenOldestActiv
 
 func TestOpenShowsAtMostLooseTasksAndCountsTheRest(t *testing.T) {
 	st := openState(openTask("a", day0, 0, ""), openTask("b", day0+1, 0, ""), openTask("c", day0+2, 0, ""))
-	got := Open(st, "p", "justin", 2, onlyPerson, day0+30*86400, OpenMax).Text
-	if !strings.HasPrefix(got, "tafereel open p for justin: 0 questions, 2 of 3 open tasks\n") || strings.Contains(got, "\nc ·") || !strings.Contains(got, "\nb ·") {
+	got := Open(st, "p", "casey", 2, onlyPerson, day0+30*86400, OpenMax).Text
+	if !strings.HasPrefix(got, "tafereel open p for casey: 0 questions, 2 of 3 open tasks\n") || strings.Contains(got, "\nc ·") || !strings.Contains(got, "\nb ·") {
 		t.Fatalf("%s", got)
 	}
 }
@@ -74,10 +74,10 @@ func TestOpenShowsAtMostLooseTasksAndCountsTheRest(t *testing.T) {
 // person's list until the person, or their own personal agent, answers it.
 func TestAnAskAnsweredByAnotherAgentStaysOpenForThePerson(t *testing.T) {
 	st := openState(openTask("t", day0, 0, "",
-		kernel.Question{N: 1, At: day0, By: "a@justin", To: "justin", Text: "ship it?", Answer: &kernel.Entry{By: "b@justin", Text: "yes, go"}},
-		kernel.Question{N: 2, At: day0, By: "a@justin", To: "justin", Text: "rename it?", Answer: &kernel.Entry{By: "justin", Text: "no"}}))
-	got := Open(st, "p", "justin", 3, onlyPerson, day0+30*86400, OpenMax).Text
-	if !strings.Contains(got, "Q1 on t (asked by a@justin 2026-11-18): ship it? · answered by b@justin, not justin: yes, go") || strings.Contains(got, "rename it?") {
+		kernel.Question{N: 1, At: day0, By: "a@casey", To: "casey", Text: "ship it?", Answer: &kernel.Entry{By: "b@casey", Text: "yes, go"}},
+		kernel.Question{N: 2, At: day0, By: "a@casey", To: "casey", Text: "rename it?", Answer: &kernel.Entry{By: "casey", Text: "no"}}))
+	got := Open(st, "p", "casey", 3, onlyPerson, day0+30*86400, OpenMax).Text
+	if !strings.Contains(got, "Q1 on t (asked by a@casey 2026-11-18): ship it? · answered by b@casey, not casey: yes, go") || strings.Contains(got, "rename it?") {
 		t.Fatalf("%s", got)
 	}
 }
@@ -89,10 +89,10 @@ func (r roles) Key(string) (ed25519.PublicKey, bool) { return nil, false }
 func (r roles) Can(agent, role string, _ int64) bool { return slices.Contains(r[agent], role) }
 
 func TestOnlyThePersonOrTheirOwnPersonalAgentClosesTheirAsk(t *testing.T) {
-	by := PersonAnswers(roles{"desk@justin": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "desk@pat": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "w@justin": {kernel.RoleWorker}}, "justin")
-	for agent, want := range map[string]bool{"justin": true, "desk@justin": true, "desk@pat": false, "w@justin": false, "pat": false} {
+	by := PersonAnswers(roles{"desk@casey": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "desk@pat": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "w@casey": {kernel.RoleWorker}}, "casey")
+	for agent, want := range map[string]bool{"casey": true, "desk@casey": true, "desk@pat": false, "w@casey": false, "pat": false} {
 		if got := by(agent, 0); got != want {
-			t.Errorf("%s closes justin's ask: %v, want %v", agent, got, want)
+			t.Errorf("%s closes casey's ask: %v, want %v", agent, got, want)
 		}
 	}
 	// An invited member's agent (the connector's) holds only the any-personal
@@ -100,14 +100,14 @@ func TestOnlyThePersonOrTheirOwnPersonalAgentClosesTheirAsk(t *testing.T) {
 	if !PersonAnswers(roles{"connector@newbie": {kernel.RoleAnyPersonal}}, "newbie")("connector@newbie", 0) {
 		t.Error("an invited member's personal agent did not close their ask")
 	}
-	if PersonAnswers(kernel.Keys{"desk@justin": nil}, "justin")("desk@justin", 0) {
+	if PersonAnswers(kernel.Keys{"desk@casey": nil}, "casey")("desk@casey", 0) {
 		t.Error("under bare keys, which grant no roles, an agent closed a person's ask")
 	}
 }
 
 func TestANegativeLooseShowsTheQuestionsAndNoTasks(t *testing.T) {
-	st := openState(openTask("a", day0, 0, ""), openTask("q", day0, 0, "", kernel.Question{N: 1, At: day0, To: "justin", Text: "x?"}))
-	got := Open(st, "p", "justin", -1, onlyPerson, day0+30*86400, OpenMax).Text
+	st := openState(openTask("a", day0, 0, ""), openTask("q", day0, 0, "", kernel.Question{N: 1, At: day0, To: "casey", Text: "x?"}))
+	got := Open(st, "p", "casey", -1, onlyPerson, day0+30*86400, OpenMax).Text
 	if !strings.Contains(got, "1 questions, 0 of 1 open tasks") || !strings.Contains(got, "Q1 on q") || strings.Contains(got, "\na ·") {
 		t.Fatalf("%s", got)
 	}
@@ -117,7 +117,7 @@ func TestOpenPrintsNothingWhenNothingIsOpen(t *testing.T) {
 	st := openState(&kernel.Task{ID: "d", Objective: "p", Done: &kernel.Verdict{}},
 		&kernel.Task{ID: "c", Objective: "p", Closed: &kernel.Entry{}}, openTask("other", day0, 0, ""))
 	st.Tasks["other"].Objective = "q"
-	if got := Open(st, "p", "justin", 3, onlyPerson, day0+30*86400, OpenMax).Text; got != "" {
+	if got := Open(st, "p", "casey", 3, onlyPerson, day0+30*86400, OpenMax).Text; got != "" {
 		t.Fatalf("nothing open printed %q", got)
 	}
 }
@@ -126,10 +126,10 @@ func TestOpenStaysUnderItsCapAndEndsWithTheCloseFooter(t *testing.T) {
 	var ts []*kernel.Task
 	var qs []kernel.Question
 	for i := 0; i < 60; i++ {
-		qs = append(qs, kernel.Question{N: i + 1, At: day0 + int64(i), By: "a@justin", To: "justin", Text: strings.Repeat("a long question ", 8)})
+		qs = append(qs, kernel.Question{N: i + 1, At: day0 + int64(i), By: "a@casey", To: "casey", Text: strings.Repeat("a long question ", 8)})
 	}
 	ts = append(ts, openTask("asks", day0, 0, "", qs...))
-	got := Open(openState(ts...), "p", "justin", 3, onlyPerson, day0+30*86400, OpenMax).Text
+	got := Open(openState(ts...), "p", "casey", 3, onlyPerson, day0+30*86400, OpenMax).Text
 	if len(got) > OpenMax || !strings.HasSuffix(got, OpenFooter) || !strings.Contains(got, "omitted: questions:") {
 		t.Fatalf("%d bytes:\n%s", len(got), got)
 	}
@@ -141,7 +141,7 @@ func TestOpenStaysUnderItsCapAndEndsWithTheCloseFooter(t *testing.T) {
 func TestAnAskWhoseTaskSomeoneElseClosedStaysListedForAWeek(t *testing.T) {
 	now := day0 + 30*86400
 	q := func() kernel.Question {
-		return kernel.Question{N: 1, At: day0, By: "a@justin", To: "justin", Text: "ship it?"}
+		return kernel.Question{N: 1, At: day0, By: "a@casey", To: "casey", Text: "ship it?"}
 	}
 	closedBy := func(id, by string, at int64, qs ...kernel.Question) *kernel.Task {
 		t := openTask(id, at, 0, "", qs...)
@@ -149,24 +149,24 @@ func TestAnAskWhoseTaskSomeoneElseClosedStaysListedForAWeek(t *testing.T) {
 		return t
 	}
 	answered := q()
-	answered.Answer = &kernel.Entry{By: "justin", Text: "yes"}
+	answered.Answer = &kernel.Entry{By: "casey", Text: "yes"}
 	second, toPat := q(), q()
 	second.N, second.Text = 2, "and tag it?"
 	toPat.N, toPat.To = 3, "pat"
-	done := closedBy("done", "a@justin", now-86400, q())
-	done.Done = &kernel.Verdict{By: "v@justin", At: now - 86400}
+	done := closedBy("done", "a@casey", now-86400, q())
+	done.Done = &kernel.Verdict{By: "v@casey", At: now - 86400}
 	st := openState(
-		closedBy("recent", "a@justin", now-86400, second, q(), toPat),
-		closedBy("mine", "justin", now-86400, q()),
-		closedBy("old", "a@justin", now-8*86400, q()),
-		closedBy("seen", "a@justin", now-86400, answered),
+		closedBy("recent", "a@casey", now-86400, second, q(), toPat),
+		closedBy("mine", "casey", now-86400, q()),
+		closedBy("old", "a@casey", now-8*86400, q()),
+		closedBy("seen", "a@casey", now-86400, answered),
 		done,
 	)
-	got := Open(st, "p", "justin", 3, onlyPerson, now, OpenMax).Text
-	want := "Q1 on recent · closed by a@justin 2026-12-17: answered via a session: yes · asked: ship it?\n" +
-		"Q2 on recent · closed by a@justin 2026-12-17: answered via a session: yes · asked: and tag it?\n"
+	got := Open(st, "p", "casey", 3, onlyPerson, now, OpenMax).Text
+	want := "Q1 on recent · closed by a@casey 2026-12-17: answered via a session: yes · asked: ship it?\n" +
+		"Q2 on recent · closed by a@casey 2026-12-17: answered via a session: yes · asked: and tag it?\n"
 	if !strings.Contains(got, ", 2 closed by others\n") || !strings.Contains(got, want) || strings.Contains(got, "Q3 ") {
-		t.Fatalf("want both of justin's asks on recent in order, not pat's:\n%s", got)
+		t.Fatalf("want both of casey's asks on recent in order, not pat's:\n%s", got)
 	}
 	for _, id := range []string{"mine", "old", "seen", "done"} {
 		if strings.Contains(got, " on "+id+" ") {
@@ -199,21 +199,21 @@ func TestPersonOfIsThePersonForTheirPersonalAgentOnly(t *testing.T) {
 func TestAnAnswerThePersonsAgentGaveStaysListedForAWeek(t *testing.T) {
 	now := day0 + 30*86400
 	answered := func(n int, by string, at int64) kernel.Question {
-		return kernel.Question{N: n, At: day0, By: "a@justin", To: "justin", Text: fmt.Sprintf("q%d?", n),
+		return kernel.Question{N: n, At: day0, By: "a@casey", To: "casey", Text: fmt.Sprintf("q%d?", n),
 			Answer: &kernel.Entry{By: by, At: at, Text: fmt.Sprintf("a%d", n)}}
 	}
-	mine := func(agent string, at int64) bool { return agent == "justin" || agent == "desk@justin" }
-	closedByDesk := openTask("shut", now-86400, 0, "", kernel.Question{N: 1, At: day0, By: "a@justin", To: "justin", Text: "drop it?"})
-	closedByDesk.Closed = &kernel.Entry{By: "desk@justin", At: now - 86400, Text: "dropped"}
+	mine := func(agent string, at int64) bool { return agent == "casey" || agent == "desk@casey" }
+	closedByDesk := openTask("shut", now-86400, 0, "", kernel.Question{N: 1, At: day0, By: "a@casey", To: "casey", Text: "drop it?"})
+	closedByDesk.Closed = &kernel.Entry{By: "desk@casey", At: now - 86400, Text: "dropped"}
 	st := openState(
-		openTask("t1", now, 0, "", answered(1, "desk@justin", now-86400), answered(2, "justin", now-86400),
-			answered(3, "desk@justin", now-8*86400), answered(4, "w@justin", now-86400)),
+		openTask("t1", now, 0, "", answered(1, "desk@casey", now-86400), answered(2, "casey", now-86400),
+			answered(3, "desk@casey", now-8*86400), answered(4, "w@casey", now-86400)),
 		closedByDesk,
 	)
-	got := Open(st, "p", "justin", 3, mine, now, OpenMax).Text
+	got := Open(st, "p", "casey", 3, mine, now, OpenMax).Text
 	if !strings.Contains(got, ", 1 closed by others, 1 answered for you\n") ||
-		!strings.Contains(got, "Q1 on t1 · answered for you by desk@justin 2026-12-17: a1 · asked: q1?") ||
-		!strings.Contains(got, "Q1 on shut · closed by desk@justin") {
+		!strings.Contains(got, "Q1 on t1 · answered for you by desk@casey 2026-12-17: a1 · asked: q1?") ||
+		!strings.Contains(got, "Q1 on shut · closed by desk@casey") {
 		t.Fatalf("%s", got)
 	}
 	for _, not := range []string{"Q2 on t1 ·", "Q3 on t1 ·", "a4 · asked"} {
@@ -231,20 +231,20 @@ func TestTextSomeoneElseErasedStaysListedForAWeek(t *testing.T) {
 	now := day0 + 30*86400
 	open := openTask("t1", now, 0, "")
 	open.Redactions = []kernel.Redaction{
-		{Event: "bbbbbbbbbbbbbbbbbbbb", By: "desk@justin", At: now - 3600},
-		{Event: "cccccccccccccccccccc", By: "justin", At: now - 3600},
-		{Event: "dddddddddddddddddddd", By: "desk@justin", At: now - 8*86400},
+		{Event: "bbbbbbbbbbbbbbbbbbbb", By: "desk@casey", At: now - 3600},
+		{Event: "cccccccccccccccccccc", By: "casey", At: now - 3600},
+		{Event: "dddddddddddddddddddd", By: "desk@casey", At: now - 8*86400},
 	}
 	shut := openTask("shut", now-86400, 0, "")
-	shut.Closed = &kernel.Entry{By: "justin", At: now - 86400, Text: "done with it"}
-	shut.Redactions = []kernel.Redaction{{Event: "aaaaaaaaaaaaaaaaaaaa", By: "desk@justin", At: now - 7200}}
+	shut.Closed = &kernel.Entry{By: "casey", At: now - 86400, Text: "done with it"}
+	shut.Redactions = []kernel.Redaction{{Event: "aaaaaaaaaaaaaaaaaaaa", By: "desk@casey", At: now - 7200}}
 	other := openTask("other", now, 0, "")
 	other.Objective = "q"
-	other.Redactions = []kernel.Redaction{{Event: "eeeeeeeeeeeeeeeeeeee", By: "desk@justin", At: now - 3600}}
-	mine := func(agent string, at int64) bool { return agent == "justin" || agent == "desk@justin" }
-	got := Open(openState(open, shut, other), "p", "justin", 3, mine, now, OpenMax).Text
-	a := strings.Index(got, "shut · text erased by desk@justin 2026-12-18 from event aaaaaaaaaaaa\n")
-	b := strings.Index(got, "t1 · text erased by desk@justin 2026-12-18 from event bbbbbbbbbbbb\n")
+	other.Redactions = []kernel.Redaction{{Event: "eeeeeeeeeeeeeeeeeeee", By: "desk@casey", At: now - 3600}}
+	mine := func(agent string, at int64) bool { return agent == "casey" || agent == "desk@casey" }
+	got := Open(openState(open, shut, other), "p", "casey", 3, mine, now, OpenMax).Text
+	a := strings.Index(got, "shut · text erased by desk@casey 2026-12-18 from event aaaaaaaaaaaa\n")
+	b := strings.Index(got, "t1 · text erased by desk@casey 2026-12-18 from event bbbbbbbbbbbb\n")
 	if !strings.Contains(got, ", 2 erased by others\n") || a < 0 || b < a {
 		t.Fatalf("%s", got)
 	}

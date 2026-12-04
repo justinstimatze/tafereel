@@ -31,7 +31,7 @@ func TestReadyOnAReadyTaskAndALostClaimNameTheRealCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = gb.Claim(b, "audit", 600, 31)
-	if !errors.Is(err, kernel.ErrNotReady) || !strings.Contains(err.Error(), "claimed by a@justin") {
+	if !errors.Is(err, kernel.ErrNotReady) || !strings.Contains(err.Error(), "claimed by a@casey") {
 		t.Fatalf("a claim lost to another clone: %v", err)
 	}
 }

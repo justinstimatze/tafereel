@@ -21,7 +21,7 @@ func TestAClaimByIdIsRefusedForATaskHeldForSomeoneElse(t *testing.T) {
 	}
 	_, k1, _ := ed25519.GenerateKey(rand.Reader)
 	_, k2, _ := ed25519.GenerateKey(rand.Reader)
-	w1, w2 := kernel.Signer{Agent: "w1@justin", Key: k1}, kernel.Signer{Agent: "w2@justin", Key: k2}
+	w1, w2 := kernel.Signer{Agent: "w1@casey", Key: k1}, kernel.Signer{Agent: "w2@casey", Key: k2}
 	keys := kernel.Keys{w1.Agent: k1.Public().(ed25519.PublicKey), w2.Agent: k2.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)
@@ -31,7 +31,7 @@ func TestAClaimByIdIsRefusedForATaskHeldForSomeoneElse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := g.Append(w1, kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{"delegate": "w2@justin"}}); err != nil {
+	if _, err := g.Append(w1, kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{"delegate": "w2@casey"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"t1", "t2"} {
@@ -40,7 +40,7 @@ func TestAClaimByIdIsRefusedForATaskHeldForSomeoneElse(t *testing.T) {
 		}
 	}
 	_, err := g.Claim(w1, "t1", 60, 110)
-	if err == nil || !strings.Contains(err.Error(), "delegated to w2@justin") {
+	if err == nil || !strings.Contains(err.Error(), "delegated to w2@casey") {
 		t.Fatalf("w1 claimed w2's task: %v", err)
 	}
 	if l, err := g.Next(w1, kernel.Pick{}, 60, 110); err != nil || l.Task != "t2" {
@@ -64,7 +64,7 @@ func TestAReleaseTakesTheHandoffTheHolderAlreadyWrote(t *testing.T) {
 	}
 	_, k1, _ := ed25519.GenerateKey(rand.Reader)
 	_, k2, _ := ed25519.GenerateKey(rand.Reader)
-	w1, w2 := kernel.Signer{Agent: "w1@justin", Key: k1}, kernel.Signer{Agent: "w2@justin", Key: k2}
+	w1, w2 := kernel.Signer{Agent: "w1@casey", Key: k1}, kernel.Signer{Agent: "w2@casey", Key: k2}
 	keys := kernel.Keys{w1.Agent: k1.Public().(ed25519.PublicKey), w2.Agent: k2.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)
@@ -107,7 +107,7 @@ func TestARetriedReleaseWritesItsHandoffOnce(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	_, k1, _ := ed25519.GenerateKey(rand.Reader)
-	w1 := kernel.Signer{Agent: "w1@justin", Key: k1}
+	w1 := kernel.Signer{Agent: "w1@casey", Key: k1}
 	keys := kernel.Keys{w1.Agent: k1.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)

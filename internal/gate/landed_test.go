@@ -45,12 +45,12 @@ func TestATaskMovesToMergedOnceItsCitedCommitIsOnMainAndEveryLineIsTicked(t *tes
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
 	_, wk, _ := ed25519.GenerateKey(rand.Reader)
 	_, ok, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: pk}
-	w := kernel.Signer{Agent: "w1@justin", Key: wk}
-	o := kernel.Signer{Agent: "o1@justin", Key: ok}
+	person := kernel.Signer{Agent: "casey", Key: pk}
+	w := kernel.Signer{Agent: "w1@casey", Key: wk}
+	o := kernel.Signer{Agent: "o1@casey", Key: ok}
 	root := pk.Public().(ed25519.PublicKey)
 	roles := []string{kernel.RolePlanner, kernel.RoleWorker}
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
 			w.Agent: {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: roles},
 			o.Agent: {Key: sshsig.AuthorizedKey(ok.Public().(ed25519.PublicKey)), Roles: roles}},

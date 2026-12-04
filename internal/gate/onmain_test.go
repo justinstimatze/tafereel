@@ -36,7 +36,7 @@ func TestDoneWaitsUntilEveryCitedCommitIsOnMain(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	_, k, _ := ed25519.GenerateKey(rand.Reader)
-	w := kernel.Signer{Agent: "w1@justin", Key: k}
+	w := kernel.Signer{Agent: "w1@casey", Key: k}
 	keys := kernel.Keys{w.Agent: k.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)
@@ -107,7 +107,7 @@ func TestDoneWaitsForACommitCitedOnlyInTheDoneWhen(t *testing.T) {
 		t.Fatalf("%v %s", err, out)
 	}
 	_, k, _ := ed25519.GenerateKey(rand.Reader)
-	w := kernel.Signer{Agent: "w1@justin", Key: k}
+	w := kernel.Signer{Agent: "w1@casey", Key: k}
 	keys := kernel.Keys{w.Agent: k.Public().(ed25519.PublicKey)}
 	r := kernel.OpenRepo(dir)
 	rd := kernel.NewReader(r, keys)

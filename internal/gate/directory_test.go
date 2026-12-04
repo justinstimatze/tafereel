@@ -25,13 +25,13 @@ func directoryGate(t *testing.T, now int64) (Gate, kernel.Signer, kernel.Signer)
 	_, bk, _ := ed25519.GenerateKey(rand.Reader)
 	root := pk.Public().(ed25519.PublicKey)
 	key := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
-			"w1@justin":     {Key: key(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
-			"bridge@justin": {Key: key(bk), Roles: []string{kernel.RoleDirectory}},
+			"w1@casey":     {Key: key(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
+			"bridge@casey": {Key: key(bk), Roles: []string{kernel.RoleDirectory}},
 		},
 		Members: map[string]kernel.Member{"ana": {Name: "Ana"}}}
-	if _, err := r.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, []ed25519.PublicKey{root}, 10); err != nil {
+	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy([]ed25519.PublicKey{root})
@@ -41,7 +41,7 @@ func directoryGate(t *testing.T, now int64) (Gate, kernel.Signer, kernel.Signer)
 	rd := kernel.NewReader(r, pol)
 	g := Gate{Repo: r, Auth: pol, Now: func() int64 { return now },
 		Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	return g, kernel.Signer{Agent: "w1@justin", Key: wk}, kernel.Signer{Agent: "bridge@justin", Key: bk}
+	return g, kernel.Signer{Agent: "w1@casey", Key: wk}, kernel.Signer{Agent: "bridge@casey", Key: bk}
 }
 
 // Someone in the directory may be mentioned with no change to the policy;
@@ -95,7 +95,7 @@ func TestAnUnknownMentionIsRefusedWithTheNearestEntriesAndTheDirectorysAge(t *te
 	if err == nil {
 		t.Fatal("an unknown mention was written")
 	}
-	for _, want := range []string{`"rbin"`, "synced 2h ago by bridge@justin", "nearest: robin (Robin Example)", "tafereel directory sync"} {
+	for _, want := range []string{`"rbin"`, "synced 2h ago by bridge@casey", "nearest: robin (Robin Example)", "tafereel directory sync"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal lacks %q: %v", want, err)
 		}

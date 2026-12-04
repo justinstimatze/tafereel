@@ -15,11 +15,11 @@ func memberDoc(t *testing.T) PolicyDoc {
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
 	_, ak, _ := ed25519.GenerateKey(rand.Reader)
 	return PolicyDoc{V: 1,
-		People: map[string]string{"justin": sshsig.AuthorizedKey(pk.Public().(ed25519.PublicKey))},
-		Agents: map[string]Delegation{"ada@justin": {Key: sshsig.AuthorizedKey(ak.Public().(ed25519.PublicKey)), Roles: []string{RoleWorker}, Aliases: []string{AliasOf("Ada")}}},
+		People: map[string]string{"casey": sshsig.AuthorizedKey(pk.Public().(ed25519.PublicKey))},
+		Agents: map[string]Delegation{"ada@casey": {Key: sshsig.AuthorizedKey(ak.Public().(ed25519.PublicKey)), Roles: []string{RoleWorker}, Aliases: []string{AliasOf("Ada")}}},
 		Members: map[string]Member{
 			"octocat": {Name: "Mona Octocat", Aliases: []string{AliasOf("mona@example.org")}},
-			"justin":  {Name: "Justin", Aliases: []string{AliasOf("justin@example.org")}},
+			"casey":  {Name: "Justin", Aliases: []string{AliasOf("casey@example.org")}},
 		}}
 }
 
@@ -31,7 +31,7 @@ func TestAMemberIsKnownWithoutAKey(t *testing.T) {
 	if err := d.validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"octocat", "justin", "ada@justin"} {
+	for _, id := range []string{"octocat", "casey", "ada@casey"} {
 		if !d.Known(id) {
 			t.Errorf("%s not known", id)
 		}
@@ -42,7 +42,7 @@ func TestAMemberIsKnownWithoutAKey(t *testing.T) {
 	if got := d.ByAlias("", " MONA@example.org "); got != "octocat" {
 		t.Errorf("by email %q", got)
 	}
-	if got := d.ByAlias("nobody@example.org", "ada"); got != "ada@justin" {
+	if got := d.ByAlias("nobody@example.org", "ada"); got != "ada@casey" {
 		t.Errorf("an agent by name, after an email that names no one: %q", got)
 	}
 	if got := d.ByAlias("nobody@example.org"); got != "" {

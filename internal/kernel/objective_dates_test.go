@@ -11,7 +11,7 @@ func TestAnObjectiveCarriesATargetDateAndMilestonesAndRefusesMalformedOnes(t *te
 	f := newFleet(t, nil)
 	pol := f.policy(t)
 	ms := []Milestone{{Name: "Beta", Date: "2027-01-15"}, {Name: "GA", Date: "2027-03-01"}, {Name: "Later"}}
-	if _, err := f.r.WriteObjective(f.people["justin"], "ship", Objective{V: 1, Title: "ship it", Target: "2027-03-31", Milestones: ms}, pol, 20); err != nil {
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", Objective{V: 1, Title: "ship it", Target: "2027-03-31", Milestones: ms}, pol, 20); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.r.Objectives(pol)
@@ -30,7 +30,7 @@ func TestAnObjectiveCarriesATargetDateAndMilestonesAndRefusesMalformedOnes(t *te
 		{Objective{V: 1, Title: "x", Milestones: []Milestone{{Name: "Beta"}, {Name: "beta"}}}, "named twice"},
 		{Objective{V: 1, Title: "x", Milestones: []Milestone{{Name: " "}}}, "a name of 1 to 200 bytes"},
 	} {
-		if _, err := f.r.WriteObjective(f.people["justin"], "bad", c.o, pol, 21); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := f.r.WriteObjective(f.people["casey"], "bad", c.o, pol, 21); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%+v: %v, want %q", c.o, err, c.want)
 		}
 	}

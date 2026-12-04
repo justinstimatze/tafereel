@@ -71,18 +71,18 @@ func setNow(t *testing.T, at int64) {
 // has it dropped and named, and so does a second one built on the first to
 // step back again; the honest events either side of them count.
 func TestAnEventDatedBeforeAnEarlierEventInItsLaneIsDroppedAndNamed(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w@casey": {RoleWorker}})
 	p, r, A := f.policy(t), f.r, f.agents
 	setNow(t, 5000)
-	mustAppend(t, r, A["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "honest", Ref: "run:1"}, 1000)
+	mustAppend(t, r, A["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "honest", Ref: "run:1"}, 1000)
 	// A writer through tafereel never dates before its lane's tip: a clock
 	// that went back signs the tip's date.
-	mustAppend(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "slow clock", Ref: "run:2"}, 90)
+	mustAppend(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "slow clock", Ref: "run:2"}, 90)
 	rds := readers(t, r, p)
-	forgeLane(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "backdated", Ref: "run:3"}, 100)
-	forgeLane(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "backdated again", Ref: "run:4"}, 100)
-	forgeLane(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "later", Ref: "run:5"}, 1001)
+	forgeLane(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "backdated", Ref: "run:3"}, 100)
+	forgeLane(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "backdated again", Ref: "run:4"}, 100)
+	forgeLane(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "later", Ref: "run:5"}, 1001)
 	for _, rd := range append(rds, NewReader(r, p)) {
 		st, dropped, err := rd.Read()
 		if err != nil {
@@ -112,8 +112,8 @@ func TestAnEventDatedBeforeAnEarlierEventInItsLaneIsDroppedAndNamed(t *testing.T
 // skew; a reader that has already read the workspace then counts it
 // without anything else moving.
 func TestAnEventDatedAheadOfTheReadersClockCountsOnlyOnceThatTimeComes(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}})
-	p, r, plan := f.policy(t), f.r, f.agents["plan@justin"]
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}})
+	p, r, plan := f.policy(t), f.r, f.agents["plan@casey"]
 	setNow(t, 1000)
 	fid := mustAppend(t, r, plan, Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "now"}}, 100)
 	rds := readers(t, r, p)
@@ -158,32 +158,32 @@ func TestAnEventDatedAheadOfTheReadersClockCountsOnlyOnceThatTimeComes(t *testin
 // the tip, nor a merge that brings a backdated commit in from the side
 // moves that cutoff.
 func TestAReapedHoldersEvidenceWrittenAfterTheReapDoesNotCountWhateverItsDate(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w@justin": {RoleWorker}, "r@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w@casey": {RoleWorker}, "r@casey": {RoleWorker}})
 	p, r, A := f.policy(t), f.r, f.agents
 	setNow(t, 5000)
-	mustAppend(t, r, A["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	if err := r.MakeReady(p, A["plan@justin"], "t1", "", 0, 101); err != nil {
+	mustAppend(t, r, A["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	if err := r.MakeReady(p, A["plan@casey"], "t1", "", 0, 101); err != nil {
 		t.Fatal(err)
 	}
-	l, err := r.Claim(A["w@justin"], "t1", 600, 102, p)
+	l, err := r.Claim(A["w@casey"], "t1", 600, 102, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := mustAppend(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "first", Ref: "run:0", Fence: l.Epoch}, 140)
-	tip := mustAppend(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "in time", Ref: "run:1", Fence: l.Epoch}, 150)
+	first := mustAppend(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "first", Ref: "run:0", Fence: l.Epoch}, 140)
+	tip := mustAppend(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "in time", Ref: "run:1", Fence: l.Epoch}, 150)
 	rds := readers(t, r, p)
-	if err := r.Reap(A["r@justin"], "t1", 800, p); err != nil {
+	if err := r.Reap(A["r@casey"], "t1", 800, p); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Retarget(A["plan@justin"], "t1", "", p, 801); err != nil {
+	if err := r.Retarget(A["plan@casey"], "t1", "", p, 801); err != nil {
 		t.Fatal(err)
 	}
-	after := mustAppend(t, r, A["w@justin"], Event{Kind: KindEvidence, Task: "t1", Text: "after the reap", Ref: "run:2", Fence: l.Epoch}, 300)
+	after := mustAppend(t, r, A["w@casey"], Event{Kind: KindEvidence, Task: "t1", Text: "after the reap", Ref: "run:2", Fence: l.Epoch}, 300)
 	// A planner's hand-written reissue naming the later tip.
-	forge(t, r, A["plan@justin"], r.resolve(ReadyPrefix+"t1"), Lease{Task: "t1", State: "ready", EndedBy: "reap", Epoch: 1, Upto: []string{after}}, 802,
+	forge(t, r, A["plan@casey"], r.resolve(ReadyPrefix+"t1"), Lease{Task: "t1", State: "ready", EndedBy: "reap", Epoch: 1, Upto: []string{after}}, 802,
 		map[string]string{ReadyPrefix + "t1": "marker"})
-	side := forgeOn(t, r, A["w@justin"], first, Event{Kind: KindEvidence, Task: "t1", Text: "from the side", Ref: "run:3", Fence: l.Epoch}, 145)
-	forgeOn(t, r, A["w@justin"], after+"\nparent "+side,
+	side := forgeOn(t, r, A["w@casey"], first, Event{Kind: KindEvidence, Task: "t1", Text: "from the side", Ref: "run:3", Fence: l.Epoch}, 145)
+	forgeOn(t, r, A["w@casey"], after+"\nparent "+side,
 		Event{Kind: KindComment, Task: "t1", Text: "merged"}, 900)
 	_ = tip
 	for _, rd := range rds { // the side commit moved the lane for a moment: read past that
@@ -205,25 +205,25 @@ func TestAReapedHoldersEvidenceWrittenAfterTheReapDoesNotCountWhateverItsDate(t 
 // A retired agent's events after the lane tips its retirement named do not
 // count, even dated before the retirement; what it wrote before them does.
 func TestARetiredAgentsEventsAfterItsCutoffDoNotCountWhateverTheirDate(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w@casey": {RoleWorker}})
 	r, A := f.r, f.agents
 	setNow(t, 5000)
-	mustAppend(t, r, A["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, r, A["w@justin"], Event{Kind: KindComment, Task: "t1", Text: "before"}, 200)
+	mustAppend(t, r, A["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, r, A["w@casey"], Event{Kind: KindComment, Task: "t1", Text: "before"}, 200)
 	rds := readers(t, r, f.policy(t))
 	doc := f.policy(t).Doc
-	d := doc.Agents["w@justin"]
-	upto, err := r.LaneTips("w@justin")
+	d := doc.Agents["w@casey"]
+	upto, err := r.LaneTips("w@casey")
 	if err != nil {
 		t.Fatal(err)
 	}
 	d.RetiredAt, d.RetiredUpto = 1000, upto
-	doc.Agents["w@justin"] = d
-	if _, err := r.WritePolicy(f.people["justin"], doc, f.roots, 1000); err != nil {
+	doc.Agents["w@casey"] = d
+	if _, err := r.WritePolicy(f.people["casey"], doc, f.roots, 1000); err != nil {
 		t.Fatal(err)
 	}
 	p := f.policy(t)
-	mustAppend(t, r, A["w@justin"], Event{Kind: KindComment, Task: "t1", Text: "after, dated before"}, 300)
+	mustAppend(t, r, A["w@casey"], Event{Kind: KindComment, Task: "t1", Text: "after, dated before"}, 300)
 	for _, rd := range append(rds, NewReader(r, p)) {
 		rd.Keys = p
 		st, _, err := rd.Read()
@@ -236,7 +236,7 @@ func TestARetiredAgentsEventsAfterItsCutoffDoNotCountWhateverTheirDate(t *testin
 		}
 		var named bool
 		for _, o := range st.Orphans {
-			named = named || o.Reason == "written after w@justin was retired"
+			named = named || o.Reason == "written after w@casey was retired"
 		}
 		if strings.Join(texts, ",") != "before" || !named {
 			t.Fatalf("slim %v: comments %q, orphans %+v", rd.Slim, texts, st.Orphans)

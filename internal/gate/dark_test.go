@@ -26,10 +26,10 @@ func TestADarkTaskIsNotDoneUntilEvidenceShowsTheFlagOn(t *testing.T) {
 	r := kernel.OpenRepo(dir)
 	_, pk, _ := ed25519.GenerateKey(rand.Reader)
 	_, wk, _ := ed25519.GenerateKey(rand.Reader)
-	person := kernel.Signer{Agent: "justin", Key: pk}
-	w := kernel.Signer{Agent: "w1@justin", Key: wk}
+	person := kernel.Signer{Agent: "casey", Key: pk}
+	w := kernel.Signer{Agent: "w1@casey", Key: wk}
 	root := pk.Public().(ed25519.PublicKey)
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{w.Agent: {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)),
 			Roles: []string{kernel.RolePlanner, kernel.RoleWorker, kernel.RoleVerifier}}},
 		Statuses: []kernel.StatusDef{

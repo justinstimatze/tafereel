@@ -32,13 +32,13 @@ func TestABotPlannersReadiesAreCappedInPriorityAndPerDay(t *testing.T) {
 	roots := []ed25519.PublicKey{root, aroot}
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
 	three := 3
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root), "ana": sshsig.AuthorizedKey(aroot)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root), "ana": sshsig.AuthorizedKey(aroot)},
 		Agents: map[string]kernel.Delegation{
-			"bot@justin":  {Key: pub(bk), Roles: []string{kernel.RolePlanner}, MaxPriority: &three, ReadiesPerDay: 2},
-			"desk@justin": {Key: pub(hk), Roles: []string{kernel.RolePlanner}},
+			"bot@casey":  {Key: pub(bk), Roles: []string{kernel.RolePlanner}, MaxPriority: &three, ReadiesPerDay: 2},
+			"desk@casey": {Key: pub(hk), Roles: []string{kernel.RolePlanner}},
 		}}
-	justin := kernel.Signer{Agent: "justin", Key: pk}
-	if _, err := r.WritePolicy(justin, doc, roots, 10); err != nil {
+	casey := kernel.Signer{Agent: "casey", Key: pk}
+	if _, err := r.WritePolicy(casey, doc, roots, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy(roots)
@@ -49,7 +49,7 @@ func TestABotPlannersReadiesAreCappedInPriorityAndPerDay(t *testing.T) {
 	day := int64(20789 * 86400) // 2026-12-02
 	g := Gate{Repo: r, Auth: pol, Now: func() int64 { return day + 100 },
 		Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	bot, desk := kernel.Signer{Agent: "bot@justin", Key: bk}, kernel.Signer{Agent: "desk@justin", Key: hk}
+	bot, desk := kernel.Signer{Agent: "bot@casey", Key: bk}, kernel.Signer{Agent: "desk@casey", Key: hk}
 	for _, id := range []string{"t1", "t2", "t3", "t4", "t5"} {
 		if _, err := g.Append(desk, file(id, "")); err != nil {
 			t.Fatal(err)
@@ -108,14 +108,14 @@ func TestABotPlannersReadiesAreCappedInPriorityAndPerDay(t *testing.T) {
 	}
 
 	four := 4
-	d := doc.Agents["bot@justin"]
+	d := doc.Agents["bot@casey"]
 	d.MaxPriority = &four
-	doc.Agents["bot@justin"] = d
+	doc.Agents["bot@casey"] = d
 	if _, err := r.WritePolicy(kernel.Signer{Agent: "ana", Key: ak}, doc, roots, 20); err == nil {
 		t.Fatal("another person raised the bot's cap")
 	}
 	d.MaxPriority, d.ReadiesPerDay = &three, 9
-	doc.Agents["bot@justin"] = d
+	doc.Agents["bot@casey"] = d
 	if _, err := r.WritePolicy(kernel.Signer{Agent: "ana", Key: ak}, doc, roots, 20); err == nil {
 		t.Fatal("another person changed the bot's readies a day")
 	}

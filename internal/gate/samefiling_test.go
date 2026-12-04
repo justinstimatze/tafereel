@@ -28,7 +28,7 @@ func TestASameIdFilingFromAnotherCloneIsRefusedNamingTheWinner(t *testing.T) {
 	}
 	_, err := gb.Append(b, spec("Log sign-ins from b"))
 	var refused *kernel.Refusal
-	if !errors.As(err, &refused) || !errors.Is(err, kernel.ErrBadFiling) || !strings.Contains(err.Error(), "already filed by a@justin") {
+	if !errors.As(err, &refused) || !errors.Is(err, kernel.ErrBadFiling) || !strings.Contains(err.Error(), "already filed by a@casey") {
 		t.Fatalf("b's same-id filing: %v", err)
 	}
 	if err := ra.ReserveTask(a, "login-audit", 30, ga.Auth); err != nil {
@@ -52,8 +52,8 @@ func TestASameIdFilingFromAnotherCloneIsRefusedNamingTheWinner(t *testing.T) {
 	}
 }
 
-// twoClones is an origin and two clones of it, a@justin working on the first
-// and b@justin on the second, both planners and workers under one policy.
+// twoClones is an origin and two clones of it, a@casey working on the first
+// and b@casey on the second, both planners and workers under one policy.
 func twoClones(t *testing.T) (ga, gb Gate, a, b kernel.Signer) {
 	t.Helper()
 	root := t.TempDir()
@@ -76,13 +76,13 @@ func twoClones(t *testing.T) (ga, gb Gate, a, b kernel.Signer) {
 	rootKey := []ed25519.PublicKey{pk.Public().(ed25519.PublicKey)}
 	signers := map[string]kernel.Signer{}
 	agents := map[string]kernel.Delegation{}
-	for _, name := range []string{"a@justin", "b@justin"} {
+	for _, name := range []string{"a@casey", "b@casey"} {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
 		signers[name] = kernel.Signer{Agent: name, Key: k}
 		agents[name] = kernel.Delegation{Key: sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}}
 	}
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(rootKey[0])}, Agents: agents}
-	if _, err := ra.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, rootKey, 10); err != nil {
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(rootKey[0])}, Agents: agents}
+	if _, err := ra.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, rootKey, 10); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := rb.Sync(); err != nil {
@@ -96,5 +96,5 @@ func twoClones(t *testing.T) (ga, gb Gate, a, b kernel.Signer) {
 		rd := kernel.NewReader(r, pol)
 		return Gate{Repo: r, Auth: pol, Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
 	}
-	return gate(ra), gate(rb), signers["a@justin"], signers["b@justin"]
+	return gate(ra), gate(rb), signers["a@casey"], signers["b@casey"]
 }

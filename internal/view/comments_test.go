@@ -11,7 +11,7 @@ import (
 func commented(n int, text string) []kernel.Recorded {
 	evs := fixture()
 	for i := 1; i <= n; i++ {
-		evs = append(evs, ev("comment", "justin", int64(300+i), kernel.Event{Text: fmt.Sprintf("c%d %s", i, text)}))
+		evs = append(evs, ev("comment", "casey", int64(300+i), kernel.Event{Text: fmt.Sprintf("c%d %s", i, text)}))
 	}
 	return evs
 }
@@ -22,13 +22,13 @@ func commented(n int, text string) []kernel.Recorded {
 func TestBriefShowsTheNewestCommentsAndCountsTheRest(t *testing.T) {
 	evs := commented(5, "ship it Friday")
 	first := evs[len(evs)-5].ID
-	reply := ev("comment", "w1", 400, kernel.Event{Text: "will do", Mentions: []string{"justin"}, ReplyTo: first})
+	reply := ev("comment", "w1", 400, kernel.Event{Text: "will do", Mentions: []string{"casey"}, ReplyTo: first})
 	task := kernel.Fold(append(evs, reply)).Tasks["t1"]
 	r := Brief(task, nil, BriefMax)
 	if len(task.Comments) != 6 || len(r.Text) > BriefMax {
 		t.Fatalf("%d comments, brief %d bytes", len(task.Comments), len(r.Text))
 	}
-	for _, want := range []string{"c5 ship it Friday", "c4 ship it Friday", "will do", " @justin re " + first} {
+	for _, want := range []string{"c5 ship it Friday", "c4 ship it Friday", "will do", " @casey re " + first} {
 		if !strings.Contains(r.Text, want) {
 			t.Errorf("brief lacks %q:\n%s", want, r.Text)
 		}
@@ -85,7 +85,7 @@ func TestDiffShowsACommentWrittenSinceTheLastRead(t *testing.T) {
 	if r := Diff(before, lease, &cur, DiffMax); r.Text != "" {
 		t.Fatalf("an unchanged task has a diff: %q", r.Text)
 	}
-	after := kernel.Fold(append(fixture(), ev("comment", "justin", 500, kernel.Event{Text: "hold the release"}))).Tasks["t1"]
+	after := kernel.Fold(append(fixture(), ev("comment", "casey", 500, kernel.Event{Text: "hold the release"}))).Tasks["t1"]
 	r := Diff(after, lease, &cur, DiffMax)
 	if !strings.Contains(r.Text, "new comment") || !strings.Contains(r.Text, "hold the release") {
 		t.Fatalf("diff:\n%s", r.Text)
@@ -101,7 +101,7 @@ func TestDiffShowsACommentWrittenSinceTheLastRead(t *testing.T) {
 func TestExportCarriesCommentsInFullAndACountInSummary(t *testing.T) {
 	st := kernel.Fold(commented(4, "note"))
 	full := ExportOf(st, nil, nil, Filter{Tasks: []string{"t1"}}).Tasks[0]
-	if len(full.Comments) != 4 || full.Comments[0].By != "justin" || full.Counts.Comments != 4 {
+	if len(full.Comments) != 4 || full.Comments[0].By != "casey" || full.Counts.Comments != 4 {
 		t.Fatalf("full %+v counts %+v", full.Comments, full.Counts)
 	}
 	sum := ExportOf(st, nil, nil, Filter{Tasks: []string{"t1"}, Detail: Summary}).Tasks[0]
@@ -119,20 +119,20 @@ func TestExportCarriesCommentsInFullAndACountInSummary(t *testing.T) {
 // evidence by an agent (not the newest copy), the latest handoff and the
 // newest comments; the copies are what yields to the cap.
 func TestBriefShowsAgentsWorkBeforeImportedCopies(t *testing.T) {
-	task := &kernel.Task{ID: "t1", FiledBy: "linear@justin", Sections: map[string]*kernel.Section{
-		"spec":   {Current: kernel.Version{Text: "s", By: "linear@justin"}},
-		"source": {Current: kernel.Version{Text: "linear ACME-1", By: "linear@justin"}},
+	task := &kernel.Task{ID: "t1", FiledBy: "linear@casey", Sections: map[string]*kernel.Section{
+		"spec":   {Current: kernel.Version{Text: "s", By: "linear@casey"}},
+		"source": {Current: kernel.Version{Text: "linear ACME-1", By: "linear@casey"}},
 	}}
 	for i := range 19 {
-		task.Evidence = append(task.Evidence, kernel.Entry{ID: fmt.Sprintf("e%02d", i), By: "linear@justin", Text: strings.Repeat("copied from Linear ", 30)})
+		task.Evidence = append(task.Evidence, kernel.Entry{ID: fmt.Sprintf("e%02d", i), By: "linear@casey", Text: strings.Repeat("copied from Linear ", 30)})
 		if i == 5 {
-			task.Evidence = append(task.Evidence, kernel.Entry{ID: "mine", By: "w1@justin", Text: "the test run passed"})
+			task.Evidence = append(task.Evidence, kernel.Entry{ID: "mine", By: "w1@casey", Text: "the test run passed"})
 		}
 	}
-	task.Handoffs = []kernel.Entry{{ID: "h1", By: "w1@justin", Text: "blocked on Q1"}}
-	task.Comments = []kernel.Comment{{ID: "c1", By: "w1@justin", Text: "a short note for justin"}}
+	task.Handoffs = []kernel.Entry{{ID: "h1", By: "w1@casey", Text: "blocked on Q1"}}
+	task.Comments = []kernel.Comment{{ID: "c1", By: "w1@casey", Text: "a short note for casey"}}
 	r := Brief(task, nil, BriefMax)
-	for _, want := range []string{"a short note for justin", "the test run passed", "blocked on Q1"} {
+	for _, want := range []string{"a short note for casey", "the test run passed", "blocked on Q1"} {
 		if !strings.Contains(r.Text, want) {
 			t.Fatalf("brief lost %q:\n%s", want, r.Text)
 		}

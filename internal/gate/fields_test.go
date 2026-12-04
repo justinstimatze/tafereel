@@ -50,12 +50,12 @@ func TestAFieldsWriteSaysTheFieldsItLeaves(t *testing.T) {
 	if _, err := g.Append(s, kernel.Event{Kind: kernel.KindFields, Task: "t3", Set: map[string]string{"priority": "high"}, Add: map[string][]string{"labels": {"bug", "ui"}}}); err != nil {
 		t.Fatal(err)
 	}
-	w, err := g.Append(s, kernel.Event{Kind: kernel.KindFields, Task: "t3", Set: map[string]string{"cycle": "10", "assignee": "justin"}, Remove: map[string][]string{"labels": {"ui"}}})
+	w, err := g.Append(s, kernel.Event{Kind: kernel.KindFields, Task: "t3", Set: map[string]string{"cycle": "10", "assignee": "casey"}, Remove: map[string][]string{"labels": {"ui"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	note := strings.Join(w.Notes, "; ")
-	if want := "fields now: assignee justin · cycle 10 · priority high · labels bug"; !strings.Contains(note, want) {
+	if want := "fields now: assignee casey · cycle 10 · priority high · labels bug"; !strings.Contains(note, want) {
 		t.Fatalf("note %q does not say %q", note, want)
 	}
 	w, err = g.Append(s, kernel.Event{Kind: kernel.KindFields, Task: "t3", Set: map[string]string{"cycle": "", "assignee": "", "priority": ""}, Remove: map[string][]string{"labels": {"bug"}}, TakeOver: true})

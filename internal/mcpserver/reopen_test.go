@@ -28,10 +28,10 @@ func TestAnAuditorReopensADoneTaskOverMCP(t *testing.T) {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
 		return kernel.Signer{Agent: name, Key: k}
 	}
-	person, w, w2, a := signerOf("justin"), signerOf("w1@justin"), signerOf("w2@justin"), signerOf("audit@justin")
+	person, w, w2, a := signerOf("casey"), signerOf("w1@casey"), signerOf("w2@casey"), signerOf("audit@casey")
 	key := func(s kernel.Signer) string { return sshsig.AuthorizedKey(s.Key.Public().(ed25519.PublicKey)) }
 	root := person.Key.Public().(ed25519.PublicKey)
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": key(person)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": key(person)},
 		Agents: map[string]kernel.Delegation{
 			w.Agent:  {Key: key(w), Roles: []string{kernel.RolePlanner, kernel.RoleWorker, kernel.RoleVerifier}},
 			w2.Agent: {Key: key(w2), Roles: []string{kernel.RoleWorker}},
@@ -77,7 +77,7 @@ func TestAnAuditorReopensADoneTaskOverMCP(t *testing.T) {
 	if res := call(t, ws, "tafereel_verify", map[string]any{}); res.IsError {
 		t.Fatal(body(res))
 	}
-	if b := body(call(t, as, "tafereel_audit", map[string]any{})); !strings.Contains(b, "t1 verified by w1@justin") {
+	if b := body(call(t, as, "tafereel_audit", map[string]any{})); !strings.Contains(b, "t1 verified by w1@casey") {
 		t.Fatalf("the audit, on its default window, did not draw t1:\n%s", b)
 	}
 	if b := body(call(t, ws, "tafereel_audit", map[string]any{})); strings.Contains(b, "t1") {

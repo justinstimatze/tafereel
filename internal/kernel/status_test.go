@@ -87,16 +87,16 @@ func TestAWorkflowWithABadStatusIsRefused(t *testing.T) {
 
 // A workspace's own workflow replaces the default, read from its policy.
 func TestAWorkspaceNamesItsOwnWorkflow(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w1@justin": {RoleWorker}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
 	doc := f.policy(t).Doc
 	doc.Statuses = []StatusDef{{Name: "Todo", Stage: StageOpen}, {Name: "Verify", Stage: StageActive}, {Name: "Done", Stage: StageDone}}
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 20); err != nil {
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 20); err != nil {
 		t.Fatal(err)
 	}
 	p := f.policy(t)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, f.r, f.agents["w1@justin"], Event{Kind: KindStatus, Task: "t1", Status: "In Review"}, 101)
-	mustAppend(t, f.r, f.agents["w1@justin"], Event{Kind: KindStatus, Task: "t1", Status: "verify"}, 102)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, f.r, f.agents["w1@casey"], Event{Kind: KindStatus, Task: "t1", Status: "In Review"}, 101)
+	mustAppend(t, f.r, f.agents["w1@casey"], Event{Kind: KindStatus, Task: "t1", Status: "verify"}, 102)
 	st := stateOf(t, f.r, p)
 	if got := st.Tasks["t1"].Status; got != "Verify" {
 		t.Fatalf("status %q under the workspace's workflow, want Verify; orphans %v", got, st.Orphans)
@@ -124,13 +124,13 @@ var machine = []StatusDef{
 
 func machineFleet(t *testing.T) (*fleet, *Policy) {
 	t.Helper()
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w1@justin": {RoleWorker}, "v1@justin": {RoleVerifier}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w1@casey": {RoleWorker}, "v1@casey": {RoleVerifier}})
 	doc := f.policy(t).Doc
 	doc.Statuses = machine
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 20); err != nil {
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 20); err != nil {
 		t.Fatal(err)
 	}
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t1",
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t1",
 		Sections: map[string]string{"spec": "s", "done-when": "- [x] shipped · pr:1"}}, 100)
 	return f, f.policy(t)
 }
@@ -138,15 +138,15 @@ func machineFleet(t *testing.T) (*fleet, *Policy) {
 // Loading or changing a workflow never rewrites moves made before it: a
 // skipped step written while the workflow had no exits still stands.
 func TestChangingTheWorkflowNeverRewritesPastMoves(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "w1@justin": {RoleWorker}})
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, f.r, f.agents["w1@justin"], Event{Kind: KindStatus, Task: "t1", Status: "Verify"}, 101)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t2", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, f.r, f.agents["w1@justin"], Event{Kind: KindStatus, Task: "t2", Status: "Verify"}, 101)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindClose, Task: "t2", Outcome: "wontdo", Text: "dropped"}, 102)
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, f.r, f.agents["w1@casey"], Event{Kind: KindStatus, Task: "t1", Status: "Verify"}, 101)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t2", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, f.r, f.agents["w1@casey"], Event{Kind: KindStatus, Task: "t2", Status: "Verify"}, 101)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindClose, Task: "t2", Outcome: "wontdo", Text: "dropped"}, 102)
 	doc := f.policy(t).Doc
 	doc.Statuses = machine
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 103); err != nil {
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 103); err != nil {
 		t.Fatal(err)
 	}
 	st := stateOf(t, f.r, f.policy(t))
@@ -161,7 +161,7 @@ func TestChangingTheWorkflowNeverRewritesPastMoves(t *testing.T) {
 // status names pass, and a Done recorded before a machine keeps counting.
 func TestDoneAndCloseFollowTheMachine(t *testing.T) {
 	f, p := machineFleet(t)
-	w, v := f.agents["w1@justin"], f.agents["v1@justin"]
+	w, v := f.agents["w1@casey"], f.agents["v1@casey"]
 	read := func() *State { return stateOf(t, f.r, p) }
 	if err := f.r.Verify(v, "t1", read(), 101, p); err == nil || !strings.Contains(err.Error(), "no move from Todo") {
 		t.Fatalf("Done straight from Todo: %v", err)
@@ -171,7 +171,7 @@ func TestDoneAndCloseFollowTheMachine(t *testing.T) {
 	if err := f.r.Verify(w, "t1", read(), 104, p); err == nil || !strings.Contains(err.Error(), "CLOSE needs one of verifier") {
 		t.Fatalf("a worker took Verify to Done: %v", err)
 	}
-	if err := f.r.Close(f.agents["plan@justin"], "t1", "wontdo", "not now", p, 105); err == nil || !strings.Contains(err.Error(), "no move from Verify") {
+	if err := f.r.Close(f.agents["plan@casey"], "t1", "wontdo", "not now", p, 105); err == nil || !strings.Contains(err.Error(), "no move from Verify") {
 		t.Fatalf("canceled from Verify: %v", err)
 	}
 	if err := f.r.Verify(v, "t1", read(), 106, p); err != nil {
@@ -180,38 +180,38 @@ func TestDoneAndCloseFollowTheMachine(t *testing.T) {
 	if st := read(); st.Tasks["t1"].Done == nil {
 		t.Fatalf("not done: %s", st.Tasks["t1"].NotDone)
 	}
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t2", Sections: map[string]string{"spec": "s"}}, 107)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindClose, Task: "t2", Outcome: "obsolete", Text: "gone"}, 108)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t2", Sections: map[string]string{"spec": "s"}}, 107)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindClose, Task: "t2", Outcome: "obsolete", Text: "gone"}, 108)
 	if st := read(); st.Tasks["t2"].Closed == nil {
 		t.Fatalf("a housekeeping close was refused: %v", st.Orphans)
 	}
 	// From In Progress a cancel is refused (no exit to Canceled), while a
 	// duplicate close, an outcome no status records, goes through.
 	for _, id := range []string{"t4", "t5"} {
-		mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: id, Sections: map[string]string{"spec": "s"}}, 107)
+		mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: id, Sections: map[string]string{"spec": "s"}}, 107)
 		mustAppend(t, f.r, w, Event{Kind: KindStatus, Task: id, Status: "In Progress"}, 108)
 	}
-	if err := f.r.Close(f.agents["plan@justin"], "t4", "wontdo", "no", p, 109); err == nil {
+	if err := f.r.Close(f.agents["plan@casey"], "t4", "wontdo", "no", p, 109); err == nil {
 		t.Fatal("canceled from In Progress")
 	}
-	if err := f.r.Close(f.agents["plan@justin"], "t5", "duplicate", "same as t1", p, 109); err != nil {
+	if err := f.r.Close(f.agents["plan@casey"], "t5", "duplicate", "same as t1", p, 109); err != nil {
 		t.Fatal(err)
 	}
 	if st := read(); st.Tasks["t4"].Closed != nil || st.Tasks["t5"].Closed == nil {
 		t.Fatalf("t4 closed %v (want refused), t5 closed %v (want closed)", st.Tasks["t4"].Closed, st.Tasks["t5"].Closed)
 	}
 	// A Done recorded before the machine keeps counting after it loads.
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t3", Sections: map[string]string{"spec": "s", "done-when": "- [x] a · pr:2"}}, 109)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t3", Sections: map[string]string{"spec": "s", "done-when": "- [x] a · pr:2"}}, 109)
 	doc := p.Doc
 	doc.Statuses = nil
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 110); err != nil {
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 110); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.r.Verify(v, "t3", stateOf(t, f.r, f.policy(t)), 111, f.policy(t)); err != nil {
 		t.Fatal(err)
 	}
 	doc.Statuses = machine
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 112); err != nil {
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 112); err != nil {
 		t.Fatal(err)
 	}
 	if st := stateOf(t, f.r, f.policy(t)); st.Tasks["t3"].Done == nil {

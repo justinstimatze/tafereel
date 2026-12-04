@@ -12,7 +12,7 @@ import (
 )
 
 // redactGate is a workspace with a worker and a personal agent, both
-// justin's.
+// casey's.
 func redactGate(t *testing.T) (g Gate, worker, personal kernel.Signer) {
 	t.Helper()
 	dir := t.TempDir()
@@ -25,12 +25,12 @@ func redactGate(t *testing.T) (g Gate, worker, personal kernel.Signer) {
 	_, mk, _ := ed25519.GenerateKey(rand.Reader)
 	root := pk.Public().(ed25519.PublicKey)
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
-			"w1@justin": {Key: pub(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
-			"me@justin": {Key: pub(mk), Personal: true},
+			"w1@casey": {Key: pub(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}},
+			"me@casey": {Key: pub(mk), Personal: true},
 		}}
-	if _, err := r.WritePolicy(kernel.Signer{Agent: "justin", Key: pk}, doc, []ed25519.PublicKey{root}, 10); err != nil {
+	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy([]ed25519.PublicKey{root})
@@ -39,7 +39,7 @@ func redactGate(t *testing.T) (g Gate, worker, personal kernel.Signer) {
 	}
 	rd := kernel.NewReader(r, pol)
 	g = Gate{Repo: r, Auth: pol, Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	return g, kernel.Signer{Agent: "w1@justin", Key: wk}, kernel.Signer{Agent: "me@justin", Key: mk}
+	return g, kernel.Signer{Agent: "w1@casey", Key: wk}, kernel.Signer{Agent: "me@casey", Key: mk}
 }
 
 // Only a person's own agent may erase text, and a refused redaction says

@@ -35,13 +35,13 @@ func focusOrder(t *testing.T, slim bool) {
 	root := jk.Public().(ed25519.PublicKey)
 	roots := []ed25519.PublicKey{root}
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
-			"p@justin":  {Key: pub(pk), Roles: []string{kernel.RolePlanner}},
-			"w1@justin": {Key: pub(wk), Roles: []string{kernel.RoleWorker}},
+			"p@casey":  {Key: pub(pk), Roles: []string{kernel.RolePlanner}},
+			"w1@casey": {Key: pub(wk), Roles: []string{kernel.RoleWorker}},
 		}}
-	justin := kernel.Signer{Agent: "justin", Key: jk}
-	if _, err := r.WritePolicy(justin, doc, roots, 10); err != nil {
+	casey := kernel.Signer{Agent: "casey", Key: jk}
+	if _, err := r.WritePolicy(casey, doc, roots, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy(roots)
@@ -54,10 +54,10 @@ func focusOrder(t *testing.T, slim bool) {
 	now := day
 	g := Gate{Repo: r, Auth: pol, Now: func() int64 { return now },
 		Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	p, w1 := kernel.Signer{Agent: "p@justin", Key: pk}, kernel.Signer{Agent: "w1@justin", Key: wk}
+	p, w1 := kernel.Signer{Agent: "p@casey", Key: pk}, kernel.Signer{Agent: "w1@casey", Key: wk}
 	rank := func(id string, n int) {
 		t.Helper()
-		if _, err := r.WriteObjective(justin, id, kernel.Objective{V: 1, Title: id, Rank: n}, pol, now); err != nil {
+		if _, err := r.WriteObjective(casey, id, kernel.Objective{V: 1, Title: id, Rank: n}, pol, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -80,7 +80,7 @@ func focusOrder(t *testing.T, slim bool) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := g.Append(p, kernel.Event{Kind: kernel.KindFields, Task: "mine", Set: map[string]string{"delegate": "w1@justin"}}); err != nil {
+	if _, err := g.Append(p, kernel.Event{Kind: kernel.KindFields, Task: "mine", Set: map[string]string{"delegate": "w1@casey"}}); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -105,7 +105,7 @@ func focusOrder(t *testing.T, slim bool) {
 	if want := "[mine launch-old support-urgent support-low launch-new loose side]"; fmt.Sprint(got) != want {
 		t.Fatalf("next took %v, want %v", got, want)
 	}
-	if _, err := r.WriteObjective(justin, "support", kernel.Objective{V: 1, Title: "support", Rank: -1}, pol, now); err == nil {
+	if _, err := r.WriteObjective(casey, "support", kernel.Objective{V: 1, Title: "support", Rank: -1}, pol, now); err == nil {
 		t.Fatal("a negative rank was written")
 	}
 }
@@ -133,14 +133,14 @@ func wipLimit(t *testing.T, slim bool) {
 	root := jk.Public().(ed25519.PublicKey)
 	roots := []ed25519.PublicKey{root}
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"justin": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
-			"p@justin":  {Key: pub(pk), Roles: []string{kernel.RolePlanner}},
-			"w1@justin": {Key: pub(wk), Roles: []string{kernel.RoleWorker}},
-			"w2@justin": {Key: pub(vk), Roles: []string{kernel.RoleWorker}},
+			"p@casey":  {Key: pub(pk), Roles: []string{kernel.RolePlanner}},
+			"w1@casey": {Key: pub(wk), Roles: []string{kernel.RoleWorker}},
+			"w2@casey": {Key: pub(vk), Roles: []string{kernel.RoleWorker}},
 		}}
-	justin := kernel.Signer{Agent: "justin", Key: jk}
-	if _, err := r.WritePolicy(justin, doc, roots, 10); err != nil {
+	casey := kernel.Signer{Agent: "casey", Key: jk}
+	if _, err := r.WritePolicy(casey, doc, roots, 10); err != nil {
 		t.Fatal(err)
 	}
 	pol, err := r.LoadPolicy(roots)
@@ -152,12 +152,12 @@ func wipLimit(t *testing.T, slim bool) {
 	now := int64(20789 * 86400) // 2026-12-02
 	g := Gate{Repo: r, Auth: pol, Now: func() int64 { return now },
 		Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
-	p := kernel.Signer{Agent: "p@justin", Key: pk}
-	w1, w2 := kernel.Signer{Agent: "w1@justin", Key: wk}, kernel.Signer{Agent: "w2@justin", Key: vk}
-	if _, err := r.WriteObjective(justin, "support", kernel.Objective{V: 1, Title: "support", Rank: 1, WIP: 1}, pol, now); err != nil {
+	p := kernel.Signer{Agent: "p@casey", Key: pk}
+	w1, w2 := kernel.Signer{Agent: "w1@casey", Key: wk}, kernel.Signer{Agent: "w2@casey", Key: vk}
+	if _, err := r.WriteObjective(casey, "support", kernel.Objective{V: 1, Title: "support", Rank: 1, WIP: 1}, pol, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.WriteObjective(justin, "launch", kernel.Objective{V: 1, Title: "launch"}, pol, now); err != nil {
+	if _, err := r.WriteObjective(casey, "launch", kernel.Objective{V: 1, Title: "launch"}, pol, now); err != nil {
 		t.Fatal(err)
 	}
 	for i, q := range []struct {
@@ -172,7 +172,7 @@ func wipLimit(t *testing.T, slim bool) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := g.Append(p, kernel.Event{Kind: kernel.KindFields, Task: "support-mine", Set: map[string]string{"delegate": "w1@justin"}}); err != nil {
+	if _, err := g.Append(p, kernel.Event{Kind: kernel.KindFields, Task: "support-mine", Set: map[string]string{"delegate": "w1@casey"}}); err != nil {
 		t.Fatal(err)
 	}
 	take := func(s kernel.Signer) string {
@@ -196,7 +196,7 @@ func wipLimit(t *testing.T, slim bool) {
 	if got := take(w1); got != "support-b" {
 		t.Fatalf("after the leases ran out next took %q, want support-b", got)
 	}
-	if _, err := r.WriteObjective(justin, "support", kernel.Objective{V: 1, Title: "support", WIP: -1}, pol, now); err == nil {
+	if _, err := r.WriteObjective(casey, "support", kernel.Objective{V: 1, Title: "support", WIP: -1}, pol, now); err == nil {
 		t.Fatal("a negative wip was written")
 	}
 }

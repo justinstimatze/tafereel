@@ -14,15 +14,15 @@ func commentEv(id string, at int64, agent, text string, mentions []string, reply
 func TestCommentsFoldOntoTheTaskInOrderWithTheirMentionsAndReplies(t *testing.T) {
 	c1, c2 := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	st := Fold([]Recorded{filed(),
-		commentEv(c1, 2, "justin", "ship it Friday", []string{"w1@justin"}, ""),
-		commentEv(c2, 3, "w1@justin", "will do", nil, c1),
-		commentEv(strings.Repeat("c", 40), 4, "w1@justin", "done early", []string{"justin", "ana"}, c2),
+		commentEv(c1, 2, "casey", "ship it Friday", []string{"w1@casey"}, ""),
+		commentEv(c2, 3, "w1@casey", "will do", nil, c1),
+		commentEv(strings.Repeat("c", 40), 4, "w1@casey", "done early", []string{"casey", "ana"}, c2),
 	})
 	cs := st.Tasks["t1"].Comments
 	if len(cs) != 3 || len(st.Orphans) != 0 {
 		t.Fatalf("comments %+v, orphans %v", cs, st.Orphans)
 	}
-	if cs[0].By != "justin" || cs[0].Text != "ship it Friday" || len(cs[0].Mentions) != 1 || cs[0].Mentions[0] != "w1@justin" || cs[0].ReplyTo != "" {
+	if cs[0].By != "casey" || cs[0].Text != "ship it Friday" || len(cs[0].Mentions) != 1 || cs[0].Mentions[0] != "w1@casey" || cs[0].ReplyTo != "" {
 		t.Fatalf("first %+v", cs[0])
 	}
 	if cs[1].ReplyTo != c1 || cs[2].ReplyTo != c2 || len(cs[2].Mentions) != 2 {
@@ -34,8 +34,8 @@ func TestCommentsFoldOntoTheTaskInOrderWithTheirMentionsAndReplies(t *testing.T)
 // it, whichever id sorts first and whichever order the events arrive in.
 func TestAReplyInTheSameSecondFoldsAfterItsComment(t *testing.T) {
 	c1, reply := strings.Repeat("f", 40), strings.Repeat("1", 40)
-	a := commentEv(c1, 2, "justin", "ship it", nil, "")
-	b := commentEv(reply, 2, "w1@justin", "will do", nil, c1)
+	a := commentEv(c1, 2, "casey", "ship it", nil, "")
+	b := commentEv(reply, 2, "w1@casey", "will do", nil, c1)
 	for _, in := range [][]Recorded{{filed(), a, b}, {b, a, filed()}} {
 		st := Fold(in)
 		cs := st.Tasks["t1"].Comments
@@ -111,7 +111,7 @@ func TestACommentOutOfShapeIsRefused(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	ok := Event{V: 1, Kind: KindComment, Task: "t1", Text: "x", Mentions: []string{"ana", "w1@justin"}, ReplyTo: oid}
+	ok := Event{V: 1, Kind: KindComment, Task: "t1", Text: "x", Mentions: []string{"ana", "w1@casey"}, ReplyTo: oid}
 	if err := ok.Validate(); err != nil {
 		t.Fatalf("a well-formed comment: %v", err)
 	}
@@ -120,26 +120,26 @@ func TestACommentOutOfShapeIsRefused(t *testing.T) {
 // Any current agent comments, a personal agent included, with no task role;
 // a retired agent's comment stops counting like any of its events.
 func TestAnyCurrentAgentMayComment(t *testing.T) {
-	f := newFleet(t, map[string][]string{"plan@justin": {RolePlanner}, "v1@justin": {RoleVerifier}})
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "v1@casey": {RoleVerifier}})
 	doc := f.policy(t).Doc
 	doc.Agents = copyAgents(doc.Agents)
-	desk := newSigner("desk@justin")
-	doc.Agents["desk@justin"] = Delegation{Key: pubOf(desk), Personal: true}
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 20); err != nil {
+	desk := newSigner("desk@casey")
+	doc.Agents["desk@casey"] = Delegation{Key: pubOf(desk), Personal: true}
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 20); err != nil {
 		t.Fatal(err)
 	}
 	p := f.policy(t)
-	mustAppend(t, f.r, f.agents["plan@justin"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
-	mustAppend(t, f.r, f.agents["v1@justin"], Event{Kind: KindComment, Task: "t1", Text: "looks fine"}, 101)
+	mustAppend(t, f.r, f.agents["plan@casey"], Event{Kind: KindFile, Task: "t1", Sections: map[string]string{"spec": "s"}}, 100)
+	mustAppend(t, f.r, f.agents["v1@casey"], Event{Kind: KindComment, Task: "t1", Text: "looks fine"}, 101)
 	mustAppend(t, f.r, desk, Event{Kind: KindComment, Task: "t1", Text: "ship it Friday"}, 102)
 	st := stateOf(t, f.r, p)
-	if cs := st.Tasks["t1"].Comments; len(cs) != 2 || cs[1].By != "desk@justin" {
+	if cs := st.Tasks["t1"].Comments; len(cs) != 2 || cs[1].By != "desk@casey" {
 		t.Fatalf("comments %+v; orphans %v", cs, st.Orphans)
 	}
-	d := doc.Agents["desk@justin"]
+	d := doc.Agents["desk@casey"]
 	d.RetiredAt = 101
-	doc.Agents["desk@justin"] = d
-	if _, err := f.r.WritePolicy(f.people["justin"], doc, f.roots, 30); err != nil {
+	doc.Agents["desk@casey"] = d
+	if _, err := f.r.WritePolicy(f.people["casey"], doc, f.roots, 30); err != nil {
 		t.Fatal(err)
 	}
 	if cs := stateOf(t, f.r, f.policy(t)).Tasks["t1"].Comments; len(cs) != 1 {

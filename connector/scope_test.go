@@ -113,15 +113,21 @@ func TestARefreshCannotWidenTheWorkspacesASignInChose(t *testing.T) {
 }
 
 // A token from before the choice names no workspace; it is refused, so it
-// cannot read a workspace added to the connector after it was issued.
-func TestATokenThatChoseNoWorkspaceIsRefused(t *testing.T) {
+// cannot read a workspace added to the connector after it was issued, and
+// so is its refresh.
+func TestATokenThatChoseNoWorkspaceIsRefusedAndCannotRefresh(t *testing.T) {
 	dir := t.TempDir()
 	ts, err := store.NewFileTokenStore(filepath.Join(dir, "tokens.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := ts.Create(context.Background(), &models.Token{ClientID: "old-chat", UserID: "Bo-GH", Access: "old-token",
-		AccessCreateAt: time.Now(), AccessExpiresIn: time.Hour}); err != nil {
+		AccessCreateAt: time.Now(), AccessExpiresIn: time.Hour,
+		Refresh: "old-refresh", RefreshCreateAt: time.Now(), RefreshExpiresIn: 24 * time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	clients, _ := json.Marshal(map[string]*models.Client{"old-chat": {ID: "old-chat", Domain: "https://claude.ai/api/mcp/auth_callback", Public: true}})
+	if err := os.WriteFile(filepath.Join(dir, "clients.json"), clients, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if c, ok := ts.(interface{ Close() error }); ok {
@@ -148,5 +154,16 @@ func TestATokenThatChoseNoWorkspaceIsRefused(t *testing.T) {
 	}
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a token that chose no workspace answered %s", res.Status)
+	}
+	// Its refresh fails with invalid_grant, which sends the chat back through
+	// sign-in; a refresh that succeeded would mint another refused token, and
+	// the chat would loop on it until the connector was removed by hand.
+	res, err = c.c.PostForm(c.url+"/token", url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"old-refresh"}, "client_id": {"old-chat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	if res.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), `"invalid_grant"`) {
+		t.Fatalf("the refresh of a token that chose no workspace answered %s %s", res.Status, body)
 	}
 }

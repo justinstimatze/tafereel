@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A chat whose sign-in the connector no longer honours asks you to sign in again.** Before, its refresh handed back another token the connector refused, and claude.ai kept retrying until you disconnected the connector by hand.
+
 ## v0.2.6 (2026-12-03)
 
 - **Say why you gave work back.** `release -reason <r>` (and `reason` on the MCP release tool) records why unfinished work went back: needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task. The brief and log show it, and `stats` prints stalls by reason, counting each reaped lease as lease-expired. **Upgrade every reader first:** a tafereel older than this release drops a handoff that carries a reason, note and all.

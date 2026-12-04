@@ -132,6 +132,15 @@ func newOAuthServer(issuer string, gh GitHub, places Places, dir string) (*oauth
 	return o, nil
 }
 
+// usable says whether a token for this login and scope may still read:
+// the login is in some workspace's policy and the scope chose a workspace.
+// The bearer check and a refresh apply the same rule, so a token /mcp
+// refuses never refreshes into another it refuses; the refresh fails with
+// invalid_grant instead, which sends the chat back through sign-in.
+func (o *oauthServer) usable(login, scope string) bool {
+	return o.admits(o.pins.who(login)) && len(workspacesIn(scope)) > 0
+}
+
 // admits says whether any workspace's policy names a GitHub login.
 func (o *oauthServer) admits(id who) bool { return len(o.places(id)) > 0 }
 
@@ -184,7 +193,7 @@ func (o *oauthServer) token(w http.ResponseWriter, r *http.Request) {
 	defer o.tokenMu.Unlock()
 	if r.PostForm.Get("grant_type") == "refresh_token" {
 		ti, err := o.mgr.LoadRefreshToken(r.Context(), r.PostForm.Get("refresh_token"))
-		if err != nil || ti.GetClientID() != r.PostForm.Get("client_id") || !o.admits(o.pins.who(ti.GetUserID())) {
+		if err != nil || ti.GetClientID() != r.PostForm.Get("client_id") || !o.usable(ti.GetUserID(), ti.GetScope()) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_grant"})
 			return
 		}

@@ -348,10 +348,7 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 	}
 	verify := func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 		login, scope, exp, err := o.verify(ctx, token)
-		if err != nil || !o.admits(o.pins.who(login)) { // someone removed from every policy loses access at once
-			return nil, unauthorized
-		}
-		if len(workspacesIn(scope)) == 0 { // from before the choice of workspaces: sign in again to make it
+		if err != nil || !o.usable(login, scope) { // removed from every policy, or from before the choice of workspaces
 			return nil, unauthorized
 		}
 		return &auth.TokenInfo{UserID: login, Scopes: strings.Fields(scope), Expiration: exp}, nil

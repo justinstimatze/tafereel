@@ -69,3 +69,37 @@ func TestReportedSpendSumsIntoStatsPerObjective(t *testing.T) {
 		t.Fatalf("spend before the window was counted: %+v", s.Spent)
 	}
 }
+
+// A release retried after its spend landed and its handoff was refused
+// reports that spend once; the next lease's release reports its own again.
+func TestARetriedReleaseCountsItsSpendOnce(t *testing.T) {
+	f := newFixture(t, "t1")
+	ws, _ := connect(t, f)
+	spend := map[string]any{"spent_tokens": 3000, "spent_usd": 0.1}
+	release := func(reason string) bool {
+		args := map[string]any{"handoff": "half done", "reason": reason}
+		for k, v := range spend {
+			args[k] = v
+		}
+		return !call(t, ws, "tafereel_release", args).IsError
+	}
+	for stint := 1; stint <= 2; stint++ {
+		if r := call(t, ws, "tafereel_claim", map[string]any{"task": "t1"}); r.IsError {
+			t.Fatal(body(r))
+		}
+		if release("bored") {
+			t.Fatal("an unknown reason was accepted")
+		}
+		if !release("needs-person") {
+			t.Fatal("the retried release was refused")
+		}
+		st, _, err := kernel.NewReader(f.repo, f.keys).Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := kernel.Cost{Tokens: 3000 * int64(stint), MicroUSD: 100000 * int64(stint)}
+		if got := view.StatsOf(st, nil, 0, "").Spent[""]; got != want {
+			t.Fatalf("after stint %d: spent %+v, want %+v", stint, got, want)
+		}
+	}
+}

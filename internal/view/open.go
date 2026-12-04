@@ -196,7 +196,7 @@ func Open(st *kernel.State, objective, person string, loose int, answeredBy func
 func PersonAnswers(a kernel.Auth, person string) func(agent string, at int64) bool {
 	_, bare := a.(kernel.Keys)
 	return func(agent string, at int64) bool {
-		return agent == person || !bare && kernel.Principal(agent) == person && a.Can(agent, kernel.RolePersonal, at)
+		return agent == person || !bare && kernel.Principal(agent) == person && a.Can(agent, kernel.RoleAnyPersonal, at)
 	}
 }
 

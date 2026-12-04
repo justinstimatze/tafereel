@@ -238,11 +238,19 @@ func (r Repo) net(args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=" + os.DevNull}, args...)...)
 	cmd.Dir = r.Dir
 	cmd.Env = append(Environ(), "GIT_TERMINAL_PROMPT=0")
-	if r.Token != "" {
+	token := r.Token
+	if r.TokenSource != nil {
+		t, err := r.TokenSource()
+		if err != nil {
+			return "", fmt.Errorf("git %s: no token for the remote: %w", strings.Join(args, " "), err)
+		}
+		token = t
+	}
+	if token != "" {
 		// GitHub's alone: a remote, or a redirect, on any other host or
 		// over plain http never sees the token.
 		cmd.Env = withConfig(cmd.Env, "http.https://github.com/.extraHeader", "Authorization: Basic "+
-			base64.StdEncoding.EncodeToString([]byte("x-access-token:"+r.Token)))
+			base64.StdEncoding.EncodeToString([]byte("x-access-token:"+token)))
 	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb

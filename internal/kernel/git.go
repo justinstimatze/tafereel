@@ -25,6 +25,10 @@ type Repo struct {
 	// (a GitHub token), passed to git in the environment of each network
 	// call, never written to config or shown in an error.
 	Token string
+	// TokenSource, when set, is asked for the token on each network call
+	// in place of Token: a short-lived one, such as a GitHub App
+	// installation token the caller mints and refreshes.
+	TokenSource func() (string, error)
 	// LaneRemote, when set, is the remote that holds this clone's own lanes
 	// (git config tafereel.laneRemote): a fleet's lane repo, apart from the
 	// coordination repo (Remote) that holds ready, claims, done, policy and

@@ -7,6 +7,7 @@ toolchain go1.26.11
 replace github.com/justinstimatze/tafereel => ../
 
 require (
+	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
 	github.com/go-oauth2/oauth2/v4 v4.6.0
 	github.com/justinstimatze/tafereel v0.0.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
@@ -14,7 +15,10 @@ require (
 )
 
 require (
+	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
+	github.com/google/go-github/v88 v88.0.0 // indirect
+	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/uuid v1.1.1 // indirect
 	github.com/segmentio/asm v1.1.3 // indirect

@@ -208,7 +208,7 @@ func PersonOf(a kernel.Auth, reader string, at int64) string {
 	if !strings.Contains(reader, "@") {
 		return reader
 	}
-	if _, bare := a.(kernel.Keys); !bare && a != nil && a.Can(reader, kernel.RolePersonal, at) {
+	if _, bare := a.(kernel.Keys); !bare && a != nil && a.Can(reader, kernel.RoleAnyPersonal, at) {
 		return kernel.Principal(reader)
 	}
 	return ""

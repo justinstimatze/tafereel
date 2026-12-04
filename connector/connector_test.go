@@ -48,6 +48,7 @@ func (f *fixture) auth() (kernel.Auth, error) { return f.keys, nil }
 func (f *fixture) repository() kernel.Repo    { return f.repo }
 func (f *fixture) name() string               { return f.label }
 func (f *fixture) shared() *mcpserver.Shared  { return &f.sh }
+func (f *fixture) publish() error             { return nil } // its repo is the workspace itself
 func (f *fixture) member(id who) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -331,9 +332,10 @@ func (c *connector) session(t *testing.T, token string) (*mcp.ClientSession, err
 }
 
 // A chat registers, signs its person in upstream with PKCE, and with the
-// token it gets reads the workspace as that person, from a menu of reads
-// only. bo is reached through his hashed alias.
-func TestASignedInLoginReadsTheWorkspaceAsItsPolicyIDFromAReadOnlyMenu(t *testing.T) {
+// token it gets reads the workspace as that person, from a menu whose only
+// writes are the three a person makes from a chat: no claim, patch, verify,
+// redact, hold or objective. bo is reached through their hashed alias.
+func TestASignedInLoginReadsTheWorkspaceAsItsPolicyIDFromTheHostedMenu(t *testing.T) {
 	f := newFixture(t)
 	c := start(t, f)
 	_, tok := c.signIn(t, "Bo-GH", false)
@@ -348,9 +350,16 @@ func TestASignedInLoginReadsTheWorkspaceAsItsPolicyIDFromAReadOnlyMenu(t *testin
 	if err != nil || len(list.Tools) == 0 {
 		t.Fatalf("tools: %v", err)
 	}
+	offered := map[string]bool{}
 	for _, tl := range list.Tools {
-		if tl.Annotations == nil || !tl.Annotations.ReadOnlyHint {
+		offered[tl.Name] = true
+		if !writes[tl.Name] && (tl.Annotations == nil || !tl.Annotations.ReadOnlyHint) {
 			t.Fatalf("the connector offers %s, which writes", tl.Name)
+		}
+	}
+	for w := range writes {
+		if !offered[w] {
+			t.Fatalf("the hosted menu lacks %s", w)
 		}
 	}
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "tafereel_brief", Arguments: map[string]any{"task": "t1"}})

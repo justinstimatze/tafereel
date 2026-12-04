@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Comment, answer and file from claude.ai.** The connector keeps a signing
+  key for each person and signs their writes as `connector@<person>`. Ask the
+  chat for `tafereel_whoami`; anyone in the workspace runs the one grant line it
+  gives, and from then on the chat can comment, answer or ask a question, and
+  file a task. A member invited with `invite` can be granted too, at a member's
+  level only: no closing, statuses, fields, redaction or objectives. Retiring
+  the grant refuses the next write at once. Writes push with a GitHub App
+  installation token (`GITHUB_APP_ID`, `GITHUB_APP_KEY`); the connector module
+  now depends on `ghinstallation` (Apache-2.0).
+- **A retired agent writes nothing more,** even within the second it was
+  retired; before, the gate let that second through.
+
 - **A sign-in chooses the workspaces its chat may read.** The connector's
   consent page lists the workspaces your GitHub account is in, each ticked;
   untick one to keep it out of that chat account, such as a personal one.

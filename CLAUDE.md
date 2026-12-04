@@ -62,8 +62,10 @@ internal/view/     what agents read: capped, deterministic pulse, brief, diff
                    reader, and pushed to a person by notify (inbox.go); search over every task (search.go); what stands open under an objective for a person (open.go); the audit draw (audit.go)
 connector/         the remote MCP connector for hosted chats: its own
                    module (go-oauth2 for sign-in, GitHub as the login),
-                   serving the read-only menu per signed-in person
-                   across the workspaces its sign-in ticked (route.go, scope.go)
+                   serving the hosted menu per signed-in person
+                   across the workspaces its sign-in ticked (route.go, scope.go),
+                   signing writes with a key it keeps for each person (keys.go)
+                   and pushing them with a GitHub App token (app.go)
 bench/             the git-mechanics benchmark behind docs/pressure-test-*,
                    and render, which writes what each verb shows an agent
 bench/tokencount/  counts those tokens (its own module, so tafereel's go.mod stays

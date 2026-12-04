@@ -106,6 +106,11 @@ func (g Gate) Append(s kernel.Signer, e kernel.Event) (Written, error) {
 	if at == 0 {
 		at = time.Now().Unix()
 	}
+	if g.Auth != nil && kernel.Retired(g.Auth, s.Agent) {
+		// The fold counts what it signed up to the second it was retired;
+		// nothing new, even within that second.
+		return Written{}, fmt.Errorf("%w: %s was retired and writes nothing more; a person grants it again to restore it", kernel.ErrRole, s.Agent)
+	}
 	if g.Auth != nil && !kernel.MayWrite(g.Auth, s.Agent, e.Kind, at) {
 		// The fold would drop it; say so now rather than write it to vanish.
 		return Written{}, fmt.Errorf("%w: %s writes no %s; that takes one of %s", kernel.ErrRole, s.Agent, e.Kind, strings.Join(kernel.RolesFor[e.Kind], ", "))

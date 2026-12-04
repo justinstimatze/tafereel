@@ -39,6 +39,14 @@ var knownRoles = map[string]bool{RolePlanner: true, RoleWorker: true, RoleVerifi
 // personal delegation, never granted as a role.
 const RolePersonal = "personal"
 
+// RoleAnyPersonal admits any personal agent, an invited member's included:
+// one whose person holds no key, such as the remote connector's agent for
+// someone who joined by invite alone. It files tasks and, with every agent,
+// asks, answers and comments; the rest of a person's level (closing,
+// statuses, fields, redacting, holding, objectives) takes RolePersonal,
+// whose person holds a key. It is never granted as a role.
+const RoleAnyPersonal = "any-personal"
+
 // AnyAgent, in RolesFor, admits every current agent in the policy, personal
 // agents included: asking and answering a question is how a person and
 // their fleet talk, so it needs no task role. It cannot be granted.
@@ -47,7 +55,7 @@ const AnyAgent = "*"
 // RolesFor says which roles may write each event kind. Holding any one is
 // enough.
 var RolesFor = map[string][]string{
-	KindFile:     {RolePlanner, RoleWorker, RolePersonal},
+	KindFile:     {RolePlanner, RoleWorker, RoleAnyPersonal},
 	KindPatch:    {RolePlanner, RoleWorker},
 	KindEvidence: {RoleWorker, RoleVerifier, RoleAuditor},
 	KindHandoff:  {RoleWorker},
@@ -183,7 +191,13 @@ func (d PolicyDoc) validate() error {
 		if !agentRe.MatchString(a) {
 			return fmt.Errorf("policy: agent id %q is not <agent>@<person>", a)
 		}
-		if _, ok := d.People[Principal(a)]; !ok {
+		// A task agent answers to a person who holds a key. A personal agent
+		// may act for an invited member too: the remote connector writes for
+		// people who never run keygen (DESIGN.md "Signing through the
+		// connector").
+		_, person := d.People[Principal(a)]
+		_, member := d.Members[Principal(a)]
+		if !person && !(del.Personal && member) {
 			return fmt.Errorf("policy: %s acts for %q, who is not a person in this policy", a, Principal(a))
 		}
 		if _, err := sshsig.ParseAuthorizedKey(del.Key); err != nil {
@@ -241,8 +255,12 @@ func (p *Policy) Can(agent, role string, at int64) bool {
 	if role == AnyAgent {
 		return true
 	}
-	if role == RolePersonal {
+	if role == RoleAnyPersonal {
 		return d.Personal
+	}
+	if role == RolePersonal {
+		_, keyed := p.Doc.People[Principal(agent)]
+		return d.Personal && keyed
 	}
 	for _, r := range d.Roles {
 		if r == role {
@@ -250,6 +268,17 @@ func (p *Policy) Can(agent, role string, at int64) bool {
 		}
 	}
 	return false
+}
+
+// Retired reports that agent's delegation was retired: what it signed
+// before still counts, and it may write nothing new.
+func Retired(a Auth, agent string) bool {
+	p, ok := a.(*Policy)
+	if !ok {
+		return false
+	}
+	d, ok := p.Doc.Agents[agent]
+	return ok && d.RetiredAt != 0
 }
 
 func (p *Policy) index() error {
@@ -411,7 +440,16 @@ func checkTransition(prev *PolicyDoc, next PolicyDoc, signer string, key ed25519
 		if inOld && inNew && sameDelegation(o, n) {
 			continue
 		}
-		if Principal(a) != signer {
+		// An invited member holds no key to sign with, so any person may
+		// grant or retire their personal agent (the connector's); every
+		// other agent is its own person's to change.
+		_, keyed := next.People[Principal(a)]
+		if prev != nil {
+			if _, was := prev.People[Principal(a)]; was {
+				keyed = true
+			}
+		}
+		if Principal(a) != signer && keyed {
 			return fmt.Errorf("policy: %s acts for %q; only %q can change it, not %q", a, Principal(a), Principal(a), signer)
 		}
 	}

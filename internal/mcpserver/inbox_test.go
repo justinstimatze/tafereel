@@ -126,7 +126,7 @@ func TestAPersonalAgentsPulseShowsWhatWaitsOnItsPersonOverMCP(t *testing.T) {
 	for _, s := range []kernel.Signer{desk, w} {
 		f.keys[s.Agent] = s.Key.Public().(ed25519.PublicKey)
 	}
-	f.auth = roleAuth{f.keys, map[string][]string{"planner": {"*"}, "w1": {"*"}, "desk@pat": {kernel.RolePersonal}, "w@pat": {kernel.RoleWorker}}}
+	f.auth = roleAuth{f.keys, map[string][]string{"planner": {"*"}, "w1": {"*"}, "desk@pat": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "w@pat": {kernel.RoleWorker}}}
 	e := kernel.Event{V: 1, Kind: kernel.KindFields, Task: "t1", Set: map[string]string{"assignee": "pat"}}
 	if _, err := f.repo.Append(f.planner, 0, e, 600); err != nil {
 		t.Fatal(err)

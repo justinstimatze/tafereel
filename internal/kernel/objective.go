@@ -288,6 +288,9 @@ func objectiveKey(a Auth, id string, at int64) (ed25519.PublicKey, bool) {
 		return nil, false
 	}
 	d, ok := p.Doc.Agents[id]
+	if _, keyed := p.Doc.People[Principal(id)]; !keyed { // an invited member's agent files, never sets objectives
+		return nil, false
+	}
 	if !ok || !d.Personal || d.Expires != 0 && at > d.Expires || d.RetiredAt != 0 && at > d.RetiredAt {
 		return nil, false
 	}

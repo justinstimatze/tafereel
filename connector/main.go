@@ -1,8 +1,8 @@
 // Command connector serves tafereel workspaces to hosted chats (claude.ai
 // and the like) over MCP with GitHub sign-in, for people with nothing
-// installed. A sign-in reads the workspaces its person ticks. This first
-// version reads only: the signed-in login picks whose pulse and inbox show,
-// and nothing is signed (DESIGN.md "Signing through the connector"). It is its own module so the OAuth library it uses stays
+// installed. A sign-in reads the workspaces its person ticks, and writes
+// there (comment, answer or ask, file) as connector@<person> once a person
+// grants that key (keys.go, DESIGN.md "Signing through the connector"). It is its own module so the OAuth library it uses stays
 // out of tafereel's core go.mod.
 package main
 
@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +61,14 @@ func main() {
 		}
 		*state = filepath.Join(d, "tafereel-connector")
 	}
+	var app *githubApp
+	if id := os.Getenv("GITHUB_APP_ID"); id != "" {
+		n, err := strconv.ParseInt(id, 10, 64)
+		if err != nil || os.Getenv("GITHUB_APP_KEY") == "" {
+			fail(fmt.Errorf("GITHUB_APP_ID needs a number and GITHUB_APP_KEY the path of the app's private key"))
+		}
+		app = &githubApp{id: n, keyPath: os.Getenv("GITHUB_APP_KEY")}
+	}
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		fail(err)
@@ -70,6 +79,14 @@ func main() {
 		r, err := kernel.OpenManaged(sp.Clone, filepath.Join(cache, "tafereel", "clones"), os.Getenv(sp.TokenEnv))
 		if err != nil {
 			fail(fmt.Errorf("%s: %w", sp.Name, err))
+		}
+		if app != nil {
+			if src, err := app.tokenSource(sp.Clone); err != nil {
+				log.Warn("github app", "workspace", sp.Name, "error", err, "pushes with", sp.TokenEnv)
+			} else {
+				r.TokenSource = src
+				log.Info("github app", "workspace", sp.Name, "pushes with", "installation token")
+			}
 		}
 		// A ref the remote lost is kept here and named by every later sync;
 		// it is no reason to stay down.
@@ -191,8 +208,9 @@ func (w *workspace) syncLoop(ctx context.Context, every time.Duration) {
 	}
 }
 
-// syncOnce fetches the workspace, reloads its policy and records how that went.
-func (w *workspace) syncOnce() {
+// syncOnce pushes this clone's pending events, fetches the workspace,
+// reloads its policy and records how that went.
+func (w *workspace) syncOnce() error {
 	_, err := w.repo.Sync()
 	if err == nil {
 		err = w.reload()
@@ -201,7 +219,12 @@ func (w *workspace) syncOnce() {
 	if err != nil {
 		w.log.Warn("sync", "error", err)
 	}
+	return err
 }
+
+// publish pushes a write a person just made, so it reaches the workspace
+// now and not at the next sync.
+func (w *workspace) publish() error { return w.syncOnce() }
 
 func (w *workspace) auth() (kernel.Auth, error) {
 	w.mu.RLock()
@@ -263,6 +286,7 @@ type source interface {
 	member(id who) string
 	repository() kernel.Repo
 	staleness(now time.Time) string
+	publish() error
 }
 
 // unauthorized is the SDK's sentinel that RequireBearerToken answers with
@@ -314,7 +338,7 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 		if s, ok := servers[key]; ok {
 			return s
 		}
-		s, err := newRouter(o.pins.who(ti.UserID), srcs, workspacesIn(strings.Join(ti.Scopes, " ")), log)
+		s, err := newRouter(o.pins.who(ti.UserID), srcs, workspacesIn(strings.Join(ti.Scopes, " ")), stateDir, log)
 		if err != nil {
 			log.Error("mcp server", "login", ti.UserID, "error", err)
 			return nil

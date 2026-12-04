@@ -89,11 +89,16 @@ func (r roles) Key(string) (ed25519.PublicKey, bool) { return nil, false }
 func (r roles) Can(agent, role string, _ int64) bool { return slices.Contains(r[agent], role) }
 
 func TestOnlyThePersonOrTheirOwnPersonalAgentClosesTheirAsk(t *testing.T) {
-	by := PersonAnswers(roles{"desk@justin": {kernel.RolePersonal}, "desk@pat": {kernel.RolePersonal}, "w@justin": {kernel.RoleWorker}}, "justin")
+	by := PersonAnswers(roles{"desk@justin": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "desk@pat": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "w@justin": {kernel.RoleWorker}}, "justin")
 	for agent, want := range map[string]bool{"justin": true, "desk@justin": true, "desk@pat": false, "w@justin": false, "pat": false} {
 		if got := by(agent, 0); got != want {
 			t.Errorf("%s closes justin's ask: %v, want %v", agent, got, want)
 		}
+	}
+	// An invited member's agent (the connector's) holds only the any-personal
+	// role, and still closes its member's ask.
+	if !PersonAnswers(roles{"connector@newbie": {kernel.RoleAnyPersonal}}, "newbie")("connector@newbie", 0) {
+		t.Error("an invited member's personal agent did not close their ask")
 	}
 	if PersonAnswers(kernel.Keys{"desk@justin": nil}, "justin")("desk@justin", 0) {
 		t.Error("under bare keys, which grant no roles, an agent closed a person's ask")
@@ -173,11 +178,14 @@ func TestAnAskWhoseTaskSomeoneElseClosedStaysListedForAWeek(t *testing.T) {
 // An agent the policy gives the personal role reads its person's inbox; a
 // worker does not, nor does anyone under bare keys.
 func TestPersonOfIsThePersonForTheirPersonalAgentOnly(t *testing.T) {
-	a := roles{"desk@pat": {kernel.RolePersonal}, "w@pat": {kernel.RoleWorker}}
+	a := roles{"desk@pat": {kernel.RolePersonal, kernel.RoleAnyPersonal}, "w@pat": {kernel.RoleWorker}}
 	for reader, want := range map[string]string{"pat": "pat", "desk@pat": "pat", "w@pat": ""} {
 		if got := PersonOf(a, reader, 1); got != want {
 			t.Errorf("PersonOf(%s) = %q, want %q", reader, got, want)
 		}
+	}
+	if got := PersonOf(roles{"connector@newbie": {kernel.RoleAnyPersonal}}, "connector@newbie", 1); got != "newbie" {
+		t.Errorf("an invited member's personal agent reads %q's inbox, want newbie's", got)
 	}
 	if got := PersonOf(kernel.Keys{}, "desk@pat", 1); got != "" {
 		t.Errorf("under bare keys PersonOf(desk@pat) = %q", got)

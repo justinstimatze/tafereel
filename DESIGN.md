@@ -43,7 +43,7 @@ It cannot claim, patch or verify. Every write reads `<agent> via <person>`. A
 policy version that gives a personal delegation a task role is refused, so the
 limit sits in the policy chain and not in each verb.
 
-**Entry points.** A read-only remote MCP server (`connector/`, GitHub sign-in), a local MCP server and the CLI, and a one-file skill (`deploy/claude-code`). A person's agent can build its own views from the export (`docs/building-views.md`). One page ships with the servers, as an MCP App: `tafereel_export` names `ui://tafereel/board` in its `_meta.ui.resourceUri`, and a host that renders MCP Apps (Claude Desktop, claude.ai) shows the decisions waiting, what shipped and the totals beside the result. The host hands the page the tool's result; the page fetches nothing and sets agent text as text, never HTML. Hosts without MCP Apps ignore the link.
+**Entry points.** A remote MCP server for hosted chats (`connector/`, GitHub sign-in; reads, and a person's comments, answers and filings once granted), a local MCP server and the CLI, and a one-file skill (`deploy/claude-code`). A person's agent can build its own views from the export (`docs/building-views.md`). One page ships with the servers, as an MCP App: `tafereel_export` names `ui://tafereel/board` in its `_meta.ui.resourceUri`, and a host that renders MCP Apps (Claude Desktop, claude.ai) shows the decisions waiting, what shipped and the totals beside the result. The host hands the page the tool's result; the page fetches nothing and sets agent text as text, never HTML. Hosts without MCP Apps ignore the link.
 
 `tafereel mcp -personal` gives the reads, the export, hold and unhold, and objective draft and commit. **Writes are draft then commit**: only `commit` binds, it needs the draft's id, is marked destructive so the host asks the person, and syncs first, refusing when the remote is unreachable. `-clone <url>` keeps a bare clone with a token held only in the environment of each network call; tasks live in their own repository so that token reaches nothing else.
 
@@ -407,12 +407,31 @@ which needs only `git`.
 
 ### Signing through the connector
 
-The connector reads first: sign-in says whose pulse to show and nothing is signed.
-Writes are not built. When they come, the host holds personal-agent keys only,
-made when someone is invited and signed into policy by the inviter's key. It never
-holds a person key (a person key signs policy) and never one key for everyone (a
-signature must say who wrote), so a stolen host can write as its granted people at
-the personal level and can never change who is in the workspace.
+Sign-in says whose pulse to show. To write, the connector signs as
+`connector@<person>`, a personal agent whose ed25519 key it makes on that person's
+first sign-in, one per workspace, and keeps in its state directory
+(`keys/<workspace>/<person>.key`, 0600, readable by the connector's user alone).
+`tafereel_whoami` gives the one grant line; any person in the workspace runs it
+(`grant -agent connector@<person> -agent-key <key> -personal`), since a member
+invited by `invite` holds no key to sign it with. Until then a write is refused
+naming that line; retiring the grant refuses the next one, even within the second
+it was retired. The menu's only writes are comment, question (ask or answer) and
+file, each pushed the moment it is written.
+
+A personal agent may act for an invited member, but only at a member's level
+(`kernel.RoleAnyPersonal`): it files, asks, answers and comments. Closing, statuses,
+fields, redacting, holding and objectives need `RolePersonal`, whose person holds a
+key, and a task agent still needs a person with a key. So the connector's grant
+never gives a member more than they could do by hand.
+
+The host never holds a person key (a person key signs policy) and never one key
+for everyone (a signature must say who wrote). A stolen host can write comments,
+answers, asks and filings as each granted person and as nobody else, and cannot
+change who is in the workspace; retiring the grants ends it. It pushes with a
+GitHub App installation token minted per workspace repo from the app's key
+(contents read and write, installed only on workspace repos, refreshed hourly):
+the key reaches those repos alone, and could move or delete any ref in them, which
+readers would see as a rollback or a fork but could not take as signed events.
 
 A hosted chat registers as an OAuth client on the fly, which GitHub's OAuth apps
 cannot take, so the connector is its own authorization server (`connector/`,

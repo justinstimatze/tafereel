@@ -270,13 +270,24 @@ nothing else.
 ### Hosted chats
 
 `connector/` is a separate Go module: a remote MCP server for hosted chats
-such as claude.ai, for people with nothing installed. It is read-only. A
+such as claude.ai, for people with nothing installed. A
 person signs in with GitHub, and their GitHub account must be a member of the
 workspace's policy. `tafereel invite -member <login>` adds one and records the
 account's id (add `-github <login>` when the member id is not their login). A
 login's name alone admits nobody. At sign-in the consent page lists the
-workspaces the account is in, and the chat reads only the ones ticked. You run the connector yourself, behind TLS, with a GitHub OAuth
-app:
+workspaces the account is in, and the chat reads only the ones ticked.
+
+To comment, answer, ask or file from the chat, the person asks it for
+`tafereel_whoami`, which gives one line for anyone in the workspace to run:
+`tafereel grant -agent connector@<person> -agent-key <key> -personal`. The
+connector holds that key, not the person's own. Their writes are signed
+`connector@<person>` and stay at a member's level: no closing, statuses,
+fields, redaction or objectives.
+
+You run the connector yourself, behind TLS, with a GitHub OAuth app, and,
+for writes, a GitHub App with contents read and write installed on each
+workspace repo (`GITHUB_APP_ID`, and `GITHUB_APP_KEY` naming its private key
+file):
 
 ```
 cd connector && go build -o connector .

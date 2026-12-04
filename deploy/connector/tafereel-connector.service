@@ -1,8 +1,9 @@
 # The remote MCP connector as a systemd service. Install to
 # /etc/systemd/system/, put the secrets in /etc/tafereel/connector.env (mode
-# 600: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, and each workspace's read
-# token under the name its token_env gives) and the workspace list in
-# /etc/tafereel/workspaces.json. Change -issuer to your host.
+# 600: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, each workspace's read token
+# under the name its token_env gives, and for writes GITHUB_APP_ID and
+# GITHUB_APP_KEY, the path of the app's key, readable by this user alone)
+# and the workspace list in /etc/tafereel/workspaces.json. Change -issuer to your host.
 [Unit]
 Description=tafereel remote MCP connector
 After=network-online.target

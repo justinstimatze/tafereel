@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **More pasted keys are refused.** A write now refuses GitLab, OpenAI and Stripe live keys, an AWS secret key assignment, a password in a connection string, and any of these wrapped in base64, beside the kinds it already refused. Batches, the path `linear import` writes through, are checked too, and every refused event is named at once. Placeholders such as `postgres://app:password` pass.
 - **Comment, answer and file from claude.ai.** The connector keeps a signing
   key for each person and signs their writes as `connector@<person>`. Ask the
   chat for `tafereel_whoami`; anyone in the workspace runs the one grant line it

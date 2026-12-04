@@ -43,6 +43,10 @@ func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]
 			refuse(err)
 			continue
 		}
+		if err := keyShaped(eventTexts(e)); err != nil {
+			refuse(err)
+			continue
+		}
 		if e.Kind == kernel.KindResolve && len(e.Rejects) == 0 {
 			if t := ov.Tasks[e.Task]; t != nil {
 				for _, c := range t.Contested {

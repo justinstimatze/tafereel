@@ -26,9 +26,12 @@ func TestASignInReadsOnlyTheWorkspacesItsPersonTicked(t *testing.T) {
 	page := c.toConsent(t, client, "Bo-GH")
 	body, _ := io.ReadAll(page.Body)
 	for _, ws := range []string{"ws", "other"} {
-		if !strings.Contains(string(body), `name="ws" value="`+ws+`" checked`) {
-			t.Fatalf("the consent page does not offer workspace %s:\n%s", ws, body)
+		if !strings.Contains(string(body), `name="ws" value="`+ws+`">`) {
+			t.Fatalf("the consent page does not offer workspace %s unticked:\n%s", ws, body)
 		}
+	}
+	if strings.Contains(string(body), "checked") || !strings.Contains(string(body), `value="all">Allow all`) {
+		t.Fatalf("the consent page ticks a workspace for the person, or offers no Allow all:\n%s", body)
 	}
 
 	_, tok := c.signInChoosing(t, "Bo-GH", false, []string{"ws"})
@@ -71,15 +74,34 @@ func TestTheChatsOwnScopeGivesWayToWhatThePersonTicked(t *testing.T) {
 }
 
 // What the form says is checked against the policies: a workspace the login
-// is not in is dropped, and a sign-in left with none is refused.
-func TestATickedWorkspaceTheLoginIsNotInIsDroppedAndNoneIsRefused(t *testing.T) {
+// is not in is dropped, and Allow with none left shows the page again,
+// still usable, and grants nothing.
+func TestATickedWorkspaceTheLoginIsNotInIsDroppedAndNoneShowsThePageAgain(t *testing.T) {
 	c := start(t, newFixture(t))
 	client := c.register(t, "https://chat.example/cb")
 	page := c.toConsent(t, client, "Bo-GH")
-	res := c.answerWith(t, page, "yes", cookieOf(page), []string{"someone-elses"})
-	body, _ := io.ReadAll(res.Body)
-	if res.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "tick at least one workspace") {
+	cookie := cookieOf(page)
+	res := c.answerWith(t, page, "yes", cookie, []string{"someone-elses"})
+	if res.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(res.Body)
 		t.Fatalf("a sign-in ticking only a workspace the login is not in: %s %s", res.Status, body)
+	}
+	if res = c.answerWith(t, res, "yes", cookie, []string{"ws"}); res.StatusCode != http.StatusFound {
+		t.Fatalf("the page shown again could not be answered: %s", res.Status)
+	}
+}
+
+// Allow all gives the chat every workspace the login is in, with one click.
+func TestAllowAllReadsEveryWorkspaceTheLoginIsIn(t *testing.T) {
+	a, b := twoWorkspaces(t)
+	c := start(t, a, b)
+	_, tok := c.signIn(t, "Bo-GH", false) // answers with Allow all
+	cs, err := c.session(t, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pulse := first(run(t, cs, "tafereel_pulse", map[string]any{})); !strings.Contains(pulse, "which bucket holds bob's logs?") {
+		t.Fatalf("Allow all left out a workspace the login is in:\n%s", pulse)
 	}
 }
 

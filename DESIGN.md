@@ -466,6 +466,8 @@ the URL a person adds.
   login is in, folded once whoever reads it (`mcpserver.Shared`). Every claude.ai
   chat signs in as one client, so the connector cannot tell a personal chat account
   from an organization's; the choice is how a person keeps a workspace out of one.
+  Nothing starts ticked, with Allow all beside Allow ticked: a hurried click on a
+  pre-ticked page put a workspace into an account it was meant to stay out of.
   The ticks become the token's scope (`workspace:<name>`), checked against the
   policies, never taken from the chat; a refresh may only narrow it, and a token
   with no workspace scope is refused, so none reads a workspace added after it. The token carries the login, never a policy id, so leaving

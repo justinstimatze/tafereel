@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The connector's consent page starts with no workspace ticked.** Tick the ones this chat account may read and choose Allow ticked, or choose Allow all. Allow with nothing ticked shows the page again instead of ending the sign-in.
 - **A chat whose sign-in the connector no longer honours asks you to sign in again.** Before, its refresh handed back another token the connector refused, and claude.ai kept retrying until you disconnected the connector by hand.
 
 ## v0.2.6 (2026-12-03)

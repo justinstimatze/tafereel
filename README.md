@@ -279,7 +279,8 @@ person signs in with GitHub, and their GitHub account must be a member of the
 workspace's policy. `tafereel invite -member <login>` adds one and records the
 account's id (add `-github <login>` when the member id is not their login). A
 login's name alone admits nobody. At sign-in the consent page lists the
-workspaces the account is in, and the chat reads only the ones ticked.
+workspaces the account is in, none ticked, and the chat reads only the ones
+you tick, or every one with Allow all.
 
 To comment, answer, ask or file from the chat, the person asks it for
 `tafereel_whoami`, which gives one line for anyone in the workspace to run:

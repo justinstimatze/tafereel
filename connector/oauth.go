@@ -365,6 +365,14 @@ func (o *oauthServer) callback(w http.ResponseWriter, r *http.Request) {
 	o.consents[tok] = p
 	o.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: consentCookie, Value: tok, Path: "/consent", MaxAge: 600, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	o.showConsent(w, p, tok, "")
+}
+
+// showConsent writes the consent page. No workspace starts ticked: a person
+// ticks the ones this chat account may read, or allows them all with one
+// button, so a hurried Allow never hands an account a workspace it should
+// not have. note, if set, says why the page came back.
+func (o *oauthServer) showConsent(w http.ResponseWriter, p pendingLogin, tok, note string) {
 	to, _ := url.Parse(p.query.Get("redirect_uri"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -372,7 +380,7 @@ func (o *oauthServer) callback(w http.ResponseWriter, r *http.Request) {
 	// post, which would stop the browser reaching the client.
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control", "no-store")
-	consentPage.Execute(w, map[string]any{"Login": login, "Host": to.Host, "Token": tok, "Workspaces": o.places(o.pins.who(login))})
+	consentPage.Execute(w, map[string]any{"Login": p.login, "Host": to.Host, "Token": tok, "Workspaces": o.places(o.pins.who(p.login)), "Note": note})
 }
 
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
@@ -383,13 +391,14 @@ var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
 <h1>Allow access?</h1>
 <p><strong>{{.Host}}</strong> asks to read your tafereel workspaces as <strong>{{.Login}}</strong>.</p>
 <p>Allow it only if you just connected tafereel from a chat at that address.</p>
+{{if .Note}}<p><strong>{{.Note}}</strong></p>{{end}}
 <form method="post" action="/consent">
 <input type="hidden" name="consent" value="{{.Token}}">
 <fieldset><legend>Workspaces this chat may read</legend>
-{{range .Workspaces}}<label><input type="checkbox" name="ws" value="{{.}}" checked> {{.}}</label><br>
+{{range .Workspaces}}<label><input type="checkbox" name="ws" value="{{.}}"> {{.}}</label><br>
 {{end}}</fieldset>
-<p><small>Untick a workspace to keep it out of this chat account. To change it later, disconnect and connect again.</small></p>
-<button name="allow" value="yes">Allow</button><button name="allow" value="no">Deny</button>
+<p><small>Tick only the workspaces this chat account should read. To change it later, disconnect and connect again.</small></p>
+<button name="allow" value="yes">Allow ticked</button><button name="allow" value="all">Allow all</button><button name="allow" value="no">Deny</button>
 </form>
 </body></html>
 `))
@@ -408,6 +417,13 @@ func (o *oauthServer) consent(w http.ResponseWriter, r *http.Request) {
 	}
 	o.mu.Lock()
 	p, ok := o.consents[tok]
+	if ok && r.PostFormValue("allow") == "yes" && len(chosen(r.PostForm["ws"], o.places(o.pins.who(p.login)))) == 0 && time.Since(p.at) <= 10*time.Minute {
+		// Allow with nothing ticked: show the page again, still usable,
+		// rather than end the sign-in.
+		o.mu.Unlock()
+		o.showConsent(w, p, tok, "Tick at least one workspace, or choose Allow all.")
+		return
+	}
 	delete(o.consents, tok)
 	o.mu.Unlock()
 	if !ok || time.Since(p.at) > 10*time.Minute {
@@ -416,7 +432,8 @@ func (o *oauthServer) consent(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: consentCookie, Path: "/consent", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
 	w = issWriter{w, o.issuer} // either answer goes back to the client naming who gave it
-	if r.PostFormValue("allow") != "yes" {
+	allow := r.PostFormValue("allow")
+	if allow != "yes" && allow != "all" {
 		to, _ := url.Parse(p.query.Get("redirect_uri"))
 		q := to.Query()
 		q.Set("error", "access_denied")
@@ -427,7 +444,10 @@ func (o *oauthServer) consent(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to.String(), http.StatusFound)
 		return
 	}
-	ws := chosen(r.PostForm["ws"], o.places(o.pins.who(p.login)))
+	ws := o.places(o.pins.who(p.login))
+	if allow == "yes" {
+		ws = chosen(r.PostForm["ws"], ws)
+	}
 	if len(ws) == 0 {
 		http.Error(w, "tick at least one workspace this chat may read; start again from your chat", http.StatusBadRequest)
 		return

@@ -207,10 +207,8 @@ func (c *connector) answer(t *testing.T, page *http.Response, allow, cookie stri
 	return c.answerWith(t, page, allow, cookie, nil)
 }
 
-var consentWorkspace = regexp.MustCompile(`name="ws" value="([^"]+)" checked`)
-
 // answerWith answers the consent page ticking the workspaces in ws, or,
-// when ws is nil, every one the page ticks by default.
+// when ws is nil, with Allow all.
 func (c *connector) answerWith(t *testing.T, page *http.Response, allow, cookie string, ws []string) *http.Response {
 	t.Helper()
 	body, _ := io.ReadAll(page.Body)
@@ -218,10 +216,8 @@ func (c *connector) answerWith(t *testing.T, page *http.Response, allow, cookie 
 	if m == nil {
 		t.Fatalf("no consent form in %s: %s", page.Status, body)
 	}
-	if ws == nil {
-		for _, w := range consentWorkspace.FindAllSubmatch(body, -1) {
-			ws = append(ws, string(w[1]))
-		}
+	if ws == nil && allow == "yes" {
+		allow = "all"
 	}
 	req, _ := http.NewRequest("POST", c.url+"/consent", strings.NewReader(url.Values{"consent": {string(m[1])}, "allow": {allow}, "ws": ws}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -269,8 +265,8 @@ func (c *connector) signInAs(t *testing.T, login string, skipVerifier bool) (*ht
 	return c.signInChoosing(t, login, skipVerifier, nil)
 }
 
-// signInChoosing is signInAs ticking only the workspaces in ws (every one
-// offered when nil).
+// signInChoosing is signInAs ticking only the workspaces in ws (with Allow all
+// when nil).
 func (c *connector) signInChoosing(t *testing.T, login string, skipVerifier bool, ws []string) (*http.Response, tokens) {
 	t.Helper()
 	client := c.register(t, "https://chat.example/cb")

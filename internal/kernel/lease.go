@@ -517,6 +517,15 @@ func (r Repo) reopen(s Signer, cur Lease, head, why string, now int64) error {
 	if err != nil {
 		return err
 	}
+	if why == "release" {
+		// The holder's last writes under the lease (the status undo, the
+		// handoff) may be dated a second after the now the release began
+		// with, since a lane never goes back. A release is never dated
+		// before them, or the fold would fence them out.
+		for _, tip := range upto {
+			now = max(now, r.commitTime(tip))
+		}
+	}
 	m, err := r.marker(s, cur.OID, Lease{Task: cur.Task, Objective: cur.Objective, Priority: cur.Priority,
 		Epoch: cur.Epoch, State: "ready", EndedBy: why, Upto: upto}, now)
 	if err != nil {

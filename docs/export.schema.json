@@ -405,6 +405,10 @@
           "type": "string",
           "description": "What it points at outside the text: a commit, a PR or a check run."
         },
+        "reason": {
+          "type": "string",
+          "description": "On a handoff: why unfinished work went back, one of needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget, wrong-task."
+        },
         "spent": {
           "type": "object",
           "description": "Evidence only: what the agent reports the work cost, its own account.",

@@ -185,6 +185,7 @@ func main() {
 	assignee := fs.String("assignee", "", "export: only tasks assigned or delegated to this person or agent; none for neither")
 	mine := fs.Bool("mine", false, "next: only tasks delegated to you or assigned to you or your person")
 	detail := fs.String("detail", "full", "export: summary (titles, status, dates, counts) or full")
+	reason := fs.String("reason", "", "release: why unfinished work goes back, one of "+kernel.StallReasonList())
 	limited := fs.Bool("limited", false, "grant -agent -personal: only file, ask, answer and comment, for a key held off the person's machine such as the connector's")
 	personalMode := fs.Bool("personal", false, "mcp: serve a person's own agent (read, set objectives, nothing else); grant: delegate -agent as personal")
 	after := fs.Duration("after", 0, "sync: wait this long first, so writes in the meantime share one push")
@@ -912,7 +913,7 @@ func main() {
 		}
 		emit(fmt.Sprintf("%s epoch %d until %d\n", l.Task, l.Epoch, l.Expires), result{Task: l.Task, Epoch: l.Epoch, Expires: l.Expires})
 	case "release":
-		check(gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).Release(signer(*as, *keyPath), *task, *text, time.Now().Unix()))
+		check(gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).ReleaseWhy(signer(*as, *keyPath), *task, *text, *reason, time.Now().Unix()))
 		emit("released "+*task+": back to ready\n", result{Task: *task})
 	case "landed":
 		// Move every task whose cited commits are all on main to Merged,

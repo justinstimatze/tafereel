@@ -42,6 +42,8 @@ type Entry struct {
 	At   int64  `json:"at"`
 	Text string `json:"text"`
 	Ref  string `json:"ref,omitempty"` // evidence: what it points at outside the text
+	// Reason is a handoff's stall reason (Event.Reason), if it gave one.
+	Reason string `json:"reason,omitempty"`
 	// Spent is evidence's reported cost (Event.Spent).
 	Spent *Cost `json:"spent,omitempty"`
 }
@@ -382,7 +384,7 @@ func foldInto(st *State, in []Recorded, o Opts) {
 		case KindEvidence:
 			t.Evidence = append(t.Evidence, Entry{ID: e.ID, By: e.Agent, At: e.At, Text: e.Text, Ref: e.Ref, Spent: e.Spent})
 		case KindHandoff:
-			t.Handoffs = append(t.Handoffs, Entry{ID: e.ID, By: e.Agent, At: e.At, Text: e.Text})
+			t.Handoffs = append(t.Handoffs, Entry{ID: e.ID, By: e.Agent, At: e.At, Text: e.Text, Reason: e.Reason})
 		case KindResolve:
 			if !resolve(t, e.Section, e.Winner) {
 				orphan(e, "resolve names no open contest on that section")

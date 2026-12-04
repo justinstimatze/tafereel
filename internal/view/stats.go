@@ -14,14 +14,17 @@ import (
 // numbers a team compares against the tracker the fleet came from. A refused write leaves nothing in the store; refusals are
 // counted from the MCP tool-call logs on this clone (Calls).
 type Stats struct {
-	Since    int64                `json:"since"`
-	Agent    string               `json:"agent,omitempty"`    // counts only this agent's part; empty for the fleet
-	Filed    int                  `json:"filed"`              // by agents; what an import filed is Imported
-	Imported int                  `json:"imported,omitempty"` // tasks an import filed, such as Linear issues brought over
-	Done     int                  `json:"done"`
-	SelfDone int                  `json:"done_by_a_holder"`      // of Done, signed by an agent that once held a lease on the task
-	Closed   map[string]int       `json:"closed"`                // by outcome; duplicate is work done twice
-	Reaped   int                  `json:"reaped"`                // leases that ran out and were taken back
+	Since    int64          `json:"since"`
+	Agent    string         `json:"agent,omitempty"`    // counts only this agent's part; empty for the fleet
+	Filed    int            `json:"filed"`              // by agents; what an import filed is Imported
+	Imported int            `json:"imported,omitempty"` // tasks an import filed, such as Linear issues brought over
+	Done     int            `json:"done"`
+	SelfDone int            `json:"done_by_a_holder"` // of Done, signed by an agent that once held a lease on the task
+	Closed   map[string]int `json:"closed"`           // by outcome; duplicate is work done twice
+	Reaped   int            `json:"reaped"`           // leases that ran out and were taken back
+	// Stalls counts unfinished work given back, by kernel.StallReasons,
+	// with each reaped lease as kernel.LeaseExpired.
+	Stalls   map[string]int       `json:"stalls,omitempty"`
 	Contests int                  `json:"contests"`              // edits built on a stale read, open or turned down
 	Undone   int                  `json:"undone"`                // Done verdicts that no longer count, of any age: the window does not apply
 	UndoneBy map[string]int       `json:"undone_why,omitempty"`  // those by reason
@@ -153,6 +156,11 @@ func StatsOf(st *kernel.State, fences map[string]map[int]kernel.Tenure, since in
 				s.Stale[dw.Current.By] += n
 			}
 		}
+		for _, h := range t.Handoffs {
+			if h.Reason != "" && h.At >= since && mine(h.By) {
+				s.stall(h.Reason)
+			}
+		}
 		for _, e := range t.Evidence {
 			if e.Spent != nil && e.At >= since && mine(e.By) {
 				if s.Spent == nil {
@@ -176,10 +184,18 @@ func StatsOf(st *kernel.State, fences map[string]map[int]kernel.Tenure, since in
 		for _, ten := range h {
 			if ten.EndedBy == "reap" && ten.End >= since && mine(ten.Holder) {
 				s.Reaped++
+				s.stall(kernel.LeaseExpired)
 			}
 		}
 	}
 	return s
+}
+
+func (s *Stats) stall(reason string) {
+	if s.Stalls == nil {
+		s.Stalls = map[string]int{}
+	}
+	s.Stalls[reason]++
 }
 
 // heldBy says whether agent ever held a lease on the task.
@@ -260,6 +276,14 @@ func (s Stats) Text() string {
 	}
 	fmt.Fprintf(&b, "closed: %s\n", strings.Join(outs, ", "))
 	fmt.Fprintf(&b, "leases reaped %d, contests %d\n", s.Reaped, s.Contests)
+	if len(s.Stalls) > 0 {
+		var why []string
+		for r, n := range s.Stalls {
+			why = append(why, fmt.Sprintf("%s %d", r, n))
+		}
+		sort.Strings(why)
+		fmt.Fprintf(&b, "stalls by reason: %s\n", strings.Join(why, ", "))
+	}
 	if s.Undone > 0 {
 		var whys []string
 		for w, n := range s.UndoneBy {

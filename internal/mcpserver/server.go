@@ -360,7 +360,8 @@ type renewIn struct {
 
 type releaseIn struct {
 	Task    string `json:"task,omitempty"`
-	Handoff string `json:"handoff" jsonschema:"what you did, what is left, and what the next holder should check first"`
+	Handoff string `json:"handoff" jsonschema:"what you did, what is left, what to check first"`
+	Reason  string `json:"reason,omitempty" jsonschema:"if unfinished: needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task"`
 	spentIn
 }
 
@@ -1470,7 +1471,7 @@ func (s *Server) release(in releaseIn) (*mcp.CallToolResult, OKOut, error) {
 			return nil, OKOut{}, err
 		}
 	}
-	err = g.Release(s.cfg.Signer, id, in.Handoff, s.cfg.Now())
+	err = g.ReleaseWhy(s.cfg.Signer, id, in.Handoff, in.Reason, s.cfg.Now())
 	return nil, OKOut{OK: err == nil, Task: id}, err
 }
 

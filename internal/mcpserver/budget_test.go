@@ -10,8 +10,8 @@ import (
 // the same lists in tokens; they run about 2.5 bytes a token, so these are
 // about 5,000 and 3,600 tokens.
 const (
-	fullMenuBudget = 12500 // bytes, the menu of an agent holding no lease
-	heldMenuBudget = 8700  // bytes, the menu while it holds one
+	fullMenuBudget = 12600 // bytes, the menu of an agent holding no lease
+	heldMenuBudget = 8750  // bytes, the menu while it holds one
 )
 
 // The tool list an agent's host loads stays inside its byte budget, with a

@@ -877,6 +877,20 @@ var releaseRetry = 5 * time.Second
 // releasing agent already wrote on the task; with neither it refuses,
 // naming both ways to give one.
 func (g Gate) Release(s kernel.Signer, task, handoff string, now int64) error {
+	return g.ReleaseWhy(s, task, handoff, "", now)
+}
+
+// ReleaseWhy is Release with a stall reason, one of kernel.StallReasons,
+// carried on the handoff note it writes; "" for none.
+func (g Gate) ReleaseWhy(s kernel.Signer, task, handoff, reason string, now int64) error {
+	if reason != "" {
+		if _, ok := kernel.StallReasons[reason]; !ok {
+			return fmt.Errorf("reason %q is not one of %s", reason, kernel.StallReasonList())
+		}
+		if strings.TrimSpace(handoff) == "" {
+			return fmt.Errorf("a reason goes on a handoff note: give one with it")
+		}
+	}
 	// The claim's status move is undone first, under the lease: once the
 	// lease is handed back a worker may write no status on the task.
 	if err := keyShaped(map[string]string{"handoff": handoff}); err != nil {
@@ -904,7 +918,7 @@ func (g Gate) Release(s kernel.Signer, task, handoff string, now int64) error {
 	if err := g.Unclaimed(s, task); err != nil {
 		return err
 	}
-	if err := g.release(s, task, handoff, now); err != nil {
+	if err := g.release(s, task, handoff, reason, now); err != nil {
 		// The host refused the push past its own backoff: try once more a
 		// little later. release finds the handoff it already wrote and
 		// hands the task back under it, so the note is never written twice.
@@ -913,7 +927,7 @@ func (g Gate) Release(s kernel.Signer, task, handoff string, now int64) error {
 			return err
 		}
 		time.Sleep(releaseRetry)
-		if err := g.release(s, task, handoff, now); err != nil {
+		if err := g.release(s, task, handoff, reason, now); err != nil {
 			return err
 		}
 	}
@@ -969,7 +983,7 @@ func (g Gate) handoffReady(s kernel.Signer, task, handoff string) error {
 	return fmt.Errorf("%w: pass it with -text, or write one with tafereel handoff first", kernel.ErrNoHandoff)
 }
 
-func (g Gate) release(s kernel.Signer, task, handoff string, now int64) error {
+func (g Gate) release(s kernel.Signer, task, handoff, reason string, now int64) error {
 	st, err := g.Read()
 	if err != nil {
 		return err
@@ -979,11 +993,11 @@ func (g Gate) release(s kernel.Signer, task, handoff string, now int64) error {
 		// A release that wrote its handoff and then lost the race is retried
 		// with the same text: hand the task back without writing it twice.
 		if t != nil && slices.ContainsFunc(t.Handoffs, func(h kernel.Entry) bool {
-			return h.By == s.Agent && strings.TrimSpace(h.Text) == strings.TrimSpace(handoff)
+			return h.By == s.Agent && strings.TrimSpace(h.Text) == strings.TrimSpace(handoff) && h.Reason == reason
 		}) {
 			return g.Repo.ReleaseNoted(s, task, now, g.Auth)
 		}
-		return g.Repo.Release(s, task, handoff, now, g.Auth)
+		return g.Repo.ReleaseWhy(s, task, handoff, reason, now, g.Auth)
 	}
 	return g.Repo.ReleaseNoted(s, task, now, g.Auth) // handoffReady found its handoff
 }

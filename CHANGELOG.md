@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Say why you gave work back.** `release -reason <r>` (and `reason` on the MCP release tool) records why unfinished work went back: needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task. The brief and log show it, and `stats` prints stalls by reason, counting each reaped lease as lease-expired. **Upgrade every reader first:** a tafereel older than this release drops a handoff that carries a reason, note and all.
+- **A release no longer loses its handoff across a second boundary.** A release that began in one second and wrote its handoff in the next was dated before that handoff, and readers fenced the note out.
 - **More pasted keys are refused.** A write now refuses GitLab, OpenAI and Stripe live keys, an AWS secret key assignment, a password in a connection string, and any of these wrapped in base64, beside the kinds it already refused. Batches, the path `linear import` writes through, are checked too, and every refused event is named at once. Placeholders such as `postgres://app:password` pass.
 - **Comment, answer and file from claude.ai.** The connector keeps a signing
   key for each person and signs their writes as `connector@<person>`. Ask the

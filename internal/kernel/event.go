@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -40,6 +41,7 @@ type Event struct {
 	Source  string   `json:"source,omitempty"`  // file: the gap a derived task was derived from
 	TTL     int64    `json:"ttl,omitempty"`     // file: seconds without activity before it expires; 0 = never
 	Outcome string   `json:"outcome,omitempty"` // close: one of CloseOutcomes
+	Reason  string   `json:"reason,omitempty"`  // handoff: why unfinished work went back, one of StallReasons
 	Ref     string   `json:"ref,omitempty"`     // evidence: commit:<oid> or run:<id>, something a verifier can check without trusting the text
 	Key     string   `json:"key,omitempty"`     // file, or fields on a task with none: the task's short name, e.g. ACME-4132, reserved by a key ref first
 	// Set, Add and Remove are a fields event's changes: one value per scalar
@@ -85,6 +87,33 @@ var CloseOutcomes = map[string]string{
 	"expired":        "its TTL ran out with no lease or activity",
 }
 
+// StallReasons are why a holder gives unfinished work back, so stats can
+// count stalls by cause rather than only by number. A handoff without one
+// is a plain handoff, finished or not said. LeaseExpired is never written:
+// it is what a reaped lease counts as.
+var StallReasons = map[string]string{
+	"needs-person":   "waits on a person's answer or action",
+	"needs-task":     "waits on another task",
+	"needs-access":   "lacks a key, permission or account",
+	"tooling-failed": "a tool, build or service it relies on failed",
+	"out-of-context": "the agent ran out of context",
+	"out-of-budget":  "the work's budget ran out",
+	"wrong-task":     "the task is not what it needs to be",
+}
+
+// LeaseExpired is the stall a reaped lease counts as.
+const LeaseExpired = "lease-expired"
+
+// StallReasonList is StallReasons' names, sorted, for a refusal or a help line.
+func StallReasonList() string {
+	names := make([]string, 0, len(StallReasons))
+	for n := range StallReasons {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
 // Recorded is an event as read back: verified, with its commit metadata.
 type Recorded struct {
 	Event
@@ -123,6 +152,14 @@ func (e Event) Validate() error {
 	}
 	if !idRe.MatchString(e.Task) {
 		return fmt.Errorf("event: task id %q invalid", e.Task)
+	}
+	if e.Reason != "" {
+		if e.Kind != KindHandoff {
+			return fmt.Errorf("event: only a handoff carries a reason, not a %s", e.Kind)
+		}
+		if _, ok := StallReasons[e.Reason]; !ok {
+			return fmt.Errorf("event: reason %q is not one of %s", e.Reason, StallReasonList())
+		}
 	}
 	if e.Key != "" && (e.Kind != KindFile && e.Kind != KindFields || !keyRe.MatchString(e.Key)) {
 		return fmt.Errorf("event: key %q invalid: a file or fields event may carry one, like ACME-4132", e.Key)

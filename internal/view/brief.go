@@ -135,7 +135,7 @@ func Brief(t *kernel.Task, l *kernel.Lease, max int, statuses ...kernel.StatusDe
 	if n := len(t.Handoffs); n > 0 {
 		h := t.Handoffs[n-1]
 		blocks = append(blocks, block{
-			head: fmt.Sprintf("handoff %d of %d (%s by %s):", n, n, h.ID, h.By),
+			head: fmt.Sprintf("handoff %d of %d (%s by %s%s):", n, n, h.ID, h.By, reasonNote(h.Reason)),
 			body: h.Text, prio: prioHandoff, name: "latest handoff",
 		})
 	}
@@ -453,7 +453,7 @@ func logEntries(t *kernel.Task, order string) []string {
 	}
 	kind = "handoffs"
 	for i, h := range t.Handoffs {
-		add(h.At, h.ID, "handoff %d of %d (%s by %s at %d):\n%s\n", i+1, len(t.Handoffs), h.ID, h.By, h.At, h.Text)
+		add(h.At, h.ID, "handoff %d of %d (%s by %s at %d%s):\n%s\n", i+1, len(t.Handoffs), h.ID, h.By, h.At, reasonNote(h.Reason), h.Text)
 	}
 	kind = "comments"
 	for _, c := range t.Comments {
@@ -562,3 +562,11 @@ func importedLine(t *kernel.Task) string {
 
 // Age is a duration in seconds as the coarsest whole unit: 45s, 12m, 3h, 2d.
 func Age(sec int64) string { return kernel.Age(sec) }
+
+// reasonNote is a handoff's stall reason as the brief shows it.
+func reasonNote(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	return ", stalled: " + reason
+}

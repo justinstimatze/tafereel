@@ -463,6 +463,12 @@ func (r Repo) RenewWith(s Signer, task string, ttl, now int64, keys Auth, step s
 // note to the holder's lane under the lease's fence, then returns the task to
 // ready in one transaction conditioned on the lease it held.
 func (r Repo) Release(s Signer, task, handoff string, now int64, keys Auth) error {
+	return r.ReleaseWhy(s, task, handoff, "", now, keys)
+}
+
+// ReleaseWhy is Release with a stall reason on the handoff, one of
+// StallReasons, or "" for none.
+func (r Repo) ReleaseWhy(s Signer, task, handoff, reason string, now int64, keys Auth) error {
 	if strings.TrimSpace(handoff) == "" {
 		return ErrNoHandoff
 	}
@@ -474,7 +480,7 @@ func (r Repo) Release(s Signer, task, handoff string, now int64, keys Auth) erro
 	if cur.Holder != s.Agent {
 		return ErrNotHolder
 	}
-	if _, err := r.Append(s, 0, Event{V: 1, Kind: KindHandoff, Task: task, Text: handoff, Fence: cur.Epoch}, now); err != nil {
+	if _, err := r.Append(s, 0, Event{V: 1, Kind: KindHandoff, Task: task, Text: handoff, Reason: reason, Fence: cur.Epoch}, now); err != nil {
 		return err
 	}
 	return r.reopen(s, cur, head, "release", now)

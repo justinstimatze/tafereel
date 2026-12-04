@@ -147,6 +147,10 @@ tafereel evidence -task t1 -text "what I ran and saw" -ref commit:<sha>
 tafereel release -task t1 -text "what is done, what is left"
 ```
 
+Unfinished work goes back with `-reason`, one of needs-person, needs-task,
+needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task, so
+`tafereel stats` can count what stops the fleet.
+
 A `commit:<sha>` ref must name a commit in the code checkout. That is the
 directory you run from, or the one `-code <path>` names (`tafereel mcp` takes
 the same flag). Without a checkout the check is unavailable and the write

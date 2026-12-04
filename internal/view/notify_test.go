@@ -166,3 +166,31 @@ func TestAssignmentsInAHeldBackBatchLineShowOnALaterPulse(t *testing.T) {
 		t.Fatalf("the next pulse: %q, %v", next, err)
 	}
 }
+
+// An agent that asked a question is shown the answer once, on its next
+// pulse after it lands. The person who answered is not shown their own
+// answer, and nobody is shown the answer to someone else's question.
+func TestTheAskerIsShownTheAnswerToItsQuestionOnce(t *testing.T) {
+	answered := func(n int, id, by string) kernel.Question {
+		return kernel.Question{ID: "q" + id, N: n, At: 1000, By: by, To: "casey", Text: "ship it?",
+			Answer: &kernel.Entry{ID: "a" + id, By: "connector@casey", At: 1500, Text: "supermoon"}}
+	}
+	st := &kernel.State{Tasks: map[string]*kernel.Task{"t1": {ID: "t1",
+		Questions: []kernel.Question{answered(1, "1", "dev@casey"), answered(2, "2", "dev@avery")},
+		Sections:  map[string]*kernel.Section{"spec": {Current: kernel.Version{Text: "t one"}}}}}}
+	items, _, keep := Inbox(st, "dev@casey", "", 2000, nil)
+	if len(items) != 1 || items[0].ID != "answer:a1" || !strings.Contains(items[0].Line, "Q1 on t one answered by connector@casey: supermoon") {
+		t.Fatalf("the asker's inbox: %+v", items)
+	}
+	seen := map[string]bool{}
+	for _, id := range keep {
+		seen[id] = true
+	}
+	if again, _, _ := Inbox(st, "dev@casey", "", 2001, seen); len(again) != 0 {
+		t.Fatalf("the answer was shown twice: %+v", again)
+	}
+	// connector@casey answers for the person whose agent asked.
+	if mine, _, _ := Inbox(st, "connector@casey", "dev@casey", 2000, nil); len(mine) != 0 {
+		t.Fatalf("the answerer was shown its own answer: %+v", mine)
+	}
+}

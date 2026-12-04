@@ -32,7 +32,8 @@ type InboxItem struct {
 }
 
 // Inbox is what st addresses to reader that it has not been shown: comments
-// that mention it, open questions it should answer, open tasks assigned or
+// that mention it, open questions it should answer, answers to questions it
+// asked, open tasks assigned or
 // delegated to it, and, when person is set (the reader is that person or
 // their own agent), the same for person plus the decisions waiting on people.
 // since is the last pulse's time and seen the ids shown then. keep is every
@@ -72,6 +73,12 @@ func inbox(st *kernel.State, reader, person string, since int64, seen map[string
 			}
 		}
 		for _, q := range t.Questions {
+			// An answer to a question the reader asked is news to the asker,
+			// who may be waiting on it to go on.
+			if a := q.Answer; a != nil && me(q.By) && a.By != reader && a.At >= from {
+				all = append(all, InboxItem{ID: "answer:" + a.ID, At: a.At,
+					Line: fmt.Sprintf("Q%d on %s answered by %s: %s", q.N, name, a.By, oneLine(a.Text))})
+			}
 			// A question shown before stays current until it is answered,
 			// however old: notify clears its push only then.
 			if q.Answer != nil || q.At < from && !seen["question:"+q.ID] || q.By == reader || !me(q.To) {

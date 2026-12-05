@@ -318,11 +318,20 @@ func (g Gate) Verify(s kernel.Signer, task string, now int64, acceptRewrite bool
 			return "", fmt.Errorf("not verified: could not check the remote for newer work: %w", err)
 		}
 	}
+	read, err := g.Store.Cursor(task)
+	if err != nil {
+		return "", err
+	}
 	missed, err := g.Missed(task, "source")
 	if err != nil {
 		return "", err
 	}
-	if missed != "" {
+	switch {
+	case missed != "" && read == nil:
+		// A verifier that never read the task is shown all of it, which is
+		// not news since a read it never made.
+		return "", fmt.Errorf("not verified: you have not read %s; read its brief before verifying. Here it is, now counted as read; weigh it, then verify again:\n%s", task, missed)
+	case missed != "":
 		return "", fmt.Errorf("not verified: the task moved since your last read; weigh this, then verify again:\n%s", missed)
 	}
 	st, err := g.Read()

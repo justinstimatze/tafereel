@@ -110,3 +110,34 @@ func TestOnlyTheImporterPatchesASourceSection(t *testing.T) {
 		t.Fatalf("the agent's notes elsewhere: %v", err)
 	}
 }
+
+// A verifier that never read the task is told so, not that the task moved
+// since a read it never made; the refusal counts as its read, so the next
+// verify passes.
+func TestAVerifyWithNoReadSaysSoAndCountsAsTheRead(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", "--bare", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	_, kw, _ := ed25519.GenerateKey(rand.Reader)
+	w := kernel.Signer{Agent: "w@casey", Key: kw}
+	keys := kernel.Keys{w.Agent: kw.Public().(ed25519.PublicKey)}
+	r := kernel.OpenRepo(dir)
+	rd := kernel.NewReader(r, keys)
+	store, err := view.OpenStore(dir, w.Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := Gate{Repo: r, Auth: keys, Store: store, Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
+	if _, err := r.Append(w, 0, kernel.Event{V: 1, Kind: kernel.KindFile, Task: "t1", Sections: map[string]string{
+		"spec": "s", "done-when": "- [x] it works · fact:seen"}}, 100); err != nil {
+		t.Fatal(err)
+	}
+	_, err = g.Verify(w, "t1", 200, false)
+	if err == nil || !strings.Contains(err.Error(), "you have not read t1") || strings.Contains(err.Error(), "moved since") {
+		t.Fatalf("a verify with no read: %v", err)
+	}
+	if _, err := g.Verify(w, "t1", 201, false); err != nil {
+		t.Fatalf("the verify after the refusal showed the task: %v", err)
+	}
+}

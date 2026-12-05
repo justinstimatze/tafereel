@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A verify from an agent that never read the task says so.** It used to report that the task "moved since your last read" when there was no read; now it says to read the brief first, shows the task, and counts that as the read.
 - **A stale Notion snapshot is a skip, not a finding.** `tafereel drift` with a snapshot over 36 hours old skips the Notion checks and says "Notion skipped (snapshot N h old)" on its summary line and in the digest, instead of counting a "source not readable" finding every morning.
 - **Claiming a task by id takes it over once its lease has run out.** The claim reaps the expired lease first, so a stalled holder no longer strands the task until someone runs `tafereel reap`. A live lease is still refused.
 - **`tafereel init` starts a workspace in one command.** It makes the repository, your key and roots file, and an agent, `claude@<you>`, with the planner and worker roles and a first task ready, then prints the `claude mcp add` line that connects Claude Code. `-out`, `-agent` and `-roles` change the defaults.

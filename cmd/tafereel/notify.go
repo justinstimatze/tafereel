@@ -29,17 +29,70 @@ type ntfy struct {
 	client       *http.Client
 }
 
+// slack posts what needs a person (a question put to them, a decision
+// waiting on them) to a Slack channel through an incoming webhook
+// (https://api.slack.com/messaging/webhooks), naming the person, by their
+// Slack member id when given so Slack pings them. It sends nothing else:
+// a channel post is for the rare thing a person must act on. A webhook
+// cannot take a post back, so an answered item is not cleared. The URL
+// comes from the environment and is never echoed: it is as good as a
+// password.
+type slack struct {
+	hook, who string
+	text      bool
+	client    *http.Client
+}
+
+func (sl slack) send(it view.InboxItem) error {
+	kind, _, _ := strings.Cut(it.ID, ":")
+	if kind != "question" && kind != "decision" {
+		return nil
+	}
+	what := "a " + kind + " waits for you in tafereel; ask your chat what's waiting on you"
+	if sl.text {
+		what = it.Line
+	}
+	// Slack reads &, < and > as markup, so they are escaped, and the
+	// mention is the one markup tafereel writes.
+	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+	body, _ := json.Marshal(map[string]string{"text": sl.who + ": " + esc.Replace(what)})
+	resp, err := sl.client.Post(sl.hook, "application/json", bytes.NewReader(body))
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("slack webhook: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+		return fmt.Errorf("slack webhook: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	return nil
+}
+
+func (slack) clear(string) error { return nil }
+
 // sinksFor is where notify sends: the ntfy topic in TAFEREEL_NTFY_URL, the
-// command given with -exec, or both.
-func sinksFor(text bool, cmd string) sinks {
+// Slack webhook in TAFEREEL_SLACK_WEBHOOK (to person, or to the Slack
+// member slackUser), the command given with -exec, or any of them.
+func sinksFor(text bool, cmd, person, slackUser string) sinks {
 	var ss sinks
+	if h := os.Getenv("TAFEREEL_SLACK_WEBHOOK"); h != "" {
+		who := person
+		if slackUser != "" {
+			who = "<@" + slackUser + ">"
+		}
+		ss = append(ss, slack{hook: h, who: who, text: text, client: &http.Client{Timeout: 10 * time.Second}})
+	}
 	if u := strings.TrimRight(endpoint("TAFEREEL_NTFY_URL", ""), "/"); u != "" {
 		ss = append(ss, ntfy{topic: u, token: os.Getenv("TAFEREEL_NTFY_TOKEN"), text: text, client: &http.Client{Timeout: 10 * time.Second}})
 	}
 	if cmd != "" {
 		ss = append(ss, command(cmd))
 	}
-	need(len(ss) > 0, "notify needs TAFEREEL_NTFY_URL, the ntfy topic's URL (https://ntfy.sh/<topic>; keep it out of the workspace), or -exec '<command>' to hand each item to")
+	need(len(ss) > 0, "notify needs TAFEREEL_SLACK_WEBHOOK, a Slack incoming webhook's URL; TAFEREEL_NTFY_URL, an ntfy topic's URL (https://ntfy.sh/<topic>); or -exec '<command>' to hand each item to. Keep URLs out of the workspace")
 	return ss
 }
 

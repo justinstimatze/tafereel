@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -152,5 +153,69 @@ func TestNotifyExecHandsAPersonalAgentItsPersonsItemsAndClears(t *testing.T) {
 	last := lines[len(lines)-1]
 	if assigned != 1 || last["action"] != "clear" || !strings.HasPrefix(last["id"], "assigned:") || last["seq"] != seq(last["id"]) {
 		t.Fatalf("command got:\n%s", b)
+	}
+}
+
+// notify posts a question put to a person to the team's Slack webhook once,
+// pinging them by Slack member id when given; with -lines the question's
+// text goes too, escaped so it cannot write Slack markup. Nothing that only
+// informs is posted, and a webhook that fails is named without its URL.
+func TestNotifyPostsWhatNeedsAPersonToSlackOnce(t *testing.T) {
+	root := t.TempDir()
+	bin := root + "/tafereel"
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v %s", err, out)
+	}
+	s := root + "/s"
+	if out, err := exec.Command(bin, "sample", "-out", s).CombinedOutput(); err != nil {
+		t.Fatalf("sample: %v %s", err, out)
+	}
+	var mu sync.Mutex
+	var posts []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]string
+		json.NewDecoder(r.Body).Decode(&m)
+		mu.Lock()
+		posts = append(posts, r.Method+" "+r.URL.Path+" "+m["text"])
+		mu.Unlock()
+	}))
+	defer srv.Close()
+	ws := []string{"-repo", s + "/workspace.git", "-roots", s + "/roots"}
+	run := func(env []string, args ...string) {
+		t.Helper()
+		c := exec.Command(bin, append(args, ws...)...)
+		c.Env = append(c.Environ(), env...)
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+	}
+	desk := []string{"-as", "desk@pat", "-key", s + "/desk.key"}
+	run(nil, append([]string{"ask", "-task", "c4", "-to", "pat", "-text", "ship <it> & see?"}, desk...)...)
+	run(nil, append([]string{"comment", "-task", "c4", "-mention", "pat", "-text", "fyi only"}, desk...)...)
+	hook := []string{"TAFEREEL_SLACK_WEBHOOK=" + srv.URL + "/services/T/B/secret"}
+	run(hook, "notify", "-to", "pat", "-slack-user", "U123")
+	run(hook, "notify", "-to", "pat", "-slack-user", "U123")
+	sort.Strings(posts)
+	if len(posts) != 2 || posts[0] != "POST /services/T/B/secret <@U123>: a decision waits for you in tafereel; ask your chat what's waiting on you" ||
+		posts[1] != "POST /services/T/B/secret <@U123>: a question waits for you in tafereel; ask your chat what's waiting on you" {
+		t.Fatalf("posts after two rounds:\n%s", strings.Join(posts, "\n"))
+	}
+	posts = nil
+	c := exec.Command(bin, append([]string{"notify", "-to", "pat", "-lines"}, ws...)...)
+	c.Env = append(c.Environ(), "TAFEREEL_SLACK_WEBHOOK="+srv.URL+"/services/T/B/secret")
+	// A fresh cursor (another reader's store) sees the question again.
+	os.RemoveAll(s + "/workspace.git/tafereel/agents/notify-pat")
+	if out, err := c.CombinedOutput(); err != nil {
+		t.Fatalf("notify -lines: %v %s", err, out)
+	}
+	all := strings.Join(posts, "\n")
+	if len(posts) != 2 || !strings.HasPrefix(posts[0], "POST /services/T/B/secret pat: ") || !strings.Contains(all, "ship &lt;it&gt; &amp; see?") || strings.Contains(all, "fyi only") {
+		t.Fatalf("a post with its line:\n%s", strings.Join(posts, "\n"))
+	}
+	c = exec.Command(bin, append([]string{"notify", "-to", "pat"}, ws...)...)
+	c.Env = append(c.Environ(), "TAFEREEL_SLACK_WEBHOOK=http://127.0.0.1:1/services/T/B/secret-hook")
+	os.RemoveAll(s + "/workspace.git/tafereel/agents/notify-pat")
+	if out, err := c.CombinedOutput(); err == nil || strings.Contains(string(out), "secret-hook") {
+		t.Fatalf("notify to an unreachable webhook: %v %s", err, out)
 	}
 }

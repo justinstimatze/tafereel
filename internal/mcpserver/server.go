@@ -756,9 +756,8 @@ func (s *Server) lastSyncErr() error {
 // readLocked returns the folded state, rebuilding the reader only when the
 // policy moved (so authority is always judged against the current policy).
 func (s *Server) readLocked() (*kernel.State, error) {
-	// One call reuses its first read until this process moves a ref: a
-	// comment read the state six times, at 46 ms of listing each on a clone
-	// of 14,000 refs. Another process's write in the meantime is seen on
+	// One call reuses its first read until this process moves a ref, since
+	// each read lists every ref, which is slow on a clone with many refs. Another process's write in the meantime is seen on
 	// the next call, as if it had landed just after this one; every write is
 	// conditioned on the refs it read, so that never makes a bad one.
 	gen := kernel.RefMoves()

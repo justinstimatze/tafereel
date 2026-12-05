@@ -14,9 +14,8 @@ import (
 // whose titles say nearly the same thing, so a filing can be stopped while
 // it is still a question.
 
-// alikeAt is the share of the shorter title's words the two must share. On a
-// real workspace a known duplicate pair scored 0.9, and about 3% of open
-// tasks matched another at 0.8.
+// alikeAt is the share of the shorter title's words the two must share. At
+// 0.8 it catches near-duplicate titles and rarely matches unrelated ones.
 const (
 	alikeAt    = 0.8
 	alikeWords = 4 // and at least this many, so short titles do not trip

@@ -223,8 +223,8 @@ func (r Repo) ReadLanes(keys Auth, cache *Verified) ([]Recorded, []Dropped, erro
 // the signer's own earlier events, before the date it signs stops being
 // taken: an event dated further back than the latest earlier event in its
 // lane is dropped, and one dated further ahead than the reader's clock
-// waits until then. The largest backward step in the live workspaces' lanes
-// was 29 s.
+// waits until then. Five minutes is well above the clock steps seen in
+// practice, which stay under a minute.
 var ClockSkew int64 = 300
 
 // readerNow is the reader's clock.

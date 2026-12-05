@@ -217,7 +217,7 @@ semantics:
 
 - **Nothing is overwritten; facts are superseded** by an explicit edge, each
   carrying when it held and when it was recorded, as in Graphiti's bi-temporal
-  graph. Explicit supersession is what StateMemBench rewards.
+  graph.
 - **Conflicts stay visible.** A patch whose `Tafereel-Base` matches the current tree wins. A patch on an older base that a cheap structural check shows touched what the winner touched is kept as **contested**: both sides stay in state and the judge resolves it (a model runs only on what the symbolic check cannot settle, per LatticeMind). A stale patch that says what the section now says opens no contest. An author's patch on its own open proposal revises it in place, so a writer that keeps proposing over a section another owns (the importer on `source`) leaves one contest.
 - **Pairs travel together.** Wherever state is summarized upward (brief, handoff, a decision raised to a person), a contested fact carries both sides.
 - **Edit safety by kind,** as Letta grades shared blocks: appends are always safe; section patches are compare-and-swap on `Tafereel-Base`; whole rewrites belong to one owner, the gardener.
@@ -254,7 +254,7 @@ the newest version a person in the current policy signed.
 
 **Lenient decoding.** An objective version with a field this build does not know still counts and the field is named, but this build refuses to edit it (`WriteObjective`), since the edit would sign a version without the field. A change old readers must not read in part raises `v`. Only objectives are lenient: a policy must fail closed, and an event read in part could change meaning.
 
-**Drift.** `tafereel drift` (`internal/drift`) reports where objectives, a planning tool above tafereel (Notion) and Linear disagree. It writes nowhere and joins only on stored ids (an objective's refs, the `lin-<project>` id, a row's project URL), never on names. Where no Notion token can be had, the rows come from a snapshot file an agent signed in to Notion writes (`-notion-snapshot`, shape in `internal/drift/notion.go`); one older than 36 hours reads as Notion unreadable.
+**Drift.** `tafereel drift` (`internal/drift`) reports where objectives, a planning board above tafereel (a Notion database) and Linear disagree. It writes nowhere and joins only on stored ids (an objective's refs, the `lin-<project>` id, a row's project URL), never on names. Without a Notion token it reads the rows from a snapshot file (`-notion-snapshot`, shape in `internal/drift/notion.go`), and a stale snapshot reads as Notion unreadable.
 
 **People.** A person adds a teammate as a person (`grant -person`), and any person
 may add or remove people. Only a person changes their own key, since a new key for
@@ -264,31 +264,31 @@ it. Each person grants their own agents alone.
 
 ## What tafereel is made of
 
-A tracker shared by many fleets is four parts kept separate: a bus (ordered events, cursors; Vercel Board, mcp-dispatch, leat), memory (superseded facts with provenance; Graphiti/Zep, Letta, winze), exclusion (one holder: leases, fencing; Board, the claim refs here) and governance (who may do what, verification, disputes; gemot).
+A tracker shared by many fleets is four parts kept separate: a bus (ordered events, cursors), memory (superseded facts with provenance), exclusion (one holder: leases, fencing; the claim refs here) and governance (who may do what, verification, disputes).
 
-### Lifted from [gemot](https://github.com/justinstimatze/gemot)
+### Delegation and decisions
 
 - **Delegation as act-claims** (RFC 8693 vocabulary): an actor acts for a principal within a scope that may only narrow, with an expiry. Roles are those scopes, and a revoked key invalidates every claim it signed. A delegation's expiry (`grant -expires`) ends it the same way while release stays open.
 - **Joining from anywhere.** `tafereel enroll -agent x@person -clone <url>` mints the agent's key, signs its delegation (worker, 30 days by default) and prints one `TAFEREEL_SECRET` every verb, the hook and `tafereel mcp` read. An agent's key is never replaced (enroll refuses an agent already in the policy); a leaked secret is ended with `grant -agent x -retire`, which drops what the agent signs after that second and after its lane tips then.
-- **Deliberation for contested state.** A decision raised to a person is gemot's compiled either/or with both sides attached.
+- **Deliberation for contested state.** A decision raised to a person is a compiled either/or with both sides attached.
 
-### Lifted from [winze](https://github.com/justinstimatze/winze)
+### Citations and the gate
 
 - **Typed citations, checked at the gate.** Done-when evidence is a typed reference (`commit:<sha>`, `check:<run>`, `path:line@<sha>`, `task:<id>`). The gate resolves `path:` citations in the code checkout (a pinned `@<sha>` resolves in that commit; home-relative and absolute paths are refused) and `task:` citations, on a patch of the done-when and again on verify, refusing every unresolved one at once. With no code checkout paths pass and the note says so.
-- **Errors attributable to the writer.** Each write is checked against the state it named in `Tafereel-Base`, and a failure names whose change it was, since an agent takes a gate error at face value and "fixes" correct work another session broke.
+- **Errors attributable to the writer.** Each write is checked against the state it named in `Tafereel-Base`, and a failure names whose change it was, since an agent takes a gate error at face value.
 - **One gate per burst.** Writes batch: several events, one push, one fold check, all or nothing.
 
-### Lifted from [plancheck](https://github.com/justinstimatze/plancheck)
+### Handoffs, stalls and gates
 
-- **Handoffs carry the artifact.** Writing the change recovered about 5.5 times the missing-file signal of filtering a list about it (plancheck), so a release's handoff names the branch or diff the work produced. Planners split objectives coarsely into outcome-sized tasks with their own Done-when; the worker plans its own implementation.
+- **Handoffs carry the artifact.** A release's handoff names the branch or diff the work produced, which says more than a description of it. Planners split objectives coarsely into outcome-sized tasks with their own Done-when; the worker plans its own implementation.
 - **Stalls carry a reason.** A release that gives unfinished work back may name why, from a fixed list (`kernel.StallReasons`: needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget, wrong-task), on its handoff event. The brief and log show it, and `stats` counts stalls by reason with each reaped lease as lease-expired, so a fleet sees what stops its work and not only how often. A plain handoff, finished or not, carries none.
-- **Checks over opinions.** Replacing a mechanical check with a model's post-hoc reasoning made plancheck's results worse. A verifier runs the zero-model checks first.
-- **Gates need a terminal condition.** plancheck's plan gate looped on a repo with no score. Every tafereel gate says "unavailable" and passes when its signal does not exist, never counts rounds, and draws signals only from its own workspace.
+- **Checks over opinions.** A model's post-hoc reasoning is a weaker check than a mechanical one, so a verifier runs the zero-model checks first.
+- **Gates need a terminal condition.** Every tafereel gate says "unavailable" and passes when its signal does not exist, never counts rounds, and draws signals only from its own workspace.
 - **Don't hand a worker an escape from the work.** A worker holding a lease sees brief, diff, patch, evidence, comment, renew and release (verify, evidence and comment also reach other tasks to close out released work). Filing, planning and browsing are off its menu.
 
-### Lifted from [pennon](https://github.com/justinstimatze/pennon)
+### Identity
 
-pennon gives each agent its own Linear identity (`ada@alice`). tafereel takes identity names that carry their principal (`<agent>@<person>`) and centralized minting: only a person key binds a key to a role, since pennon found an unmarked specialist in a shared identity file let any fleet agent mint its token.
+An agent's name carries the person who answers for it (`<agent>@<person>`), and minting is central: only a person key binds a key to a role, so no agent can mint a token for itself or another.
 
 ### Vercel Board
 
@@ -328,7 +328,7 @@ it left out in `omitted`.
 - **`log`** pages under the brief's cap, newest first, each page opening with a `now:` line (current version of each section, latest handoff, newest evidence, open contests).
 - **A write on a task that moved since the agent's last read carries back the diff it missed,** from CLI and MCP alike (both call `internal/gate`). A verify on a stale read is refused with that diff.
 - **`diff <task>`**: what changed since the oid this agent last read, per section.
-- **`search -text <words>`**: a substring scan over the fold the reader holds, standard library only; an index would add a module or cgo and the scan costs about 156 ms at 5,000 tasks.
+- **`search -text <words>`**: a substring scan over the fold the reader holds, standard library only; an index would add a module or cgo and the scan stays fast at thousands of tasks.
 - **`stats -since <date>`**: what the store records of the fleet's work. Tool calls and refusals come from a per-agent log the MCP server keeps on the clone (never the text).
 
 ## Across fleets
@@ -348,7 +348,7 @@ The reconciler reads leases and atoms once per tick, finds tangles and settles t
 Three things cost money, in this order: model tokens, model calls, git round trips. **Every derived thing is keyed by the content it came from**, so nothing is invalidated by hand.
 
 - **The cache key is the set of tips.** A **tip vector** (the sorted `ref oid` pairs a computation read, hashed) keys everything derived from refs. One `ls-remote` yields it; if its hash matches the last, every cached answer is exact and the pulse returns nothing.
-- **Fold incrementally, from a keyed snapshot.** Per clone, a signature-verdict cache (keyed by commit oid and public key) and the last fold (keyed by tip vector, authority and a hash of the non-test source of `internal/kernel` and `internal/sshsig`) live under `<git dir>/tafereel/`. A change to the checking or folding code drops them, and losing either only costs time. On a new vector the fold reads only commits between each old and new tip. Each is written to `<file>.<pid>.tmp` and renamed; a writer killed in between leaves its temporary file, so every write first removes those of its own file that are over an hour old. A sync that brought refs packs them and runs `git gc --auto`, which does nothing (about 4 ms) below git's thresholds and repacks in a detached process above them, so a long-lived clone keeps few packs without any read waiting on it.
+- **Fold incrementally, from a keyed snapshot.** Per clone, a signature-verdict cache (keyed by commit oid and public key) and the last fold (keyed by tip vector, authority and a hash of the non-test source of `internal/kernel` and `internal/sshsig`) live under `<git dir>/tafereel/`. A change to the checking or folding code drops them, and losing either only costs time. On a new vector the fold reads only commits between each old and new tip. Each is written to `<file>.<pid>.tmp` and renamed; a writer killed in between leaves its temporary file, so every write first removes those of its own file that are over an hour old. A sync that brought refs packs them and runs `git gc --auto`, which does nothing below git's thresholds and repacks in a detached process above them, so a long-lived clone keeps few packs without any read waiting on it.
 - **The MCP server reads slim** (`Reader.Slim`): open tasks whole, finished ones without evidence, comments, handoffs and section history. On a change it folds just the touched tasks (`kernel.Refold`), and everything again only when the policy or an objective moved, a lane or text store was rewritten, or a short name is shared.
 - **Authority is evaluated at fold time against the current policy tip,** while a signature's verdict is cached by commit oid forever, so revoking a key or demoting a verifier re-evaluates authority without re-verifying a signature.
 - **Prompt caching: byte-stable, prefix-ordered reads.** Rendering is deterministic (sorted keys, stable ids, no relative times). A brief puts spec, Done-when and constraints first and evidence, contests and lease state last; when the cap bites, the latest handoff comes first, then the newest agent evidence, then the newest comments. An unchanged pulse adds zero tokens.
@@ -396,7 +396,7 @@ A server would answer the wrong costs.
 - **Deleting another person's lane or claim.** GitHub cannot protect
   `refs/tafereel/*` from a write token. Signatures stop forgery, and a clone that
   read a ref keeps it when the remote deletes it or moves it back.
-- **Write rate.** One repository takes 2.5 to 4.5 pushes a second and refuses 24 to 32% of concurrent ones; batched flushes keep a team far below that.
+- **Write rate.** One repository takes a few pushes a second and refuses some concurrent ones; batched flushes keep a team far below that.
 
 **What would reopen this,** each measured: pushes refused often enough to slow agents; people who can use neither the Desktop bundle nor the connector; GitHub limiting custom refs; a lane deleted or rolled back by someone other than its owner. **The exit:** `tafereel dump` writes the workspace as JSON lines with every object's exact bytes and `tafereel restore` rebuilds it with the same ids and signatures.
 
@@ -404,9 +404,8 @@ A server would answer the wrong costs.
 
 Only the remote MCP connector, for chats that cannot run a local binary. It reads
 through its own clone and is a cache: losing the machine loses nothing. It runs on one small
-Lightsail instance in Paris behind Caddy at `mcp.tafereel.dev`, a domain of its own
-so connector settings never move; it needs IPv4, since GitHub serves no IPv6. A
-one-team server holds about 56 MB resident. People on Macs use the Desktop bundle,
+host behind Caddy, on a domain of its own so connector settings never move; it
+needs IPv4, since GitHub serves no IPv6. People on Macs use the Desktop bundle,
 which needs only `git`.
 
 ### Signing through the connector
@@ -468,8 +467,8 @@ the URL a person adds.
   login is in, folded once whoever reads it (`mcpserver.Shared`). Every claude.ai
   chat signs in as one client, so the connector cannot tell a personal chat account
   from an organization's; the choice is how a person keeps a workspace out of one.
-  Nothing starts ticked, with Allow all beside Allow ticked: a hurried click on a
-  pre-ticked page put a workspace into an account it was meant to stay out of.
+  Nothing starts ticked, so no workspace joins an account by default; Allow all
+  sits beside Allow ticked.
   The ticks become the token's scope (`workspace:<name>`), checked against the
   policies, never taken from the chat; a refresh may only narrow it, and a token
   with no workspace scope is refused, so none reads a workspace added after it. The token carries the login, never a policy id, so leaving
@@ -522,7 +521,7 @@ comments edited or deleted in place, any person-facing task UI.
   no runner, no scheduler, no worker pool. It is the shared record agents
   coordinate through, and every orchestrator has its own loop (`deploy/examples/`).
 - **A solver for the queue.** `next` weighs what a person set (delegation, objective rank and `wip`, task priority) and what blocks a task, then age. A global assignment solver needs one assigner seeing every agent, while agents pull work and win a claim by an atomic ref race. Ageing priorities would rewrite a person's priorities unsigned; deadline urgency is a planner agent's judgement, written as signed ranks and priorities.
-- **Proceeding on silence.** Agents coordinating over an unsanctioned board (METR's investigation of the 2026 Hugging Face incident) invented HOLD, VETO and "go ahead unless someone objects", and the last failed once one agent allowed 40 seconds for an objection. A gate refuses with its reasons, and a choice that belongs to a person stays open as a Decision until a person makes it.
+- **Proceeding on silence.** Silence never counts as consent. A gate refuses with its reasons, and a choice that belongs to a person stays open as a Decision until a person makes it.
 
 **Evidence is weighed by what it points at.**
 
@@ -530,14 +529,14 @@ comments edited or deleted in place, any person-facing task UI.
   something a verifier can check without trusting the text; the brief marks
   evidence without one as the agent's own account.
 - A cited commit is refused at write time unless the code checkout has it, so a made-up oid cannot look more checkable than honest evidence with no ref. On a miss the check fetches each checkout's origin once (10 s at most), the one network call on a write path.
-- Done waits until every cited commit is on the checkout's default branch (origin's HEAD, else origin/main, else main), as linear-strict's Done gate waits for merged PRs. With no checkout the check cannot run, so Done passes and says so in a note. A fleet spanning repositories gives several checkouts, separated as PATH is.
-- A commit in a repository with no checkout here is cited as `commit:<owner>/<repo>@<sha>`, and only when the task's objective lists that repository in `repos`, which a person sets (`tafereel objective -repos`). Any repository would let an agent prove work with a commit on the main branch of one it controls. Such a commit is checked in a mirror under the user's cache: a bare clone of the repository's commits alone (`--filter=tree:0`), fetched from GitHub on an evidence write, a verify or `landed`, never on the hook or an in-line read. It is on main when that repository's default branch reaches it. A build before v0.2.5 counts such a tick as cited but refuses verify, finding the commit in no checkout, and refuses to edit an objective that lists repos.
+- Done waits until every cited commit is on the checkout's default branch (origin's HEAD, else origin/main, else main). With no checkout the check cannot run, so Done passes and says so in a note. A fleet spanning repositories gives several checkouts, separated as PATH is.
+- A commit in a repository with no checkout here is cited as `commit:<owner>/<repo>@<sha>`, and only when the task's objective lists that repository in `repos`, which a person sets (`tafereel objective -repos`). Any repository would let an agent prove work with a commit on the main branch of one it controls. Such a commit is checked in a mirror under the user's cache: a bare clone of the repository's commits alone (`--filter=tree:0`), fetched from GitHub on an evidence write, a verify or `landed`, never on the hook or an in-line read. It is on main when that repository's default branch reaches it.
 - A verifier re-runs the done-when; it does not grade a worker's description of
   having run it.
 
 **Dark.** A task in a status named Dark (merged behind a flag still off) is not delivered. Verify refuses it until evidence carrying a ref (the run showing the flag on, or the commit turning it on) is recorded after it went dark.
 
-**Merged follows from the same check,** so no agent sets it by hand. When a workflow has an active status named Merged, a task whose commits cited since its current status was set are all on the default branch moves there, when the evidence is written or on `tafereel landed`, a sweep the bridge runs each tick. It never moves a task back from a later status (Verify, Dark), and a task another agent holds is skipped and named. A squash-merged branch commit counts as landed (see "Who may take a task").
+**Merged follows from the same check,** so no agent sets it by hand. When a workflow has an active status named Merged, a task whose commits cited since its current status was set are all on the default branch moves there, when the evidence is written or on `tafereel landed`, which a scheduled job can run. It never moves a task back from a later status (Verify, Dark), and a task another agent holds is skipped and named. A squash-merged branch commit counts as landed (see "Who may take a task").
 
 ## Respect the host
 
@@ -554,9 +553,9 @@ its size, and GitHub refuses a quarter of pushes before any rate limit.
 
 ## Open questions
 
-- **GitHub limits.** Push rate is the limit (24 to 32% of concurrent pushes refused); ref count is not (10,000 refs list in 566 ms). Past about ten busy agents a workspace batches events or splits lanes across repositories. Repo size is unmeasured.
+- **GitHub limits.** Push rate is the limit; ref count is not. Past about ten busy agents a workspace batches events or splits lanes across repositories. Repo size is unmeasured.
 - **Verifier independence.** How to measure that a verifier is not rubber-stamping; auditor disagreement rate is the first signal.
-- **Wake-ups.** Polling costs no tokens but has latency; whether claims need a push channel (a webhook, NATS) or nothing.
+- **Wake-ups.** Polling costs no tokens but has latency; whether claims need a push channel for agents (a webhook, NATS) or nothing.
 - **Fold conflict rule.** Base-match wins; whether evidence and handoff sections should merge instead of compete.
 - **Checks no adapter can run.** Research, design and ops objectives may have only a falsifiable bet; how the auditor scores those.
 - **Scope accuracy.** Whether declared scopes predict real merge conflicts.
@@ -570,32 +569,29 @@ These have no code yet. Treat them as intent.
   materializes `views/`; the fold and its cache stand in for snapshots.
 - **Browsing from GitHub:** Markdown views on a `views` branch citing commits, built by a scheduled Action; issue forms for decisions answered by GitHub login (weaker than a signature); digests computed from the fold with every sentence citing a ref, never summarized by a model; release notes from a `release-note` section that verify requires.
 - **Encryption** for public repositories: age-encrypted payloads to the recipients in policy, with no forward secrecy unless keys rotate per epoch on a published group protocol (MLS, RFC 9420).
-- **Standing:** filing allowance, verifier weight and lease length following a record (gemot's earned reputation), graduated sanctions, scored planner forecasts (plancheck) and objectives written as bets.
-- **Also unbuilt:** scope leases computed from a spike (plancheck, defn), auditor bias checks and rot probes (winze), the personal-agent verbs `overview`, `explain`, `pause` and `kill`, derived-task adapters for journeys, laws, replays and flags, and typed relations beyond fields.
+- **Standing:** filing allowance, verifier weight and lease length following a record, graduated sanctions and scored planner forecasts, and objectives written as bets.
+- **Also unbuilt:** scope leases computed from a spike, auditor bias checks and rot probes, the personal-agent verbs `overview`, `explain`, `pause` and `kill`, derived-task adapters for journeys, laws, replays and flags, and typed relations beyond fields.
 
 ## Prior art
 
-- **[linear-strict](https://github.com/justinstimatze/linear-strict)**: description
-  as state and comments as log, `base` on writes, the Done gate with cited
-  evidence, the overlap check, hands-off labels, release-note grammar. tafereel
-  makes each native instead of enforced around a human tool.
-- **Scion** (Anthropic's "Redesigning source control", October 2026): clients are
-  always online, so nothing should need a clone; a change is a log entry and a ref
-  move a separate compare-and-swap (lanes versus claim, ready and done refs);
-  derived data comes from one content-addressed mechanism; there is no global lock
-  at merge; review checks intent, and its adversarial AI review was "myopic", the
-  verifier-independence risk.
-- **leat** (per-author append-only lanes, reader-local cursors), **ettle** (typed
-  atoms, one reconcile per tick, content-hash skips), **germline** (requirements as
-  laws, the checker is never the author), **beads** (computed ready queue, hash
+- The author's earlier tools, whose ideas tafereel makes native:
+  [linear-strict](https://github.com/justinstimatze/linear-strict) (description as
+  state, `base` on writes, a Done gate with cited evidence),
+  [gemot](https://github.com/justinstimatze/gemot) (delegation, compiled
+  decisions), [winze](https://github.com/justinstimatze/winze) (typed citations),
+  [plancheck](https://github.com/justinstimatze/plancheck) (handoffs, gates) and
+  [pennon](https://github.com/justinstimatze/pennon) (per-agent identities).
+- **Scion** ([Anthropic, "Redesigning source control"](https://www.anthropic.com/research/redesigning-source-control)):
+  clients are always online, so nothing should need a clone; a change is a log
+  entry and a ref move a separate compare-and-swap (lanes versus claim, ready and
+  done refs); there is no global lock at merge.
+- **beads** (computed ready queue, hash
   ids, compaction; its federated sync merges claims after the fact, which tafereel
   does not copy), **agent-sync** (leases as git refs).
-- **gemot**, **winze**, **plancheck**, **pennon**, **Vercel Board**: see the
-  "Lifted from" sections. gemot's BFT sequencing is not taken, since the git host's
-  atomic ref update is the one authority.
-- **mcp-dispatch**: durable nicks, wake on arrival with zero idle tokens, an away digest.
-- **Graphiti/Zep, Mem0, Letta, LatticeMind, StateMemBench**: bi-temporal supersession, edit safety by kind, contested facts as first-class.
-- **grite** (arXiv 2606.19616): an event log in refs and advisory leases; locks without shared state increased rediscovery, locks plus shared state drove duplicate work to zero on synthetic agents.
-- **defn** (blast radius from a reference graph), **docmgr** (ticket workspaces versioned with the code), **poteto's software factory and pstack** (verification as the core skill), **Antikythera, The Superdark Factory** (a hard-coded agent pipeline is a waterfall), Maggie Appleton (boundary objects), RFC 8693, RFC 9420.
+- **Vercel Board**. BFT sequencing is not taken, since the git host's atomic ref
+  update is the one authority.
+- **Graphiti/Zep, Mem0, Letta**: bi-temporal supersession, edit safety by kind, contested facts as first-class.
+- **grite** ([arXiv 2606.19616](https://arxiv.org/abs/2606.19616)): an agent issue tracker as a signed event log in git refs, with advisory leases.
+- Maggie Appleton (boundary objects), RFC 8693, RFC 9420.
 - Leases (Gray & Cheriton), fencing tokens (Kleppmann), tuple spaces (Linda),
   event sourcing.

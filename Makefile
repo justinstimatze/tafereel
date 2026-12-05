@@ -47,7 +47,7 @@ dist:
 	cd dist && sha256sum *.tar.gz > checksums.txt
 
 # Per-verb token counts on a 500-task fixture. Needs ANTHROPIC_API_KEY in
-# ~/.config/tafereel/.env (mode 600),.
+# $(TAFEREEL_ENV), mode 600; see .env.example.
 TAFEREEL_ENV ?= $(HOME)/.config/tafereel/.env
 TOKDIR ?= $(HOME)/.cache/tafereel-bench/tok500
 tokens:

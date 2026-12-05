@@ -11,7 +11,7 @@
 # an HTTPS remote, TAFEREEL_GITHUB_TOKEN first, and run it from the code
 # checkout the tasks are about. Needs jq.
 #
-# What unattended runs taught: load only the tafereel MCP server and no
+# Load only the tafereel MCP server and no
 # hooks (a SessionStart hook can keep a headless run from exiting); allow
 # exactly the commands the work needs and tell the model to run each on its
 # own, since a piped or chained command stops at an approval nobody gives;

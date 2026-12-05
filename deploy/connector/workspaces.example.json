@@ -1,3 +1,3 @@
 [
-  {"name": "issues", "clone": "https://github.com/you/your-workspace.git", "roots": "/etc/tafereel/roots-issues", "token_env": "TOKEN_ISSUES"}
+  {"name": "work", "clone": "https://github.com/you/your-workspace.git", "roots": "/etc/tafereel/roots-work", "token_env": "TOKEN_WORK"}
 ]

@@ -526,16 +526,16 @@ var ErrForked = errors.New("lane forked")
 
 // packRefs packs every loose ref into packed-refs. tafereel runs no git
 // maintenance, so without it each ref a sync brings in stays a file and
-// every for-each-ref reads them all: 14,158 loose refs took 90 ms warm and
-// 2.5 s cold, packed 10 to 20 ms. A pack after a few new refs takes under
-// 10 ms. It is best effort: a writer holding packed-refs.lock only defers it
+// every for-each-ref reads them all, which takes seconds cold at tens of
+// thousands of refs and milliseconds once packed. A pack after a few new
+// refs is quick. It is best effort: a writer holding packed-refs.lock only defers it
 // to the next sync.
 func (r Repo) packRefs() { _, _ = r.git("", "pack-refs", "--all") }
 
 // gcAuto lets git pack loose objects and merge packs once they pass its own
 // thresholds (6,700 loose objects or 50 packs), so a clone that syncs for
-// months does not read through ever more packs. Below them it returns in
-// about 4 ms, as long as any git call; above them git repacks in a process
+// months does not read through ever more packs. Below them it returns as
+// fast as any git call; above them git repacks in a process
 // it detaches, so no read waits on it.
 func (r Repo) gcAuto() { _, _ = r.git("", "gc", "--auto", "--quiet") }
 
@@ -638,8 +638,8 @@ func (r Repo) pushTransact(lines []string) error {
 	if err != nil {
 		return err
 	}
-	// A host refuses some pushes for its own reasons (GitHub refused about a
-	// quarter of concurrent ones when measured), so those are
+	// A host refuses some pushes for its own reasons (GitHub refuses some
+	// concurrent ones), so those are
 	// retried with backoff. A lost race is never retried, unless all that
 	// moved was this clone's own lanes, pushed by a flush that ran alongside.
 	// An attempt the host applied but reported as failed needs nothing

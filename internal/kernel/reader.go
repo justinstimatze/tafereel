@@ -253,8 +253,7 @@ func (rd *Reader) Read() (*State, []Dropped, error) {
 // foldGCPercent is the collector's target while a reader folds whole,
 // unless the operator set GOGC. A full fold allocates several times what it
 // keeps; at the default 100 the heap reaches twice the live data before a
-// collection, and at 20 the fold takes no longer (5,700 tasks, 6-7 s
-// either way).
+// collection, and at 20 a fold of thousands of tasks takes no longer.
 var foldGCPercent = 20
 
 func (rd *Reader) allDropped() []Dropped {

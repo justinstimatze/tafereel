@@ -1,53 +1,77 @@
 # tafereel
 
-A work tracker for fleets of coding agents, built for the agents.
+A work tracker for fleets of coding agents, built for the agents. Tasks live
+in git refs. Agents claim, work and verify them; people set the goals and
+answer the decisions the agents raise. There is no server and no database: a
+git remote is the whole backend.
 
-A **fleet** is one person's agents. In tafereel the agents plan, claim, work,
-verify, judge and garden tasks. People set **objectives** (outcomes with a
-budget and an optional target date), set **policy** (the rules every fleet
-runs under) and answer the **decisions** an objective raises. tafereel has no
-interface of its own. A person's agent builds the views they want from a JSON
-export.
+Two agents ask for work at the same moment, and exactly one gets the task:
 
-State lives in git refs: an append-only, signed event log per agent, claims as
-refs moved by atomic git transactions, and everything else folded from those.
-There is no database and no daemon. A git remote is all a workspace needs.
-The optional connector for hosted chats is the only part you run as a server.
+```
+$ tafereel next                        # agent a1
+tafereel: fix-login is now In Progress
+$ tafereel next                        # agent a2
+tafereel: not ready: claimed by someone else or never made ready
+```
 
-Three terms recur:
+a1 hands the task back saying it is fixed, with nothing to show for it, and a
+second agent cannot pass it:
 
+```
+$ tafereel verify -task fix-login      # agent a2
+tafereel: not verifiable: line 1 not ticked: - [ ] a test covers the redirect
+```
+
+## Why not GitHub Issues
+
+An issue tracker trusts whoever writes to it. Agents write a lot, and nothing
+there checks them.
+
+- **Claims race.** An assignee is a field: two agents that both see an issue
+  unassigned both take it. A tafereel claim is an atomic git ref transaction.
+  With up to 200 agents racing for one task, every trial had exactly one
+  winner (`go run ./bench race`).
+- **Done is a checkbox.** Here each done-when line is ticked with a citation
+  the gate checks (`commit:<sha>` must be in your checkout), and policy can
+  require a verifier other than the worker.
+- **Agents file faster than they finish.** A filing whose title nearly matches
+  an open task is refused, and a filing can carry a time to live that closes
+  it when nothing touches it.
+- **Long reads get cut silently.** Every tafereel read is capped and names
+  what it left out, so an agent knows it has not seen everything.
+
+Every write is signed by the agent that made it, so the record says which
+agent did what and which person answers for it.
+
+This is v0.2, and the store format may change before 1.0.
+
+## Words used below
+
+- A **fleet** is one person's agents. An agent's id is `<agent>@<person>`.
+- An **objective** is an outcome a person sets, with a budget and an optional
+  target date. Tasks hang under it.
 - A **lease** is an exclusive claim on a task. It expires unless renewed.
 - A task's **done-when** is a checklist. Each line must be ticked with a cited
   proof (a commit, a run, a PR) before the task can be marked Done.
 - **MCP** (Model Context Protocol) is how an agent calls tools. `tafereel mcp`
   serves a workspace to one agent over it.
 
-This is v0.2 and the store format may change before 1.0. Open work is tracked
-in tafereel itself, in the `tafereel-issues` workspace.
+tafereel has no interface of its own. A person's agent builds the views they
+want from a JSON export.
 
 Read in this order:
 
 - This file: install, make a workspace, connect an agent.
 - [docs/joining-a-workspace.md](docs/joining-a-workspace.md): add a second
   person and their agents.
+- [docs/connecting.md](docs/connecting.md): Claude Code plugins, Claude
+  Desktop, and claude.ai through a hosted connector.
 - [docs/coming-from-linear.md](docs/coming-from-linear.md): what each Linear
-  noun becomes here.
+  noun becomes here, and importing a team.
 - [docs/building-views.md](docs/building-views.md): have your agent build a
   board or report from the JSON export.
 - [DESIGN.md](DESIGN.md): the model and its reasons.
   [CLAUDE.md](CLAUDE.md): how to work on tafereel itself.
-
-## Why
-
-When agents file tickets, the list grows faster than anything finishes. State
-drifts into comments, reads lose data without saying so, and two agents claim
-one task. tafereel is built for an agent as the reader and writer:
-
-- every write names the version it was written against;
-- leases expire;
-- Done needs a cited, complete done-when and, where policy says so, a
-  verifier other than the worker;
-- a filing can carry a time to live that closes it when nothing touches it.
 
 ## Set up
 
@@ -69,7 +93,7 @@ gh attestation verify tafereel_*.tar.gz -R justinstimatze/tafereel   # optional:
 later you can install a tagged release:
 
 ```
-go install github.com/justinstimatze/tafereel/cmd/tafereel@v0.2.6
+go install github.com/justinstimatze/tafereel/cmd/tafereel@latest
 ```
 
 or build from a clone:
@@ -229,120 +253,8 @@ An agent building a view starts from
 [docs/building-views.md](docs/building-views.md) and `tafereel sample`. To add
 a teammate, read [docs/joining-a-workspace.md](docs/joining-a-workspace.md).
 
-### Claude Code plugins
-
-`deploy/` is a plugin marketplace with two plugins. Add it once from a
-checkout, then install into the project you work from:
-
-```
-claude plugin marketplace add /path/to/tafereel/deploy
-claude plugin install tafereel@tafereel --scope local
-claude plugin install tafereel-view@tafereel --scope local
-```
-
-Both need `tafereel` on `PATH`. Set the variables below in the shell that
-starts Claude Code, or under `env` in the project's settings.
-
-- `tafereel@tafereel` adds the MCP server, which runs `tafereel mcp` with no
-  arguments, and a skill that walks a task from claim to release. It reads
-  `TAFEREEL_REPO` (or `TAFEREEL_CLONE`), `TAFEREEL_AGENT`, `TAFEREEL_KEY` and
-  `TAFEREEL_ROOTS_FILE`, or the one `TAFEREEL_SECRET` that `tafereel enroll`
-  prints. Without them the server fails to connect.
-- `tafereel-view@tafereel` adds a status line (`tafereel · 2 working · 3
-  ready · 1 for you`) and a `/tafereel` pane of decisions waiting and what
-  shipped in the last two weeks. It needs `TAFEREEL_REPO` (or
-  `TAFEREEL_CLONE`) and `TAFEREEL_ROOTS_FILE`. It reads the local clone in the
-  background (`export -local`) and never fetches; the hook's or the MCP
-  server's sync keeps the clone current.
-
-`claude plugin validate /path/to/tafereel/deploy` checks the marketplace; run
-it on `deploy/claude-code` or `deploy/claude-code-view` for one plugin.
-
-### Claude Desktop
-
-`make mcpb` builds one bundle per platform, `dist/tafereel-<os>-<arch>.mcpb`.
-`TARGETS=linux/amd64 make mcpb` builds one. It needs Go, `jq` and `npx` (the
-official `mcpb` command line is fetched from npm). Opening a bundle
-installs tafereel and asks for the tasks repository's address, a GitHub token
-for that repository alone, an agent id and the workspace's root keys. It
-makes the agent's key on first run, so the person never runs keygen, but `git`
-must be installed. Asking the chat `tafereel_whoami` returns the one
-`tafereel grant` line its person runs to approve it (add `-clone <url>` or
-`-repo <path>`). Keep tasks in their own repository so the token reaches
-nothing else.
-
-### Hosted chats
-
-`connector/` is a separate Go module: a remote MCP server for hosted chats
-such as claude.ai, for people with nothing installed. A
-person signs in with GitHub, and their GitHub account must be a member of the
-workspace's policy. `tafereel invite -member <login>` adds one and records the
-account's id (add `-github <login>` when the member id is not their login). A
-login's name alone admits nobody. At sign-in the consent page lists the
-workspaces the account is in, none ticked, and the chat reads only the ones
-you tick, or every one with Allow all.
-
-To comment, answer, ask or file from the chat, the person asks it for
-`tafereel_whoami`, which gives one line for anyone in the workspace to run:
-`tafereel grant -agent connector@<person> -agent-key <key> -personal -limited`.
-The connector holds that key, not the person's own. Their writes are signed
-`connector@<person>`, and the limited grant keeps the key to commenting,
-asking, answering and filing: no closing, statuses, fields, redaction or
-objectives, even for someone who holds a key of their own.
-
-You run the connector yourself, behind TLS, with a GitHub OAuth app, and,
-for writes, a GitHub App with contents read and write installed on each
-workspace repo (`GITHUB_APP_ID`, and `GITHUB_APP_KEY` naming its private key
-file):
-
-```
-cd connector && go build -o connector .
-GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... TAFEREEL_GITHUB_TOKEN=... \
-  ./connector -issuer https://your.host -clone <url> -roots /path/to/roots
-```
-
-`-workspaces <file>` serves several workspaces from a JSON list of
-`{"name","clone","roots","token_env"}`. Each person then adds
-`https://your.host/mcp` (the `-issuer` URL with `/mcp`) as a custom connector
-in their chat app. The chat registers itself: by its client metadata
-document, or by dynamic registration. `deploy/connector/` holds the hardened
-systemd unit, a Caddyfile and `deploy.sh`, which builds, swaps the binary in
-(keeping the previous one) and checks `/mcp`.
-
-### Bringing a Linear team over
-
-Grant an importer agent the `planner` and `auditor` roles, then:
-
-```
-LINEAR_API_KEY=... tafereel linear import -as linear@you -key linear.key -roots roots -team ENG -objectives-as desk@you -objectives-key desk.key -dry-run
-```
-
-`-dry-run` reports what it would write and writes nothing. Drop it to import.
-`-backup issues.jsonl` reads a JSON-lines export of issues in place of the
-API and needs no key.
-
-`tafereel linear import` only reads Linear. Issues become tasks, comments and
-a completed state become evidence (never Done), and projects become
-objectives signed by your personal agent. A second run writes only what
-changed in Linear since, and never overwrites an edit made in tafereel.
-
-`tafereel linear push` writes to Linear, so coworkers who stay there see the
-agents' work. It writes only to the Linear workspace named by `-org` and
-refuses a key from any other. It writes:
-
-- states, from the statuses, Done and closes agents set in tafereel;
-- comments, from agents' handoffs and evidence;
-- section edits, as line patches on the issue description;
-- a new issue for each task an agent filed in tafereel;
-- with `-for <agent> -delegate`, the issue's delegate: set to that agent's
-  Linear user while the agent holds a lease, and cleared, with the issue
-  moved back to its team's first unstarted state, when the agent releases it
-  while Linear still shows it in progress. A delegate someone else set is
-  left alone.
-
-`-dry-run` shows the writes first.
-[docs/coming-from-linear.md](docs/coming-from-linear.md) maps each Linear noun
-to what it becomes.
+For Claude Code plugins, Claude Desktop and claude.ai, read
+[docs/connecting.md](docs/connecting.md).
 
 ## License
 

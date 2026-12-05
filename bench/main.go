@@ -1,6 +1,6 @@
 // Command bench pressure-tests the git mechanics tafereel's design depends on, against
 // a local bare repository (and, given -remote, any other). Each test prints one
-// result block; see docs/pressure-test-*.md for runs and their reading.
+// result block.
 //
 //	go run ./bench race     -k 50 -trials 20     # atomic claim: exactly one winner?
 //	go run ./bench reap     -trials 50           # renew vs reap race under CAS

@@ -32,7 +32,7 @@ instructions.
    another typed citation).
 7. **Finish.** `tafereel_verify` if the workspace lets the worker mark
    Done; otherwise `tafereel_release` with a handoff: what is done, what is
-   left, what will bite. A release always needs a handoff.
+   left, what to watch for. A release always needs a handoff.
 
 When a write is refused, the reply names the next call; make it. If a
 person holds the task, release it with a handoff and take other work.

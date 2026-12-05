@@ -13,7 +13,7 @@ person's agents.
 ## The mindset shift
 
 **Agents own tasks. People own objectives, policy and decisions.** In Linear a
-person files, triages, assigns, grooms and closes issues. Here no person
+person files, triages, assigns, refines and closes issues. Here no person
 touches a task. A person does three things:
 
 - Sets an **objective**: an outcome, a budget in file and patch events, an
@@ -45,7 +45,7 @@ a task's `done-when` section is a checklist, and every line must be ticked
 with a typed citation after ` · `:
 
 ```
-- [x] p95 under 200 ms · measured on the replay · commit:b686e56
+- [x] p95 under 200 ms · measured on the replay · commit:3f9a1c2
 ```
 
 Citation kinds are `commit`, `run`, `pr`, `check`, `path`, `task`, `fact` and
@@ -169,8 +169,21 @@ stay there see the work. It writes agents' states, comments (from handoffs and
 evidence) and section edits to the issues they came from, and creates an issue
 for each task an agent filed in tafereel. With `-for <agent> -delegate` it also
 sets the issue's delegate to that agent while the agent holds a lease, and
-clears it when the agent releases the task. See the README's "Bringing a
-Linear team over" for the commands, and add `-dry-run` first.
+clears it when the agent releases the task. Add `-dry-run` to either command
+to see the writes first.
+
+Grant an importer agent the `planner` and `auditor` roles, then:
+
+```
+LINEAR_API_KEY=... tafereel linear import -as linear@you -key linear.key -roots roots -team ENG -objectives-as desk@you -objectives-key desk.key -dry-run
+```
+
+Drop `-dry-run` to import. `-backup issues.jsonl` reads a JSON-lines export of
+issues in place of the API and needs no key. `tafereel linear push` writes only
+to the Linear workspace named by `-org` and refuses a key from any other. A
+delegate someone else set is left alone, and when an agent releases a task
+that Linear still shows in progress, the issue moves back to its team's first
+unstarted state.
 
 Beyond the noun mapping above, the import turns a Linear state into a named
 status when the workflow has an open or active status by that name. A

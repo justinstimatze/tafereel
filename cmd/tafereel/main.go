@@ -199,7 +199,7 @@ func main() {
 	full := fs.Bool("full", false, "linear import: read every issue, not only those updated since the last import")
 	dryRun := fs.Bool("dry-run", false, "linear import, linear push: report what would be written; write nothing")
 	finished := fs.String("finished", "reference", "linear import: issues already finished in Linear with no task yet: reference (import all; file and close the finished ones, a completed one as done-elsewhere), skip (import only open issues) or open (file finished ones as open work, a completed one waiting on a verifier)")
-	delegate := fs.Bool("delegate", false, "linear push: with -for, delegate each issue that agent holds a lease on to it in Linear, as linear-strict's claims do; never over someone else's; a release clears it and moves the issue back to unstarted while Linear still shows it in progress")
+	delegate := fs.Bool("delegate", false, "linear push: with -for, delegate each issue that agent holds a lease on to it in Linear; never over someone else's; a release clears it and moves the issue back to unstarted while Linear still shows it in progress")
 	handsOff := fs.String("hands-off", kernel.HandsOffLabel, "linear import, linear push: comma-separated labels that mark an issue people-only; it is left alone and counted (\"\" for none)")
 	queueLabel := fs.String("queue-label", "", "linear import: queue only issues carrying this label too; losing it withdraws nothing (\"\" for any)")
 	var routes, queueRoutes pairs

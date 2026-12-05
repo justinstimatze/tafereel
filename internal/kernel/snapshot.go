@@ -179,8 +179,8 @@ func (v *Verified) save() {
 // verdictHeader opens a verdict file written by this checking code: a hash
 // of the Go version and sshsig's source, which holds both the check and the
 // split of a commit into its signed bytes and signature. A kernel change
-// keeps every verdict (rechecking all 49,193 on the 5,704-task copy takes a
-// cold fold from 9.1 s to 16.3 s).
+// keeps every verdict, since rechecking them all nearly doubles a cold fold
+// of a large workspace.
 var verdictHeader = "checks " + foldID(runtime.Version(), sshsig.Source)
 
 // forgetVerified drops the process's records, as a new process would start.

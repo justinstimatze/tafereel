@@ -18,15 +18,11 @@ the store stays in git (DESIGN.md "The store stays in git").
 
 Read `DESIGN.md` before changing anything: the model and every decision
 behind it. Start with "Premises" and "What is deliberately not in it".
-Open work is tracked in tafereel itself, in the `tafereel-issues` workspace.
 
 ## Layout
 
 ```
-cmd/tafereel/            CLI over the kernel (version, keygen, grant, readme, file, patch, fields, status, ask, answer, comment, redact, dump, restore,
-                   evidence, handoff, resolve, ready, claim, next, renew, release, reap, landed, audit, reopen, stats,
-                   verify, show, pulse, brief, diff, log, open, search, export, sample,
-                   enroll, invite, members, directory sync, linear import, linear push, mcp, hook)
+cmd/tafereel/      the CLI over the kernel; `tafereel` with no arguments lists every verb
 internal/sshsig/   in-process OpenSSH signatures (ed25519), and the split of a
                    git commit into its signed bytes; git and ssh-keygen
                    accept them
@@ -46,6 +42,8 @@ internal/kernel/   members and their hashed aliases (members.go); events and lan
                    (git.go), remotes and sync (remote.go)
 internal/derive/   adapters that turn red checks, stale PRs, stranded branches or a gaps file
                    into gaps for kernel.Derive, read through gh
+internal/drift/    where objectives, a Notion planning board and Linear disagree;
+                   reads and reports, writes nowhere
 internal/linear/   the Linear import: a GraphQL client (client.go,
                    fetch.go), the writes worked out from the fold (plan.go),
                    and the gate-checked apply with its cursor (apply.go);
@@ -66,7 +64,7 @@ connector/         the remote MCP connector for hosted chats: its own
                    across the workspaces its sign-in ticked (route.go, scope.go),
                    signing writes with a key it keeps for each person (keys.go)
                    and pushing them with a GitHub App token (app.go)
-bench/             the git-mechanics benchmark behind docs/pressure-test-*,
+bench/             the git-mechanics benchmark,
                    and render, which writes what each verb shows an agent
 bench/tokencount/  counts those tokens (its own module, so tafereel's go.mod stays
                    free of the Anthropic SDK)
@@ -77,8 +75,8 @@ bench/tokencount/  counts those tokens (its own module, so tafereel's go.mod sta
 ```
 make check          # gofmt check, go vet, go test
 make test           # go test ./... -count=1
-make big            # the 10,000-event incremental-read measurement (about 2 min)
-make tokens         # per-verb token counts; key in ~/.config/tafereel/.env (mode 600)
+make big            # the 10,000-event incremental-read measurement
+make tokens         # per-verb token counts; needs an Anthropic key (see .env.example)
 make build          # bin/tafereel, its version from the git tag
 make dist           # release tarballs for linux and darwin, amd64 and arm64
 go run ./bench race -k 50 -trials 20      # see bench/main.go for every test
@@ -118,9 +116,8 @@ without it.
   bytes, whatever the order. Never overwrite: supersede, keep conflicts as
   contested, and check authority against the current policy.
 - **Test names state the contract.** A guard counts only if its test turns
-  red when the guard is removed. Every guard so far was mutation-checked by
-  hand. Do the same for new ones, and name the test and the mutants killed
-  in the commit message and the task's evidence.
+  red when the guard is removed. Mutation-check each new guard by hand, and
+  name the test and the mutants killed in the commit message.
 - **CLI tests never see the runner's tafereel settings.** `TestMain` in
   `cmd/tafereel/main_test.go` clears every `TAFEREEL_` variable; a test sets
   the ones it needs on its own command, never relies on what the shell has.
@@ -129,9 +126,8 @@ without it.
   is reached never changes what is refused.
 - **Gates refuse with every reason at once.** They say "unavailable" and pass
   when their signal does not exist. They never count rounds.
-- **File known gaps.** A gap worth closing becomes a task in the tracker; a
+- **File known gaps.** A gap worth closing becomes a filed task; a
   limit kept on purpose is said in `DESIGN.md`. Neither is left for someone
   to find.
 - **Docs change with the code.** When a decision in `DESIGN.md` changes,
-  change it in the same commit. Tick a task's done-when line only with the
-  test name or the measured number that proves it.
+  change it in the same commit.

@@ -261,9 +261,9 @@ func TestExportFiltersByLabelsAssigneeAndWhatAnAgentMayClaim(t *testing.T) {
 		{Labels: []string{"api", "infra"}}: "free",
 		{Labels: []string{"api"}}:          "alex api free",
 		{Assignee: "none"}:                 "api free",
-		{Assignee: "w2@casey"}:            "other",
+		{Assignee: "w2@casey"}:             "other",
 		{Assignee: "alex"}:                 "alex",
-		{For: "w1@casey"}:                 "api free mine",
+		{For: "w1@casey"}:                  "api free mine",
 	} {
 		if got := ids(*f); got != want {
 			t.Errorf("%+v kept %q, want %q", *f, got, want)

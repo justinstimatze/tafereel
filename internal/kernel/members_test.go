@@ -19,7 +19,7 @@ func memberDoc(t *testing.T) PolicyDoc {
 		Agents: map[string]Delegation{"ada@casey": {Key: sshsig.AuthorizedKey(ak.Public().(ed25519.PublicKey)), Roles: []string{RoleWorker}, Aliases: []string{AliasOf("Ada")}}},
 		Members: map[string]Member{
 			"octocat": {Name: "Mona Octocat", Aliases: []string{AliasOf("mona@example.org")}},
-			"casey":  {Name: "Justin", Aliases: []string{AliasOf("casey@example.org")}},
+			"casey":   {Name: "Casey Doe", Aliases: []string{AliasOf("casey@example.org")}},
 		}}
 }
 

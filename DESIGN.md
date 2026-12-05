@@ -143,7 +143,8 @@ A **claim** is one atomic push that deletes the ready ref and creates the claim
 ref; if another agent got there first, the delete fails and the push is refused.
 **Renewal** and **release** are `--force-with-lease` against the lease commit last
 seen. **Reaping** an expired lease is the same compare-and-swap from any agent, so
-no leader is needed. The lease epoch is the **fencing token**: an event carrying
+no leader is needed. A claim by id on a task whose lease expired reaps it first,
+so naming the task is enough to take over stalled work. The lease epoch is the **fencing token**: an event carrying
 an older `Tafereel-Fence` than the task's current lease is ignored on fold.
 
 **Every transition moves the task's head.** A push can condition only the refs it moves, and a transition such as done needs "no claim exists" without touching the claim ref, so the head is the one ref every transition touches and any two transitions of one task conflict on it. A new marker's parent is the head, so lease history stays whole. A filing creates the head first, with a signed `filed` marker, in a transaction conditioned on its absence: of two clones filing one id, one wins and the other is refused naming the winner. Derived and imported batches reserve nothing.

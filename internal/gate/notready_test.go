@@ -1,6 +1,8 @@
 package gate
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
 	"strings"
 	"testing"
@@ -45,7 +47,33 @@ func TestANotReadyRefusalNamesWhichCauseApplies(t *testing.T) {
 			t.Errorf("%s: want %q, got %v", task, want, err)
 		}
 	}
-	if _, err := g.Claim(s, "held", 600, 700); err == nil || !strings.Contains(err.Error(), "lease expired at") {
-		t.Errorf("an expired, unreaped claim: %v", err)
+}
+
+// A claim by id on a task whose lease ran out reaps that lease and takes the
+// task, so a stalled holder never strands it; before the expiry the claim is
+// refused and the lease stays the holder's.
+func TestAClaimByIdTakesOverALeaseThatRanOut(t *testing.T) {
+	g, s := batchFixture(t)
+	_, k, _ := ed25519.GenerateKey(rand.Reader)
+	venus := kernel.Signer{Agent: "venus", Key: k}
+	g.Auth.(kernel.Keys)["venus"] = k.Public().(ed25519.PublicKey)
+	if _, err := g.Append(s, file("t", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Ready(s, "t", "", 0, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Claim(s, "t", 600, 20); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Claim(venus, "t", 600, 300); !errors.Is(err, kernel.ErrNotReady) || !strings.Contains(err.Error(), "claimed by plan until") {
+		t.Fatalf("a live lease was taken over: %v", err)
+	}
+	l, err := g.Claim(venus, "t", 600, 700)
+	if err != nil || l.Holder != "venus" || l.Epoch != 2 {
+		t.Fatalf("an expired lease was not taken over: %+v %v", l, err)
+	}
+	if cur, err := g.Repo.LeaseOf("t", g.Auth); err != nil || cur == nil || cur.Holder != "venus" {
+		t.Errorf("the lease after the takeover: %+v %v", cur, err)
 	}
 }

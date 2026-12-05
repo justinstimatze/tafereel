@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Claiming a task by id takes it over once its lease has run out.** The claim reaps the expired lease first, so a stalled holder no longer strands the task until someone runs `tafereel reap`. A live lease is still refused.
 - **`tafereel init` starts a workspace in one command.** It makes the repository, your key and roots file, and an agent, `claude@<you>`, with the planner and worker roles and a first task ready, then prints the `claude mcp add` line that connects Claude Code. `-out`, `-agent` and `-roles` change the defaults.
 - **`tafereel notify` is gone,** with its ntfy topic, its `-exec` command and the `TAFEREEL_NTFY_URL` and `TAFEREEL_NTFY_TOKEN` settings. tafereel pushes nothing to people; what waits on you is in your pulse. Remove any cron line that ran it.
 - **Objectives carry a status update.** A health (on-track, at-risk or off-track) and a few lines for people, posted by you, your own agent (`health` and `update` on the objective draft and commit tools), or a planner agent (`tafereel_health` on its MCP menu, or `tafereel objective -objective <id> -health at-risk -update "<text>"`). A planner's update may change nothing else on the objective. The newest update shows in the export, on the board and at the head of each objective in a person's pulse.

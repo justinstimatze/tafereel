@@ -697,6 +697,13 @@ func (g Gate) Claim(s kernel.Signer, task string, ttl, now int64, scopes ...stri
 			l, err = g.ownLease(task, func() (kernel.Lease, error) { return g.Repo.Claim(s, task, ttl, now, g.Auth, scopes...) })
 		}
 	}
+	// A lease that ran out is reaped by the claimant on the way in: any agent
+	// may reap one, and its expiry is already proven, so naming the task is
+	// enough to take it over.
+	// Reap refuses a live lease and a task nobody claimed.
+	if errors.Is(err, kernel.ErrNotReady) && g.Repo.Reap(s, task, now, g.Auth) == nil {
+		l, err = g.ownLease(task, func() (kernel.Lease, error) { return g.Repo.Claim(s, task, ttl, now, g.Auth, scopes...) })
+	}
 	if errors.Is(err, kernel.ErrNotReady) {
 		err = g.whyNotReady(task, now)
 	}

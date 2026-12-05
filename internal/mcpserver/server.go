@@ -326,6 +326,12 @@ type objectiveIn struct {
 	Update     *string             `json:"update,omitempty" jsonschema:"a status update for people, a few plain lines on how it is going; with health"`
 }
 
+type healthIn struct {
+	Objective string `json:"objective" jsonschema:"objective id"`
+	Health    string `json:"health" jsonschema:"on-track, at-risk or off-track"`
+	Text      string `json:"text" jsonschema:"how it is going, for people; first line is the summary"`
+}
+
 type commitIn struct {
 	objectiveIn
 	Draft string `json:"draft" jsonschema:"the draft id tafereel_objective_draft returned for exactly this change"`
@@ -587,6 +593,10 @@ func (s *Server) addTools(names []string) {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_objective_commit", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 			Description: "Make a previewed objective change binding, signed as you via your person. Only after the person has seen the draft and agreed. Takes the same fields as the draft plus its draft id; refused if they differ from the draft or the objective changed since."}, wrap(s, s.objectiveCommit))
 	})
+	add("tafereel_health", func() {
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_health", Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(false)},
+			Description: "Post an objective's status update for people (planners): its health and a few lines; changes nothing else."}, wrap(s, s.health))
+	})
 	add("tafereel_refine", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_refine", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 			Description: "Shape the backlog (planners): ready queues a filed task that has a done-when; unready takes it back out, still open; close cancels a task with an outcome and why (a worker may close one it filed while nobody holds it); prioritize reorders a ready task; retarget moves a task to another objective."}, wrap(s, s.refine))
@@ -653,7 +663,7 @@ func (s *Server) addTools(names []string) {
 	})
 }
 
-var full = []string{"tafereel_pulse", "tafereel_brief", "tafereel_diff", "tafereel_log", "tafereel_backlog", "tafereel_search", "tafereel_export", "tafereel_audit", "tafereel_reopen", "tafereel_refine", "tafereel_next", "tafereel_claim", "tafereel_renew", "tafereel_release", "tafereel_file", "tafereel_patch", "tafereel_evidence", "tafereel_fields", "tafereel_status", "tafereel_question", "tafereel_comment", "tafereel_verify"}
+var full = []string{"tafereel_pulse", "tafereel_brief", "tafereel_diff", "tafereel_log", "tafereel_backlog", "tafereel_search", "tafereel_export", "tafereel_audit", "tafereel_reopen", "tafereel_health", "tafereel_refine", "tafereel_next", "tafereel_claim", "tafereel_renew", "tafereel_release", "tafereel_file", "tafereel_patch", "tafereel_evidence", "tafereel_fields", "tafereel_status", "tafereel_question", "tafereel_comment", "tafereel_verify"}
 
 // Shared is one workspace's reader for every server built with it.
 type Shared struct {
@@ -1390,6 +1400,22 @@ func ids(tips map[string]string, prefix string) map[string]bool {
 		out[strings.TrimPrefix(ref, prefix)] = true
 	}
 	return out
+}
+
+func (s *Server) health(in healthIn) (*mcp.CallToolResult, OKOut, error) {
+	objs, err := s.cfg.Repo.Objectives(s.auth)
+	if err != nil {
+		return nil, OKOut{}, err
+	}
+	next, ok := objs[in.Objective]
+	if !ok {
+		return nil, OKOut{}, fmt.Errorf("no objective %q", in.Objective)
+	}
+	next.V, next.Update = 1, &kernel.Update{Health: in.Health, Text: in.Text}
+	if _, err := s.cfg.Repo.WriteObjective(s.cfg.Signer, in.Objective, next, s.auth, s.cfg.Now()); err != nil {
+		return nil, OKOut{}, err
+	}
+	return text(fmt.Sprintf("objective %s: %s, signed %s", in.Objective, in.Health, s.cfg.Signer.Agent)), OKOut{OK: true}, nil
 }
 
 func (s *Server) refine(in refineIn) (*mcp.CallToolResult, OKOut, error) {

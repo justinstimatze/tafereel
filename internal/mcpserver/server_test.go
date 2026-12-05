@@ -1241,3 +1241,26 @@ func TestAStatusUpdateOnAnObjectiveReachesTheExportAndThePersonsPulse(t *testing
 		t.Fatalf("the person's pulse does not head the objective with its update's first line:\n%s", p)
 	}
 }
+
+// A planner posts an objective's health from its MCP menu, the way the
+// fleet works; the update reaches the export, and an objective that does
+// not exist is refused.
+func TestAPlannerPostsAnObjectivesHealthFromItsMenu(t *testing.T) {
+	f := newFixture(t, "t1")
+	person := signer("casey")
+	f.keys[person.Agent] = person.Key.Public().(ed25519.PublicKey)
+	if _, err := f.repo.WriteObjective(person, "ship", kernel.Objective{V: 1, Title: "Ship v1", Budget: 7}, f.keys, 0); err != nil {
+		t.Fatal(err)
+	}
+	cs, _ := connect(t, f)
+	if res := call(t, cs, "tafereel_health", map[string]any{"objective": "nope", "health": "at-risk", "text": "x"}); !res.IsError {
+		t.Fatal("an update on a missing objective was posted")
+	}
+	if res := call(t, cs, "tafereel_health", map[string]any{"objective": "ship", "health": "at-risk", "text": "two tasks stalled on access"}); res.IsError {
+		t.Fatalf("health: %s", body(res))
+	}
+	objs, _ := f.repo.Objectives(f.keys)
+	if u := objs["ship"].Update; u == nil || u.Health != "at-risk" || u.Text != "two tasks stalled on access" || objs["ship"].Budget != 7 || objs["ship"].Title != "Ship v1" {
+		t.Fatalf("after tafereel_health: %+v %+v", objs["ship"], u)
+	}
+}

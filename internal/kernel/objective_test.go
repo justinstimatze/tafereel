@@ -227,3 +227,119 @@ func TestEditingAnObjectiveWithUnknownFieldsIsRefusedUntilUpgraded(t *testing.T)
 		t.Fatalf("an objective without unknown fields: %v", err)
 	}
 }
+
+// An objective's newest update carries a health from a fixed list, and
+// says who wrote it and when: the oldest version that carries it
+// unchanged, so an edit to another field keeps both, and a new update
+// takes its own.
+func TestAnObjectiveUpdateHasAHealthFromAFixedListAndKeepsItsAuthorAcrossOtherEdits(t *testing.T) {
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}})
+	pol := f.policy(t)
+	casey := f.people["casey"]
+	o := Objective{V: 1, Title: "ship it"}
+	for _, bad := range []*Update{{Health: "fine", Text: "all good"}, {Health: "on-track", Text: "  "}, {Health: "on-track", Text: strings.Repeat("x", UpdateMax+1)}} {
+		o.Update = bad
+		if _, err := f.r.WriteObjective(casey, "ship", o, pol, 20); err == nil {
+			t.Fatalf("an update %+v was written", *bad)
+		}
+	}
+	o.Update = &Update{Health: "at-risk", Text: "the cache migration slipped\nmore later"}
+	if _, err := f.r.WriteObjective(casey, "ship", o, pol, 21); err != nil {
+		t.Fatal(err)
+	}
+	o.Title = "ship it soon"
+	if _, err := f.r.WriteObjective(casey, "ship", o, pol, 22); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.r.Objectives(pol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u := got["ship"].Update; u == nil || u.Health != "at-risk" || u.By != "casey" || u.At != 21 || got["ship"].Title != "ship it soon" {
+		t.Fatalf("after a title edit the update reads %+v", u)
+	}
+	o.Update = &Update{Health: "on-track", Text: "migration landed"}
+	if _, err := f.r.WriteObjective(casey, "ship", o, pol, 23); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := f.r.Objectives(pol)
+	if u := again["ship"].Update; u == nil || u.Health != "on-track" || u.At != 23 {
+		t.Fatalf("a new update reads %+v", u)
+	}
+	twice, _ := f.r.Objectives(pol)
+	if *twice["ship"].Update != *again["ship"].Update {
+		t.Fatal("the same refs read twice give different updates")
+	}
+}
+
+// A planner posts a status update on an existing objective and changes
+// nothing else: a write that moves anything but the update is refused,
+// a forged version that does is skipped on read, and a worker posts none.
+func TestAPlannerPostsAnObjectivesStatusUpdateAndNothingElse(t *testing.T) {
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
+	pol := f.policy(t)
+	planner := f.agents["p1@casey"]
+	base := Objective{V: 1, Title: "ship it", Budget: 5}
+	if _, err := f.r.WriteObjective(planner, "ship", Objective{V: 1, Title: "ship it", Update: &Update{Health: "on-track", Text: "fine"}}, pol, 20); err == nil {
+		t.Fatal("a planner created an objective")
+	}
+	if _, err := f.r.WriteObjective(f.people["casey"], "ship", base, pol, 21); err != nil {
+		t.Fatal(err)
+	}
+	up := base
+	up.Update = &Update{Health: "at-risk", Text: "two tasks stalled on access"}
+	if _, err := f.r.WriteObjective(f.agents["w1@casey"], "ship", up, pol, 22); err == nil {
+		t.Fatal("a worker posted a status update")
+	}
+	widened := up
+	widened.Budget = 999
+	if _, err := f.r.WriteObjective(planner, "ship", widened, pol, 22); err == nil {
+		t.Fatal("a planner raised the budget along with its update")
+	}
+	if _, err := f.r.WriteObjective(planner, "ship", up, pol, 23); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.r.Objectives(pol)
+	if u := got["ship"].Update; u == nil || u.By != "p1@casey" || u.At != 23 || u.Health != "at-risk" || got["ship"].Owner != "casey" {
+		t.Fatalf("after a planner's update: %+v %+v", got["ship"], u)
+	}
+	// A new text with the same health is a new update, with its own time.
+	up.Update = &Update{Health: "at-risk", Text: "one task still stalled"}
+	if _, err := f.r.WriteObjective(planner, "ship", up, pol, 24); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := f.r.Objectives(pol); got["ship"].Update.At != 24 {
+		t.Fatalf("a changed text kept the old update's time: %+v", got["ship"].Update)
+	}
+	// Forge: the planner signs a version that raises the budget along with
+	// an update, and moves the ref past the write-side check.
+	ref := ObjectivePrefix + "ship"
+	parent := f.r.resolve(ref)
+	blob, _ := f.r.git(`{"v":1,"title":"ship it","budget":999,"update":{"health":"on-track","text":"all good"}}`, "hash-object", "-w", "--stdin")
+	tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	forged, err := f.r.signedCommit(planner, strings.TrimSpace(tree), parent, "x\n", 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.git("", "update-ref", ref, forged, parent); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = f.r.Objectives(pol)
+	if got["ship"].Budget != 5 || got["ship"].Update.Text != "one task still stalled" {
+		t.Fatalf("a planner's forged budget counted: %+v %+v", got["ship"], got["ship"].Update)
+	}
+	// A worker's update, forged onto the ref, changes nothing either.
+	parent = f.r.resolve(ref)
+	blob, _ = f.r.git(`{"v":1,"title":"ship it","budget":5,"update":{"health":"on-track","text":"a worker says fine"}}`, "hash-object", "-w", "--stdin")
+	tree, _ = f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	forged, err = f.r.signedCommit(f.agents["w1@casey"], strings.TrimSpace(tree), parent, "x\n", 26)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.git("", "update-ref", ref, forged, parent); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = f.r.Objectives(pol); got["ship"].Update.Text != "one task still stalled" {
+		t.Fatalf("a worker's forged update counted: %+v", got["ship"].Update)
+	}
+}

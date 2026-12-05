@@ -122,11 +122,13 @@ type ExportObj struct {
 	Rank int `json:"rank,omitempty"`
 	// WIP is how many of its tasks may be claimed at once before next
 	// offers no more; 0 is no limit.
-	WIP   int `json:"wip,omitempty"`
-	Spent int `json:"spent"`
-	Over  int `json:"over,omitempty"` // debits refused for budget
-	Tasks int `json:"tasks"`          // tasks filed under it
-	Done  int `json:"done"`
+	WIP int `json:"wip,omitempty"`
+	// Update is the newest status update a person or their agent wrote.
+	Update *ExportUpdate `json:"update,omitempty"`
+	Spent  int           `json:"spent"`
+	Over   int           `json:"over,omitempty"` // debits refused for budget
+	Tasks  int           `json:"tasks"`          // tasks filed under it
+	Done   int           `json:"done"`
 	// Matched is how many of its tasks a filtered export matched, before
 	// the limit cut any: a count of what a window shipped, without listing
 	// every task.
@@ -338,7 +340,7 @@ func ExportOf(st *kernel.State, objs map[string]kernel.Objective, leases []kerne
 	sort.Strings(ids)
 	for _, id := range ids {
 		o, sp := objs[id], st.Spend[id]
-		ex.Objectives = append(ex.Objectives, ExportObj{ID: id, Title: o.Title, Intent: o.Intent, Owner: o.Owner, Open: o.Open, Budget: o.Budget, Refs: o.Refs, Target: o.Target, Milestones: o.Milestones, Rank: o.Rank, WIP: o.WIP,
+		ex.Objectives = append(ex.Objectives, ExportObj{ID: id, Title: o.Title, Intent: o.Intent, Owner: o.Owner, Open: o.Open, Budget: o.Budget, Refs: o.Refs, Target: o.Target, Milestones: o.Milestones, Rank: o.Rank, WIP: o.WIP, Update: UpdateOf(o),
 			Spent: sp.Spent, Over: sp.Over, Tasks: counts[id][0], Done: counts[id][1]})
 		if f.narrows() {
 			ex.Objectives[len(ex.Objectives)-1].Matched = matched[id]
@@ -452,6 +454,23 @@ func ParseSince(s string, now time.Time) (int64, error) {
 	return 0, fmt.Errorf("since %q: want a date like 2026-11-07, days like 14d, or a duration like 36h", s)
 }
 
+// ExportUpdate is an objective's newest status update: its health (on-track,
+// at-risk or off-track), its text, and who wrote it when.
+type ExportUpdate struct {
+	Health string `json:"health"`
+	Text   string `json:"text"`
+	By     string `json:"by"`
+	At     int64  `json:"at"`
+}
+
+// UpdateOf is o's update as the export carries it, nil when it has none.
+func UpdateOf(o kernel.Objective) *ExportUpdate {
+	if o.Update == nil {
+		return nil
+	}
+	return &ExportUpdate{Health: o.Update.Health, Text: o.Update.Text, By: o.Update.By, At: o.Update.At}
+}
+
 // ObjectivePreview is what a draft objective change would do, for a person
 // to see before it is committed: each field current against proposed, and
 // the tasks and spend already under it. Nothing is written.
@@ -497,6 +516,13 @@ func ObjectivePreview(id string, cur kernel.Objective, exists bool, next kernel.
 	}
 	field("rank", rank(cur.Rank), rank(next.Rank))
 	field("wip", budget(cur.WIP), budget(next.WIP))
+	update := func(u *kernel.Update) string {
+		if u == nil {
+			return "none"
+		}
+		return u.Health + ": " + strconv.Quote(u.Text)
+	}
+	field("update", update(cur.Update), update(next.Update))
 	tasks, done := 0, 0
 	for _, t := range st.Tasks {
 		if t.Objective == id {

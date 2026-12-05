@@ -34,7 +34,7 @@ type PersonIn struct {
 }
 
 // PersonPulse is the pulse for a person rather than an agent: per
-// objective, what waits on them (questions put to them, decisions their
+// objective, its newest status update's health and first line, what waits on them (questions put to them, decisions their
 // objective needs), what is stuck (a lease that ran out, a hold, a release
 // that gave a reason), what is in progress and by whom, and what was
 // verified done since their last look. Ref movement, which an agent
@@ -106,6 +106,13 @@ func PersonPulse(in PersonIn, max int) Rendered {
 			s.stuck = append(s.stuck, fmt.Sprintf("%s: %s gave it back, %s: %s", label, h.By, h.Reason, oneLine(h.Text)))
 		}
 	}
+	// An objective with a status update shows it, even with nothing else
+	// to say.
+	for id, o := range in.Objectives {
+		if o.Update != nil {
+			at(id)
+		}
+	}
 	if len(by) == 0 && in.Moved == 0 {
 		return Rendered{}
 	}
@@ -139,7 +146,15 @@ func PersonPulse(in PersonIn, max int) Rendered {
 				counts = append(counts, fmt.Sprintf("%d %s", c.n, c.what))
 			}
 		}
-		blocks = append(blocks, block{head: fmt.Sprintf("## %s: %s", title, strings.Join(counts, ", ")), group: "objectives"})
+		head := "## " + title
+		if u := in.Objectives[o].Update; u != nil {
+			first, _, _ := strings.Cut(strings.TrimSpace(u.Text), "\n")
+			head += fmt.Sprintf(" [%s, %s %s: %s]", u.Health, u.By, day(u.At), oneLine(first))
+		}
+		if len(counts) > 0 {
+			head += ": " + strings.Join(counts, ", ")
+		}
+		blocks = append(blocks, block{head: head, group: "objectives"})
 		for i, part := range []struct {
 			lines []string
 			what  string

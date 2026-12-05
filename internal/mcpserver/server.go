@@ -322,6 +322,8 @@ type objectiveIn struct {
 	Rank       *int                `json:"rank,omitempty" jsonschema:"where it stands in the fleet's focus: next offers rank 1's tasks first, then 2's, then unranked (0); omit to keep"`
 	WIP        *int                `json:"wip,omitempty" jsonschema:"how many of its tasks may be claimed at once before next offers no more of them; 0 is no limit; omit to keep"`
 	Open       *bool               `json:"open,omitempty" jsonschema:"true lets any fleet's agents take its unassigned tasks from next, not only its owner's; false keeps them to the owner's fleet; omit to keep"`
+	Health     *string             `json:"health,omitempty" jsonschema:"a status update's health: on-track, at-risk or off-track; with update"`
+	Update     *string             `json:"update,omitempty" jsonschema:"a status update for people, a few plain lines on how it is going; with health"`
 }
 
 type commitIn struct {
@@ -1136,6 +1138,16 @@ func (s *Server) proposed(in objectiveIn) (cur, next kernel.Objective, exists bo
 	}
 	if in.Open != nil {
 		next.Open = *in.Open
+	}
+	if in.Health != nil || in.Update != nil {
+		u := kernel.Update{}
+		if in.Health != nil {
+			u.Health = *in.Health
+		}
+		if in.Update != nil {
+			u.Text = *in.Update
+		}
+		next.Update = &u
 	}
 	body, _ := json.Marshal(next)
 	h := sha256.Sum256([]byte(in.Objective + "\x00" + tips[kernel.ObjectivePrefix+in.Objective] + "\x00" + string(body)))

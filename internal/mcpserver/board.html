@@ -124,6 +124,9 @@ function render(ex) {
   section(box, "Waiting on you", ds.length, ds.map(d =>
     row(d.why || d.kind || "a decision", (d.key || d.task || "") + (d.q ? " Q" + d.q : ""), "", [d.by, ago(d.at)].filter(Boolean).join(", "))),
     5, "Nothing waits on you.");
+  const updated = (ex.objectives || []).filter(o => o.update).sort((a, b) => b.update.at - a.update.at);
+  section(box, "Objectives", updated.length, updated.map(o =>
+    row(o.title || o.id, o.update.health, o.update.text.trim().split("\n")[0], [o.update.by, ago(o.update.at)].filter(Boolean).join(", "))), 5);
   section(box, "In progress", Math.max(totals.claimed || 0, working.length), working.map(t =>
     row(t.title || t.id, t.key || t.id, [t.holder, t.doing].filter(Boolean).join(": "), ago(t.doing_at || t.last_at))), 5);
   section(box, "Up next", Math.max(totals.ready || 0, next.length), next.map(t =>

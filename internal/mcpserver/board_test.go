@@ -44,7 +44,7 @@ func TestTheBoardPageIsServedAsAnMCPApp(t *testing.T) {
 	}
 	// appInfo is required by the hosts' schema; without it ui/initialize is
 	// refused. initialized goes out whatever the reply, and on a timer.
-	for _, want := range []string{"<!DOCTYPE html>", `"ui/initialize"`, "appInfo:", "initialized(); }, initialized)", "setTimeout(initialized", `"ui/notifications/tool-result"`, "decisions", "done_at"} {
+	for _, want := range []string{"<!DOCTYPE html>", `"ui/initialize"`, "appInfo:", "initialized(); }, initialized)", "setTimeout(initialized", `"ui/notifications/tool-result"`, "decisions", "done_at", "o.update.health", `"Objectives"`} {
 		if !strings.Contains(c.Text, want) {
 			t.Errorf("the board page lacks %s", want)
 		}

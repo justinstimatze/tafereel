@@ -1191,3 +1191,53 @@ func TestServersGivenOneSharedReaderFoldTheWorkspaceOnce(t *testing.T) {
 		t.Fatalf("two servers given one Shared hold readers %p and %p", readers[0], readers[1])
 	}
 }
+
+// A person's own agent posts a status update on an objective through the
+// draft and commit it already uses; the export carries the newest update
+// with who wrote it and when, and the person's pulse heads the objective
+// with its health and first line.
+func TestAStatusUpdateOnAnObjectiveReachesTheExportAndThePersonsPulse(t *testing.T) {
+	f := newFixture(t, "t1")
+	desk := signer("desk")
+	f.keys[desk.Agent] = desk.Key.Public().(ed25519.PublicKey)
+	srv, err := New(Config{Repo: f.repo, Signer: desk, Personal: true, Now: func() int64 { return 1000 },
+		Auth: func() (kernel.Auth, error) { return f.keys, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := srv.MCP().Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "desktop"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := map[string]any{"objective": "ship", "title": "Ship v1", "health": "sideways", "update": "x"}
+	if res := call(t, cs, "tafereel_objective_draft", change); !res.IsError {
+		// A draft previews anything; the commit must refuse the health.
+		b := body(res)
+		change["draft"] = strings.TrimSpace(b[strings.LastIndex(b, "draft: ")+len("draft: "):])
+		if res := call(t, cs, "tafereel_objective_commit", change); !res.IsError {
+			t.Fatal("an update with a health outside the list was committed")
+		}
+	}
+	change = map[string]any{"objective": "ship", "title": "Ship v1", "health": "at-risk", "update": "the migration slipped a week\ndetails in t1"}
+	b := body(call(t, cs, "tafereel_objective_draft", change))
+	if !strings.Contains(b, `update: at-risk: "the migration slipped a week\ndetails in t1"`) {
+		t.Fatalf("the draft does not preview the update:\n%s", b)
+	}
+	change["draft"] = strings.TrimSpace(b[strings.LastIndex(b, "draft: ")+len("draft: "):])
+	if res := call(t, cs, "tafereel_objective_commit", change); res.IsError {
+		t.Fatalf("commit: %s", body(res))
+	}
+	ex := body(call(t, cs, "tafereel_export", map[string]any{}))
+	if !strings.Contains(ex, `"update":{"health":"at-risk","text":"the migration slipped a week\ndetails in t1","by":"`+desk.Agent+`","at":1000}`) {
+		t.Fatalf("the export lacks the update:\n%s", ex)
+	}
+	if p := body(call(t, cs, "tafereel_pulse", map[string]any{})); !strings.Contains(p, "## Ship v1 [at-risk, "+desk.Agent+" 1970-01-01: the migration slipped a week]") || strings.Contains(p, "details in t1") {
+		t.Fatalf("the person's pulse does not head the objective with its update's first line:\n%s", p)
+	}
+}

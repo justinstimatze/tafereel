@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -66,12 +67,33 @@ type Objective struct {
 	// may cite a commit in by name (commit:<owner>/<repo>@<sha>) when no
 	// code checkout has them. A person lists them; none are by default.
 	Repos []string `json:"repos,omitempty"`
+	// Update is the newest status update: a health from Healths and a
+	// short text for a person, written by a person or their own agent. Its
+	// earlier updates are the objective's earlier versions.
+	Update *Update `json:"update,omitempty"`
 	// Unknown names the fields of this version that this build does not
 	// know: a newer build wrote them. The version still counts, with what
 	// this build knows of it, and this build refuses to edit it, which
 	// would sign a version without them. It is never written.
 	Unknown []string `json:"-"`
 }
+
+// Update is a status update on an objective. By and At are read from the
+// oldest version in the run of versions that carry it unchanged, so an
+// edit to another field keeps who wrote it and when; they are never
+// written.
+type Update struct {
+	Health string `json:"health"`
+	Text   string `json:"text"`
+	By     string `json:"-"`
+	At     int64  `json:"-"`
+}
+
+// Healths are the values an update's health takes, best first.
+var Healths = []string{"on-track", "at-risk", "off-track"}
+
+// UpdateMax caps an update's text, in bytes, as a task section.
+const UpdateMax = 2025
 
 // Milestone is a named, optionally dated stop inside an objective.
 type Milestone struct {
@@ -233,6 +255,14 @@ func (o Objective) validate() error {
 		}
 		named[n] = true
 	}
+	if u := o.Update; u != nil {
+		if !slices.Contains(Healths, u.Health) {
+			return fmt.Errorf("objective: update health %q, want one of %s", u.Health, strings.Join(Healths, ", "))
+		}
+		if strings.TrimSpace(u.Text) == "" || len(u.Text) > UpdateMax {
+			return fmt.Errorf("objective: update text of 1 to %d bytes, got %d", UpdateMax, len(strings.TrimSpace(u.Text)))
+		}
+	}
 	if len(o.Repos) > MaxRepos {
 		return fmt.Errorf("objective: %d repos, at most %d", len(o.Repos), MaxRepos)
 	}
@@ -326,8 +356,13 @@ func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, 
 		now = time.Now().Unix()
 	}
 	k, ok := objectiveKey(a, person.Agent, now)
+	planner := false
+	if !ok && a.Can(person.Agent, RolePlanner, now) {
+		k, ok = a.Key(person.Agent)
+		planner = true
+	}
 	if !ok || !k.Equal(person.Key.Public()) {
-		return "", fmt.Errorf("objective: %s is not a person in the policy, nor a person's personal agent; only people write objectives", person.Agent)
+		return "", fmt.Errorf("objective: %s is not a person in the policy, nor a person's personal agent; only people write objectives, and planners their status updates", person.Agent)
 	}
 	if why := OutOfScope(a, person.Agent, nil, Event{Objective: id}); why != "" {
 		return "", fmt.Errorf("objective: %s", why)
@@ -344,6 +379,14 @@ func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, 
 		}
 	}
 	body, _ := json.Marshal(o)
+	if planner {
+		// A planner posts a status update and changes nothing else; readers
+		// hold its version to the same rule (versionsOf).
+		cur, err := r.git("", "cat-file", "blob", parent+":objective.json")
+		if parent == "" || err != nil || o.Update == nil || !onlyUpdateDiffers([]byte(cur), body) {
+			return "", fmt.Errorf("objective: %s is a planner: it may post a status update (health and text) on an existing objective and change nothing else; only people set objectives", person.Agent)
+		}
+	}
 	blob, err := r.git(string(body), "hash-object", "-w", "--stdin")
 	if err != nil {
 		return "", err
@@ -412,23 +455,27 @@ func (r Repo) objectivesAt(tips map[string]string, a Auth) (map[string]Objective
 			return nil, err
 		}
 		id := strings.TrimPrefix(ref, ObjectivePrefix)
-		for i := 0; i+1 < len(objs); i += 2 {
-			o, ok := checkObjective(id, objs[i], objs[i+1], a)
-			if !ok {
-				continue
-			}
-			// The newest valid version is current; the oldest names the owner.
-			for j := len(objs) - 2; j >= i; j -= 2 {
-				if _, ok := checkObjective(id, objs[j], objs[j+1], a); ok {
-					_, _, committer, _ := sshsig.SplitCommit(objs[j].body)
-					signer, _ := parseIdent(committer)
-					o.Owner = PersonOf(signer)
+		vs := versionsOf(id, objs, a)
+		if len(vs) == 0 {
+			continue
+		}
+		// The newest valid version is current; the oldest names the owner.
+		o := vs[len(vs)-1].o
+		o.Owner = PersonOf(vs[0].signer)
+		// The update's author and time are those of the oldest version in
+		// the run that carries it unchanged.
+		if o.Update != nil {
+			u := *o.Update
+			for j := len(vs) - 1; j >= 0; j-- {
+				v := vs[j].o.Update
+				if v == nil || v.Health != u.Health || v.Text != u.Text {
 					break
 				}
+				u.By, u.At = vs[j].signer, vs[j].at
 			}
-			out[id] = o
-			break
+			o.Update = &u
 		}
+		out[id] = o
 	}
 	return out, nil
 }
@@ -492,6 +539,74 @@ func trailerFields(commit []byte, from string) []string {
 		}
 	}
 	return nil
+}
+
+// version is one valid version of an objective, with who signed it when.
+type version struct {
+	o      Objective
+	signer string
+	at     int64
+	blob   []byte
+}
+
+// versionsOf is objective id's valid versions, oldest first, from objs as
+// rev-list reads them (newest first, commit then blob). A person's or
+// their personal agent's version is valid on its own; a planner's only
+// when it changes nothing but the update of the valid version before it,
+// so a planner reports health and never moves budget, rank or target.
+func versionsOf(id string, objs []object, a Auth) []version {
+	var vs []version
+	for i := len(objs) - 2; i >= 0; i -= 2 {
+		if o, ok := checkObjective(id, objs[i], objs[i+1], a); ok {
+			_, _, committer, _ := sshsig.SplitCommit(objs[i].body)
+			signer, at := parseIdent(committer)
+			vs = append(vs, version{o, signer, at, objs[i+1].body})
+			continue
+		}
+		if len(vs) == 0 {
+			continue
+		}
+		if o, signer, at, ok := plannerUpdate(id, objs[i], objs[i+1], a, vs[len(vs)-1].blob); ok {
+			vs = append(vs, version{o, signer, at, objs[i+1].body})
+		}
+	}
+	return vs
+}
+
+// plannerUpdate checks a version signed by a planner: valid when it
+// carries an update and its body equals prev's but for the update.
+func plannerUpdate(id string, c, blob object, a Auth, prev []byte) (Objective, string, int64, bool) {
+	payload, sig, committer, _ := sshsig.SplitCommit(c.body)
+	signer, at := parseIdent(committer)
+	if !a.Can(signer, RolePlanner, at) || OutOfScope(a, signer, nil, Event{Objective: id}) != "" {
+		return Objective{}, "", 0, false
+	}
+	want, ok := a.Key(signer)
+	key, err := sshsig.Verify(sig, "git", payload)
+	if !ok || err != nil || !want.Equal(key) {
+		return Objective{}, "", 0, false
+	}
+	var o Objective
+	if json.Unmarshal(blob.body, &o) != nil || o.validate() != nil || o.Update == nil || !onlyUpdateDiffers(prev, blob.body) {
+		return Objective{}, "", 0, false
+	}
+	o.Unknown = unknownFields(blob.body)
+	return o, signer, at, true
+}
+
+// onlyUpdateDiffers says two version bodies are equal but for "update",
+// fields this build does not know included.
+func onlyUpdateDiffers(a, b []byte) bool {
+	strip := func(body []byte) string {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(body, &m) != nil {
+			return "\x00"
+		}
+		delete(m, "update")
+		out, _ := json.Marshal(m)
+		return string(out)
+	}
+	return strip(a) == strip(b)
 }
 
 func checkObjective(id string, c, blob object, a Auth) (Objective, bool) {

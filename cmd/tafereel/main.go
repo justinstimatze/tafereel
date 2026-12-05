@@ -176,6 +176,8 @@ func main() {
 	wip := fs.Int("wip", 0, "objective: how many of its tasks may be claimed at once before next offers no more of them (delegated work and claims by name aside); 0 = no limit; omit to keep")
 	rank := fs.Int("rank", 0, "objective: where it stands in the fleet's focus; next offers rank 1's tasks first, then 2's, then unranked (0); omit to keep")
 	target := fs.String("target", "", "objective: the day it aims to land by, YYYY-MM-DD, or none; omit to keep")
+	health := fs.String("health", "", "objective: a status update's health, on-track, at-risk or off-track (with -update)")
+	update := fs.String("update", "", "objective: a status update's text, for people (with -health)")
 	milestones := fs.String("milestones", "", "objective: its milestones as name=YYYY-MM-DD; name=YYYY-MM-DD (date optional), or none; omit to keep")
 	acceptRewrite := fs.Bool("accept-rewrite", false, "verify: accept the done-when lines a holder removed or changed, having judged them against the spec as it stood before (the brief shows both)")
 	where := fs.String("where", "", "export: only tasks whose fields have these values, field=value comma-separated (priority=high,cycle=12); none for unset")
@@ -681,6 +683,9 @@ func main() {
 		if *milestones != "" {
 			next.Milestones, err = view.ParseMilestones(*milestones)
 			check(err)
+		}
+		if explicit(fs, "health") || explicit(fs, "update") {
+			next.Update = &kernel.Update{Health: *health, Text: *update}
 		}
 		id, err := r.WriteObjective(person, *objective, next, auth, 0)
 		check(err)

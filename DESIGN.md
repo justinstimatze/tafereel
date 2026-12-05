@@ -289,7 +289,7 @@ A tracker shared by many fleets is four parts kept separate: a bus (ordered even
 
 ### Identity
 
-An agent's name carries the person who answers for it (`<agent>@<person>`), and minting is central: only a person key binds a key to a role, so no agent can mint a token for itself or another.
+An agent's name carries the person who answers for it (`<agent>@<person>`), and minting is central: only a person key binds a key to a role, so no agent can mint a token for itself or another. That holds only while agents cannot read the person key: tafereel does not protect a key file from processes running as the same user, and `tafereel init` leaves the person key beside its agent's. A person keeps the key on another machine or user account before agents act for anyone else.
 
 ### Vercel Board
 

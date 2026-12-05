@@ -283,7 +283,7 @@ func main() {
 		}
 		fmt.Printf("workspace %s, with one task ready (first-task)\n", ws)
 		fmt.Printf("%s may plan and work (%s) and mark its own work Done; its key is %s\n", agent, strings.Join(roles, ","), agentKey)
-		fmt.Printf("your key is %s: it grants and sets policy, so keep it from agents\n\n", filepath.Join(dir, person+".key"))
+		fmt.Printf("your key is %s: it grants roles and sets policy, and any agent running as your user can read it;\nbefore agents act for anyone else, move it to another machine or user\n\n", filepath.Join(dir, person+".key"))
 		fmt.Printf("connect Claude Code:\n  claude mcp add tafereel -- %s\n", strings.Join(mcp, " "))
 		fmt.Println("then ask it: take the next tafereel task and do it")
 		return

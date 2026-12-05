@@ -127,8 +127,13 @@ claude mcp add tafereel -- tafereel mcp -repo <dir>/tasks.git -as claude@you -ke
 Run it and ask the session to take the next tafereel task. The agent claims
 `first-task`, records evidence, ticks the done-when line and marks the task
 Done. With independent verification off, which is the default, a worker may
-mark its own work Done. Your key grants roles and sets policy, so keep it
-where agents cannot read it.
+mark its own work Done.
+
+Your key grants roles and sets policy. `init` leaves it beside the agent's
+key, readable by anything that runs as your user, agents included, so an
+agent there could sign as you and grant itself any role. That is fine for
+trying tafereel alone. Before agents act for anyone else, move the key to
+another machine or user account.
 
 The workspace is local. Steps 4 to 6 make one by hand, on a git host your
 team can reach, and connect more agents and people.

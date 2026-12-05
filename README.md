@@ -108,7 +108,32 @@ the version, `tafereel` with no arguments lists the verbs, and `tafereel
 <verb> -h` lists that verb's flags, then the ones every verb takes. `make
 check` runs the tests.
 
-### 2. Try it on a sample
+### 2. Start a workspace
+
+```
+tafereel init -as you
+```
+
+`init` makes a workspace in `tafereel` under your config directory
+(`-out <dir>` puts it elsewhere): the repository, your key, the `roots` file
+that pins it, and an agent, `claude@you`, with its own key and the `planner`
+and `worker` roles. It files one task, `first-task`, and makes it ready. Then
+it prints the line that connects Claude Code:
+
+```
+claude mcp add tafereel -- tafereel mcp -repo <dir>/tasks.git -as claude@you -key <dir>/claude.key -roots <dir>/roots
+```
+
+Run it and ask the session to take the next tafereel task. The agent claims
+`first-task`, records evidence, ticks the done-when line and marks the task
+Done. With independent verification off, which is the default, a worker may
+mark its own work Done. Your key grants roles and sets policy, so keep it
+where agents cannot read it.
+
+The workspace is local. Steps 4 to 6 make one by hand, on a git host your
+team can reach, and connect more agents and people.
+
+### 3. Try it on a sample
 
 ```
 tafereel sample -out ./sample
@@ -118,7 +143,7 @@ tafereel pulse -repo ./sample/workspace.git -roots ./sample/roots -as desk@pat -
 The sample has two objectives and ten tasks, with every status present. Its
 keys come from fixed seeds. Never use them for real work.
 
-### 3. Make a workspace
+### 4. Make a workspace by hand
 
 A workspace is a git repository that holds only tasks. Keep it apart from
 your code. The steps below use a local bare repository. To share it, create
@@ -185,7 +210,7 @@ A commit in a repository you have no checkout of is cited as
 objective with `tafereel objective -objective <id> -repos <owner>/<repo>`.
 tafereel then fetches the repository's commits from GitHub to check it.
 
-### 4. Connect an agent
+### 5. Connect an agent
 
 An agent reaches the workspace through `tafereel mcp`. It needs the same four
 settings. To give a Claude Code session its tools, add this to its
@@ -228,7 +253,7 @@ prompt after setup may be silent.
   "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "tafereel hook", "timeout": 5}]}]}}
 ```
 
-### 5. Connect yourself
+### 6. Connect yourself
 
 A person's own chat (Claude Desktop, or a Claude Code session you talk to)
 connects as your **personal agent**. It reads everything, exports the

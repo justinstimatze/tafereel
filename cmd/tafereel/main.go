@@ -81,7 +81,7 @@ import (
 // verbs is every verb main dispatches, in the order a newcomer meets them;
 // TestTheUsageLineNamesEveryVerbMainDispatches holds it to the dispatch.
 var verbs = []string{
-	"version", "sample", "keygen", "grant", "readme", "enroll", "invite", "members", "directory sync",
+	"version", "init", "sample", "keygen", "grant", "readme", "enroll", "invite", "members", "directory sync",
 	"file", "patch", "fields", "status", "evidence", "handoff", "comment", "ask", "answer", "resolve", "redact",
 	"ready", "next", "claim", "renew", "release", "reap", "landed", "verify", "reopen", "close", "expire",
 	"pulse", "brief", "diff", "log", "show", "open", "search", "backlog", "export", "stats", "fleet", "audit",
@@ -146,7 +146,7 @@ func main() {
 	refsFlag := fs.String("refs", "", "objective: system=id pairs, comma-separated, naming the record it mirrors elsewhere (notion=<page id>); system= removes one; the refs it has are kept otherwise")
 	ttl := fs.Int64("ttl", 300, "claim, next, renew, mcp: lease length in seconds")
 	rootsPath := fs.String("roots", os.Getenv("TAFEREEL_ROOTS_FILE"), "($TAFEREEL_ROOTS_FILE) pinned person keys ('<person> ssh-ed25519 ...'); when set, roles come from refs/tafereel/policy")
-	agentID := fs.String("agent", "", "grant, enroll: agent id <agent>@<person>; stats: count only this agent's part")
+	agentID := fs.String("agent", "", "grant, enroll, init: agent id <agent>@<person> (init: claude@<you>); stats: count only this agent's part")
 	agentKey := fs.String("agent-key", "", "grant: the agent's public key")
 	githubOrg := fs.String("github-org", "", "directory sync: the GitHub org whose members a comment may mention, read with $TAFEREEL_GITHUB_TOKEN (read:org)")
 	withLinear := fs.Bool("linear", false, "directory sync: also read the Linear workspace's users with $LINEAR_API_KEY, matched to members by email, then name")
@@ -155,7 +155,7 @@ func main() {
 	maxPrio := fs.String("max-priority", "", "grant -agent: the highest priority it may ready a task at (0-4; none: uncapped)")
 	perDay := fs.Int("readies-per-day", -1, "grant -agent: how many tasks it may ready per UTC day (0: no cap)")
 	onlyObjs := fs.String("objectives", "", "grant -agent: comma-separated objectives the agent acts on alone (all: every objective)")
-	rolesFlag := fs.String("roles", "", "grant, enroll: comma-separated roles (enroll: worker)")
+	rolesFlag := fs.String("roles", "", "grant, enroll, init: comma-separated roles (enroll: worker; init: planner,worker)")
 	retire := fs.Bool("retire", false, "grant -agent: end the agent's delegation now; what it signed before still counts")
 	expiresFlag := fs.String("expires", "", "grant -agent, enroll (30d): when the delegation stops counting; file: how long the task may go without activity before tafereel expire closes it: days (7d) or a duration (36h) from now, or a date (2026-12-31, UTC)")
 	memberID := fs.String("member", "", "invite: the member's id, their GitHub login lowercased")
@@ -193,7 +193,7 @@ func main() {
 	after := fs.Duration("after", 0, "sync: wait this long first, so writes in the meantime share one push")
 	clone := fs.String("clone", os.Getenv("TAFEREEL_CLONE"), "workspace URL: use tafereel's own clone of it instead of -repo, made on first use ($TAFEREEL_CLONE); a token for HTTPS comes from $TAFEREEL_GITHUB_TOKEN")
 	fs.BoolVar(&jsonOut, "json", false, "write verbs: print what was done, or every reason it was refused, as one tafereel.result/1 object")
-	out := fs.String("out", "", "sample: the directory to write the sample workspace into")
+	out := fs.String("out", "", "sample, init: the directory to write the workspace into (init: tafereel in your config directory)")
 	local := fs.Bool("local", false, "read verbs: read this clone as it stands and never fetch in line; for pollers such as a status line, which leave fetching to the background sync")
 	team := fs.String("team", "", "linear import, linear push: the Linear team key (ENG); default every team the key can read")
 	full := fs.Bool("full", false, "linear import: read every issue, not only those updated since the last import")
@@ -244,6 +244,49 @@ func main() {
 	}
 	if *rootsPath == "" && os.Getenv("TAFEREEL_ROOTS") != "" {
 		*rootsPath = "env:TAFEREEL_ROOTS" // the root keys themselves, for an install form that holds text
+	}
+	if cmd == "init" {
+		// A working local workspace in one step (README "Set up").
+		need(!explicit(fs, "clone"), "init makes a local workspace; for one on a git host, see README \"Make a workspace\"")
+		person := *as
+		if !explicit(fs, "as") {
+			person = strings.ToLower(os.Getenv("USER"))
+		}
+		need(kernel.ValidPerson(person), fmt.Sprintf("init needs -as <you>: a person id of lowercase letters, digits and hyphens (got %q)", person))
+		agent := *agentID
+		if agent == "" {
+			agent = "claude@" + person
+		}
+		need(kernel.ValidAgent(agent) && strings.HasSuffix(agent, "@"+person), "-agent must be <agent>@"+person)
+		roles := []string{kernel.RolePlanner, kernel.RoleWorker}
+		if *rolesFlag != "" {
+			roles = strings.Split(*rolesFlag, ",")
+		}
+		dir := *out
+		if dir == "" {
+			cfg, err := os.UserConfigDir()
+			check(err)
+			dir = filepath.Join(cfg, "tafereel")
+		}
+		dir, err := filepath.Abs(dir)
+		check(err)
+		agentKey, err := initWorkspace(dir, person, agent, roles, time.Now())
+		check(err)
+		ws, roots := filepath.Join(dir, "tasks.git"), filepath.Join(dir, "roots")
+		bin := "tafereel"
+		if p := selfPath(); p != "" {
+			bin = p
+		}
+		mcp := []string{bin, "mcp", "-repo", ws, "-as", agent, "-key", agentKey, "-roots", roots}
+		for i := range mcp {
+			mcp[i] = shellWord(mcp[i])
+		}
+		fmt.Printf("workspace %s, with one task ready (first-task)\n", ws)
+		fmt.Printf("%s may plan and work (%s) and mark its own work Done; its key is %s\n", agent, strings.Join(roles, ","), agentKey)
+		fmt.Printf("your key is %s: it grants and sets policy, so keep it from agents\n\n", filepath.Join(dir, person+".key"))
+		fmt.Printf("connect Claude Code:\n  claude mcp add tafereel -- %s\n", strings.Join(mcp, " "))
+		fmt.Println("then ask it: take the next tafereel task and do it")
+		return
 	}
 	r := kernel.OpenRepo(*repo)
 	if *clone != "" {

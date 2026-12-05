@@ -160,6 +160,12 @@ var (
 	agentRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}@[a-z0-9][a-z0-9-]{0,31}$`)
 )
 
+// ValidPerson reports whether id is a person id a policy accepts.
+func ValidPerson(id string) bool { return personRe.MatchString(id) }
+
+// ValidAgent reports whether id is an agent id, <agent>@<person>, a policy accepts.
+func ValidAgent(id string) bool { return agentRe.MatchString(id) }
+
 // Principal is the person an agent id acts for.
 // PersonOf is the person id answers for: itself for a person, the person
 // after the @ for an agent.

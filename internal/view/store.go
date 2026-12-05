@@ -33,9 +33,6 @@ func (s Store) Tips() (map[string]string, error) { return s.readTips("tips") }
 
 func (s Store) SaveTips(tips map[string]string) error { return s.saveTips("tips", tips) }
 
-// ClaimTips are the claim refs the last tangle check saw. They are kept
-// apart from Tips because the hook, which reads no lease, moves Tips: a
-// tangle must not be lost to a pulse that could not look for it.
 // LastLook is when this reader last read a person's pulse, 0 before the
 // first.
 func (s Store) LastLook() (int64, error) {
@@ -54,6 +51,9 @@ func (s Store) SaveLastLook(at int64) error {
 	return s.write("look", []byte(strconv.FormatInt(at, 10)+"\n"))
 }
 
+// ClaimTips are the claim refs the last tangle check saw. They are kept
+// apart from Tips because the hook, which reads no lease, moves Tips: a
+// tangle must not be lost to a pulse that could not look for it.
 func (s Store) ClaimTips() (map[string]string, error) { return s.readTips("claims") }
 
 func (s Store) SaveClaimTips(tips map[string]string) error { return s.saveTips("claims", tips) }

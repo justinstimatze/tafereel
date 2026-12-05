@@ -25,7 +25,7 @@ Open work is tracked in tafereel itself, in the `tafereel-issues` workspace.
 ```
 cmd/tafereel/            CLI over the kernel (version, keygen, grant, readme, file, patch, fields, status, ask, answer, comment, redact, dump, restore,
                    evidence, handoff, resolve, ready, claim, next, renew, release, reap, landed, audit, reopen, stats,
-                   verify, show, pulse, brief, diff, log, open, notify, search, export, sample,
+                   verify, show, pulse, brief, diff, log, open, search, export, sample,
                    enroll, invite, members, directory sync, linear import, linear push, mcp, hook)
 internal/sshsig/   in-process OpenSSH signatures (ed25519), and the split of a
                    git commit into its signed bytes; git and ssh-keygen
@@ -59,7 +59,7 @@ internal/view/     what agents read: capped, deterministic pulse, brief, diff
                    from (export.go, schema in docs/export.schema.json; as
                    JSON lines on the CLI, lines.go);
                    per-agent read state (store.go) and what is addressed to each
-                   reader, and pushed to a person by notify (inbox.go); search over every task (search.go); what stands open under an objective for a person (open.go); the audit draw (audit.go)
+                   reader (inbox.go); search over every task (search.go); what stands open under an objective for a person (open.go); the audit draw (audit.go)
 connector/         the remote MCP connector for hosted chats: its own
                    module (go-oauth2 for sign-in, GitHub as the login),
                    serving the hosted menu per signed-in person
@@ -103,7 +103,7 @@ without it.
   worktree or the index. Every
   git call goes through `Repo.git`, which sets `GIT_CONFIG_GLOBAL=/dev/null`
   so the machine's signing program, hooks and aliases cannot touch tafereel's
-  commits. Every child process (git, gh, a notify command) gets
+  commits. Every child process (git, gh) gets
   `kernel.Environ()`, never `os.Environ()`, so no secret tafereel reads
   reaches it; a new secret variable goes in `secretEnv`.
 - **Exclusive transitions are ref transactions.** Each is conditioned on the

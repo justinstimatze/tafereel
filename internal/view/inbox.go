@@ -80,7 +80,7 @@ func inbox(st *kernel.State, reader, person string, since int64, seen map[string
 					Line: fmt.Sprintf("Q%d on %s answered by %s: %s", q.N, name, a.By, oneLine(a.Text))})
 			}
 			// A question shown before stays current until it is answered,
-			// however old: notify clears its push only then.
+			// however old.
 			if q.Answer != nil || q.At < from && !seen["question:"+q.ID] || q.By == reader || !me(q.To) {
 				continue
 			}
@@ -125,7 +125,7 @@ func inbox(st *kernel.State, reader, person string, since int64, seen map[string
 			under = append(under, it)
 			continue
 		case seen[it.ID]:
-		case max < 0 || len(items) < max:
+		case len(items) < max:
 			items = append(items, it)
 		default:
 			more++
@@ -157,7 +157,7 @@ const AssignedEach = 3
 // AssignedEach are new to the reader; past that, one line counting the new
 // ones under an id naming the first, with every assignment id after it so
 // the store marks them shown. A batch line stays current while the
-// assignment it names does, so notify clears it only then.
+// assignment it names does.
 func batchAssigned(items []InboxItem, seen map[string]bool, who string) []InboxItem {
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	current := map[string]bool{}
@@ -276,46 +276,6 @@ func (s Store) inboxFor(st *kernel.State, reader, person string, now int64, list
 		return "", err
 	}
 	return InboxText(items, more), nil
-}
-
-// Notify pushes reader's inbox (with person's, as Inbox reads them) through send, an item at a time, and through
-// clear each item pushed before that is no longer current (answered,
-// reassigned), so its push can be dismissed. Its cursor is apart from the
-// pulse's and is saved only once every call succeeded: a failed round is
-// sent again whole, never lost.
-func (s Store) Notify(st *kernel.State, reader, person string, now int64, send func(InboxItem) error, clear func(id string) error) (sent, cleared int, err error) {
-	since, seen, err := s.inbox("notify")
-	if err != nil {
-		return 0, 0, err
-	}
-	// Every current item, uncapped: the cap is the pulse's, kept for an
-	// agent's context, and a push costs none. An item held back would also
-	// be looked for again only within the lookback, so a cap could lose it.
-	items, _, keep, _ := inbox(st, reader, person, since, seen, -1, nil)
-	current := map[string]bool{}
-	for _, id := range keep {
-		current[id] = true
-	}
-	var gone []string
-	for id := range seen {
-		if !current[id] {
-			gone = append(gone, id)
-		}
-	}
-	sort.Strings(gone)
-	for _, it := range items {
-		if err := send(it); err != nil {
-			return sent, cleared, err
-		}
-		sent++
-	}
-	for _, id := range gone {
-		if err := clear(id); err != nil {
-			return sent, cleared, err
-		}
-		cleared++
-	}
-	return sent, cleared, s.saveInbox("notify", now, keep)
 }
 
 func (s Store) inbox(name string) (int64, map[string]bool, error) {

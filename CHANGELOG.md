@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`tafereel notify` is gone,** with its ntfy topic, its `-exec` command and the `TAFEREEL_NTFY_URL` and `TAFEREEL_NTFY_TOKEN` settings. tafereel pushes nothing to people; what waits on you is in your pulse. Remove any cron line that ran it.
 - **Objectives carry a status update.** A health (on-track, at-risk or off-track) and a few lines for people, posted by you, your own agent (`health` and `update` on the objective draft and commit tools), or a planner agent (`tafereel_health` on its MCP menu, or `tafereel objective -objective <id> -health at-risk -update "<text>"`). A planner's update may change nothing else on the objective. The newest update shows in the export, on the board and at the head of each objective in a person's pulse.
 - **A person's pulse reads like a status page.** In claude.ai, or through a person's own agent, the pulse now lists each objective's questions and decisions waiting on you, stuck work (a lease that ran out, a hold, work given back with a reason), work in progress and who is doing it, and what was verified since your last look. Which agents and tasks moved shrinks to one count line. An agent's pulse is unchanged.
 - **The pulse tells an agent when its question is answered.** It shows "Q1 on <task> answered by <who>: <answer>" once, so an agent waiting on a person no longer has to reread the brief to find out.

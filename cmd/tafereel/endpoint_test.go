@@ -31,9 +31,6 @@ func TestAServiceAddressThatIsNotHTTPSIsRefusedBeforeAnyKeyIsSent(t *testing.T) 
 		env  string
 		args []string
 	}{
-		{"TAFEREEL_NTFY_URL=http://ntfy.example/topic", []string{"notify", "-to", "pat"}},
-		{"TAFEREEL_NTFY_URL=ntfy.example/topic", []string{"notify", "-to", "pat"}},
-		{"TAFEREEL_NTFY_URL=ftp://localhost/topic", []string{"notify", "-to", "pat"}},
 		{"TAFEREEL_GITHUB_API=http://api.example", []string{"invite", "-member", "newbie", "-as", "desk@pat", "-key", s + "/desk.key"}},
 		{"TAFEREEL_LINEAR_URL=http://linear.example/graphql", []string{"linear", "import", "-team", "X", "-as", "desk@pat", "-key", s + "/desk.key"}},
 	} {
@@ -42,7 +39,7 @@ func TestAServiceAddressThatIsNotHTTPSIsRefusedBeforeAnyKeyIsSent(t *testing.T) 
 			t.Errorf("%s: %s", tc.env, out)
 		}
 	}
-	if out := run("TAFEREEL_NTFY_URL=http://127.0.0.1:1/topic", "notify", "-to", "pat"); strings.Contains(out, "must be an https address") {
+	if out := run("TAFEREEL_LINEAR_URL=http://127.0.0.1:1/graphql", "linear", "import", "-team", "X", "-as", "desk@pat", "-key", s+"/desk.key"); strings.Contains(out, "must be an https address") {
 		t.Errorf("a loopback stand-in was refused: %s", out)
 	}
 }

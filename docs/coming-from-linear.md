@@ -91,7 +91,7 @@ that says what each key may do. A teammate is added with
 | Attachment, PR link | `links` field, evidence `ref` | `links` holds URLs. Evidence can carry `commit:<sha>` or `run:<id>`, which a verifier can check. |
 | Search | `tafereel search -text "words"` | Most matching words first, then newest activity. |
 | View, filter | `tafereel export` filters | See below. |
-| Inbox, notifications | `pulse`, `notify`, `open` | See below. |
+| Inbox, notifications | `pulse`, `open` | No pushes. See below. |
 | Triage | `backlog` and `refine`, `ask` | See below. |
 | Team | None | A workspace is the unit. `-team` exists only to pick which Linear team to import. |
 
@@ -122,9 +122,8 @@ Agents seldom need a view. They ask for `tafereel next`, `tafereel backlog` or
 Each agent's `pulse` shows what moved and a "for you" block: comments that
 mention it, questions addressed to it, tasks assigned or delegated to it, and
 for a person the decisions waiting on them. Each entry shows once.
-`tafereel notify -to <person>`, run from cron, pushes new items to the ntfy
-topic named in `TAFEREEL_NTFY_URL` (an https address), or hands each one as a
-JSON line to a command with `-exec`. `tafereel open -objective <id> -to <person>` lists a
+tafereel sends no notifications: a person sees what waits on them in their
+pulse. `tafereel open -objective <id> -to <person>` lists a
 person's open questions on an objective. There is no in-app inbox and no read
 or unread state you manage.
 

@@ -84,7 +84,7 @@ var verbs = []string{
 	"version", "sample", "keygen", "grant", "readme", "enroll", "invite", "members", "directory sync",
 	"file", "patch", "fields", "status", "evidence", "handoff", "comment", "ask", "answer", "resolve", "redact",
 	"ready", "next", "claim", "renew", "release", "reap", "landed", "verify", "reopen", "close", "expire",
-	"pulse", "brief", "diff", "log", "show", "open", "search", "backlog", "export", "stats", "fleet", "audit", "notify",
+	"pulse", "brief", "diff", "log", "show", "open", "search", "backlog", "export", "stats", "fleet", "audit",
 	"objective", "derive", "drift", "sync", "dump", "restore", "mcp", "hook", "linear import", "linear push",
 }
 
@@ -217,9 +217,7 @@ func main() {
 	fs.Var(&adds, "add", "fields: name=value to add to a list, repeatable (labels, related, blocks, blocked-by, links)")
 	fs.Var(&removes, "remove", "fields: name=value to remove from a list, repeatable")
 	indep := fs.String("independent-verify", "", "grant: on lets only a verifier that never held a task mark it Done; off lets the worker mark its own work Done; empty keeps the current setting")
-	askTo := fs.String("to", "", "ask: who should answer; open: the person whose questions to show; notify: the person to push to")
-	execCmd := fs.String("exec", "", "notify: a command (run by sh -c) given each item as one JSON line on stdin: action send or clear, id, seq, kind, line")
-	withText := fs.Bool("lines", false, "notify: put each item's line in the push, not only its kind; only on a topic no one else can read")
+	askTo := fs.String("to", "", "ask: who should answer; open: the person whose questions to show")
 	loose := fs.Int("loose", 3, "open: at most this many open tasks after the questions")
 	askCheck := fs.Int("check", 0, "ask: the done-when line number it calls a defective check; verify waits until it is answered")
 	replyTo := fs.String("reply-to", "", "comment: the id of the comment on this task it answers")
@@ -506,20 +504,6 @@ func main() {
 		st, _, err := kernel.NewReader(r, auth).Read()
 		check(err)
 		fmt.Print(view.Open(st, *objective, *askTo, *loose, view.PersonAnswers(auth, *askTo), time.Now().Unix(), view.OpenMax).Text)
-	case "notify":
-		// Run from cron: what is new in the person's inbox goes to their
-		// ntfy topic, and a push whose item was answered is cleared.
-		need(*askTo != "", "notify needs -to <person, or the agent a person works through>")
-		auth := authFor(r, *keysPath, *rootsPath)
-		st, _, err := kernel.NewReader(r, auth).Read()
-		check(err)
-		now := time.Now().Unix()
-		n := sinksFor(*withText, *execCmd)
-		sent, cleared, err := store(r, "notify-"+*askTo).Notify(st, *askTo, view.PersonOf(auth, *askTo, now), now, n.send, n.clear)
-		check(err)
-		if sent+cleared > 0 {
-			fmt.Printf("notify %s: %d sent, %d cleared\n", *askTo, sent, cleared)
-		}
 	case "search":
 		need(*text != "", "search needs -text <words to look for>")
 		st, _, err := kernel.NewReader(r, authFor(r, *keysPath, *rootsPath)).Read()

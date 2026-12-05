@@ -125,7 +125,7 @@ A `comment` is plain discussion that is neither evidence nor a handoff, with Mar
 
 **What reaches an agent.** A pulse carries a "for you" block (`view.Inbox`): comments that mention the reader, open questions addressed to it, open tasks assigned or delegated to it, and for a verifier each task `next` would offer as a verify. A person's personal agent also gets what names the person and the decisions waiting on people. Nothing the reader wrote is news to it, each entry shows once, and a pulse shows at most ten and names how many wait. A person reading through the connector or their own agent gets a different pulse (`view.PersonPulse`): per objective, what waits on them, what is stuck, what is in progress and by whom, and what was verified since their last look, with ref movement as one count line. The questions and decisions it lists are left out of the "for you" lines under it.
 
-`tafereel notify` reads the same function for a person and posts each new item to the person's ntfy topic. The topic and token live in the notifying machine's environment, never in the workspace, because the workspace is published and a topic is as good as a password.
+tafereel pushes nothing to people: no notifications, no messages, no email. Something should rarely need a person, and when it does, their pulse is where they see it.
 
 ### Exclusive state: one ref per thing
 

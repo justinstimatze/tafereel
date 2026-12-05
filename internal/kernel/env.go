@@ -8,11 +8,9 @@ import (
 
 // secretEnv is every secret tafereel reads from the environment. A child
 // process gets none of them: git is handed the GitHub token by a scoped
-// header when it talks to GitHub, and gh, the derive adapters and a
-// notify command need none.
+// header when it talks to GitHub, and gh and the derive adapters need none.
 var secretEnv = []string{
 	"TAFEREEL_GITHUB_TOKEN",
-	"TAFEREEL_NTFY_TOKEN",
 	"TAFEREEL_SECRET",
 	"LINEAR_API_KEY",
 	"NOTION_DRIFT_TOKEN",

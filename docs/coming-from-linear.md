@@ -122,12 +122,9 @@ Agents seldom need a view. They ask for `tafereel next`, `tafereel backlog` or
 Each agent's `pulse` shows what moved and a "for you" block: comments that
 mention it, questions addressed to it, tasks assigned or delegated to it, and
 for a person the decisions waiting on them. Each entry shows once.
-`tafereel notify -to <person>`, run from cron, posts what needs the person
-(a question put to them, a decision waiting on them) to a Slack channel
-through the incoming webhook in `TAFEREEL_SLACK_WEBHOOK`, pinging them with
-`-slack-user <member id>`; pushes every new item to the ntfy topic named in
-`TAFEREEL_NTFY_URL` (an https address); or hands each one as a JSON line to a
-command with `-exec`. `tafereel open -objective <id> -to <person>` lists a
+`tafereel notify -to <person>`, run from cron, pushes new items to the ntfy
+topic named in `TAFEREEL_NTFY_URL` (an https address), or hands each one as a
+JSON line to a command with `-exec`. `tafereel open -objective <id> -to <person>` lists a
 person's open questions on an objective. There is no in-app inbox and no read
 or unread state you manage.
 

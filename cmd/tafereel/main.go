@@ -219,7 +219,6 @@ func main() {
 	indep := fs.String("independent-verify", "", "grant: on lets only a verifier that never held a task mark it Done; off lets the worker mark its own work Done; empty keeps the current setting")
 	askTo := fs.String("to", "", "ask: who should answer; open: the person whose questions to show; notify: the person to push to")
 	execCmd := fs.String("exec", "", "notify: a command (run by sh -c) given each item as one JSON line on stdin: action send or clear, id, seq, kind, line")
-	slackUser := fs.String("slack-user", "", "notify: the person's Slack member id (U…), so a post to TAFEREEL_SLACK_WEBHOOK pings them")
 	withText := fs.Bool("lines", false, "notify: put each item's line in the push, not only its kind; only on a topic no one else can read")
 	loose := fs.Int("loose", 3, "open: at most this many open tasks after the questions")
 	askCheck := fs.Int("check", 0, "ask: the done-when line number it calls a defective check; verify waits until it is answered")
@@ -515,7 +514,7 @@ func main() {
 		st, _, err := kernel.NewReader(r, auth).Read()
 		check(err)
 		now := time.Now().Unix()
-		n := sinksFor(*withText, *execCmd, *askTo, *slackUser)
+		n := sinksFor(*withText, *execCmd)
 		sent, cleared, err := store(r, "notify-"+*askTo).Notify(st, *askTo, view.PersonOf(auth, *askTo, now), now, n.send, n.clear)
 		check(err)
 		if sent+cleared > 0 {

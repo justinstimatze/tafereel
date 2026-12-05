@@ -16,7 +16,7 @@ func TestGitRunByTafereelSeesNoneOfItsSecrets(t *testing.T) {
 	for _, kv := range [][2]string{
 		{"TAFEREEL_GITHUB_TOKEN", "sekrit-github"}, {"LINEAR_API_KEY", "sekrit-linear"},
 		{"TAFEREEL_NTFY_TOKEN", "sekrit-ntfy"}, {"TAFEREEL_SECRET", "sekrit-enroll"},
-		{"NOTION_DRIFT_TOKEN", "sekrit-notion"}, {"GITHUB_CLIENT_SECRET", "sekrit-oauth"}, {"TAFEREEL_SLACK_WEBHOOK", "sekrit-slack"},
+		{"NOTION_DRIFT_TOKEN", "sekrit-notion"}, {"GITHUB_CLIENT_SECRET", "sekrit-oauth"},
 		{"GIT_CONFIG_COUNT", "1"}, {"GIT_CONFIG_KEY_0", "alias.dumpenv"}, {"GIT_CONFIG_VALUE_0", "!env > " + out},
 	} {
 		t.Setenv(kv[0], kv[1])

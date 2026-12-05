@@ -85,3 +85,16 @@ func TestExportNamesTheBoardPage(t *testing.T) {
 		t.Errorf("the export result does not name its page: %v", res.Meta)
 	}
 }
+
+// A host that cached a tool list naming the page under an earlier hash
+// still reads the page there: changing the page never strands it.
+func TestTheBoardIsServedUnderAnEarlierHash(t *testing.T) {
+	cs, _ := connect(t, newFixture(t, "a"))
+	got, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "ui://tafereel/board-2baa67eb26bc.html"})
+	if err != nil || len(got.Contents) != 1 || got.Contents[0].Text != boardHTML || got.Contents[0].MIMEType != boardMIME {
+		t.Fatalf("the board under an earlier hash: %v %+v", err, got)
+	}
+	if _, err := cs.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: "ui://tafereel/other.html"}); err == nil {
+		t.Fatal("an unknown page was served")
+	}
+}

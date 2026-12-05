@@ -47,7 +47,17 @@ func Capabilities() *mcp.ServerCapabilities {
 	return c
 }
 
+// boardTemplate matches every hashed board URI, the current one and every
+// earlier one: a host that cached a tool list naming the page before it
+// changed reads the current page there, not an unknown resource.
+const boardTemplate = "ui://tafereel/board-{hash}.html"
+
 func (s *Server) addBoard() {
+	s.srv.AddResourceTemplate(&mcp.ResourceTemplate{URITemplate: boardTemplate, Name: "tafereel board", MIMEType: boardMIME, Meta: pageMeta,
+		Description: "The board page at any earlier hashed URI"},
+		func(_ context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+			return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: req.Params.URI, MIMEType: boardMIME, Text: boardHTML, Meta: pageMeta}}}, nil
+		})
 	for _, uri := range []string{boardURI, boardAlias} {
 		s.srv.AddResource(&mcp.Resource{URI: uri, Name: "tafereel board", MIMEType: boardMIME, Meta: pageMeta,
 			Description: "Decisions waiting on you and what shipped, from tafereel_export"},

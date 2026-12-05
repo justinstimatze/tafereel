@@ -243,11 +243,31 @@ func InboxText(items []InboxItem, more int) string {
 // held back plus the lookback, so the next pulse still looks for it however
 // long the reader waits. The text is what the pulse appends.
 func (s Store) InboxFor(st *kernel.State, reader, person string, now int64, extra ...InboxItem) (string, error) {
+	return s.inboxFor(st, reader, person, now, false, extra)
+}
+
+// PersonInboxFor is InboxFor for a person's pulse, which lists their open
+// questions and decisions itself: those are kept as shown, never printed
+// twice.
+func (s Store) PersonInboxFor(st *kernel.State, reader, person string, now int64, extra ...InboxItem) (string, error) {
+	return s.inboxFor(st, reader, person, now, true, extra)
+}
+
+func (s Store) inboxFor(st *kernel.State, reader, person string, now int64, listed bool, extra []InboxItem) (string, error) {
 	since, seen, err := s.inbox("inbox")
 	if err != nil {
 		return "", err
 	}
 	items, more, keep, held := inbox(st, reader, person, since, seen, InboxMax, extra)
+	if listed {
+		var rest []InboxItem
+		for _, it := range items {
+			if !strings.HasPrefix(it.ID, "question:") && !strings.HasPrefix(it.ID, "decision:") {
+				rest = append(rest, it)
+			}
+		}
+		items = rest
+	}
 	cursor := now
 	if held != 0 {
 		cursor = min(now, held+InboxLookback)

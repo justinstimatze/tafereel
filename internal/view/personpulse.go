@@ -1,0 +1,189 @@
+package view
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/justinstimatze/tafereel/internal/kernel"
+)
+
+// PersonPulseMax caps a person's pulse, in bytes: under 1k tokens, as the
+// brief.
+const PersonPulseMax = 2700
+
+// ShippedFor is how far back a person's first pulse counts a task as
+// shipped; later ones count from the last look.
+const ShippedFor = 7 * 86400
+
+// PersonIn is what a person's pulse is read from.
+type PersonIn struct {
+	State      *kernel.State
+	Objectives map[string]kernel.Objective // titles; an objective absent shows its id
+	Person     string
+	// Lease gives a task's lease, for the tasks Claimed names only.
+	Lease   func(id string) *kernel.Lease
+	Claimed map[string]bool // tasks with a claim ref
+	// Moved and Agents count the agent bookkeeping since the last pulse:
+	// tasks whose refs moved and agents whose lanes did.
+	Moved, Agents int
+	Now           int64
+	// Since is the person's last look: what was verified after it counts as
+	// shipped. 0, a first look, counts the last ShippedFor.
+	Since int64
+}
+
+// PersonPulse is the pulse for a person rather than an agent: per
+// objective, what waits on them (questions put to them, decisions their
+// objective needs), what is stuck (a lease that ran out, a hold, a release
+// that gave a reason), what is in progress and by whom, and what was
+// verified done since their last look. Ref movement, which an agent
+// resuming work reads, drops to one count line at the end. Empty when
+// there is nothing to say.
+func PersonPulse(in PersonIn, max int) Rendered {
+	since, sinceText := in.Since, "since your last look"
+	if since == 0 {
+		since, sinceText = in.Now-ShippedFor, fmt.Sprintf("in the last %d days", ShippedFor/86400)
+	}
+	type section struct{ waits, stuck, doing, shipped []string }
+	by := map[string]*section{}
+	at := func(obj string) *section {
+		if by[obj] == nil {
+			by[obj] = &section{}
+		}
+		return by[obj]
+	}
+	for _, d := range in.State.Decisions {
+		if d.Owner == "" || d.Owner == in.Person {
+			s := at(d.Objective)
+			s.waits = append(s.waits, fmt.Sprintf("decision (%s): %s", d.Kind, oneLine(d.Why)))
+		}
+	}
+	ids := sortedKeys(in.State.Tasks)
+	for _, id := range ids {
+		t := in.State.Tasks[id]
+		label := strings.TrimSpace(t.Key + " " + TitleOf(t))
+		if label == "" {
+			label = t.ID
+		}
+		if t.Done != nil {
+			if t.Done.At > since && t.Done.At <= in.Now {
+				s := at(t.Objective)
+				s.shipped = append(s.shipped, fmt.Sprintf("%s (verified by %s %s)", label, t.Done.By, day(t.Done.At)))
+			}
+			continue
+		}
+		if t.Closed != nil {
+			continue
+		}
+		for _, q := range t.Questions {
+			if q.To == in.Person && q.Answer == nil {
+				s := at(t.Objective)
+				s.waits = append(s.waits, fmt.Sprintf("Q%d on %s, from %s: %s", q.N, label, q.By, oneLine(q.Text)))
+			}
+		}
+		var l *kernel.Lease
+		if in.Claimed[id] && in.Lease != nil {
+			l = in.Lease(id)
+		}
+		switch h := kernel.Hold(t); {
+		case h != nil:
+			s := at(t.Objective)
+			s.stuck = append(s.stuck, fmt.Sprintf("%s: held by %s: %s", label, h.By, oneLine(h.Text)))
+		case l != nil && l.State == "claimed" && l.Expires <= in.Now:
+			s := at(t.Objective)
+			s.stuck = append(s.stuck, fmt.Sprintf("%s: %s's lease ran out %s", label, l.Holder, day(l.Expires)))
+		case l != nil && l.State == "claimed":
+			line := fmt.Sprintf("%s: %s", label, l.Holder)
+			if l.Doing != "" {
+				line += ", " + oneLine(l.Doing)
+			}
+			s := at(t.Objective)
+			s.doing = append(s.doing, line)
+		case len(t.Handoffs) > 0 && t.Handoffs[len(t.Handoffs)-1].Reason != "":
+			h := t.Handoffs[len(t.Handoffs)-1]
+			s := at(t.Objective)
+			s.stuck = append(s.stuck, fmt.Sprintf("%s: %s gave it back, %s: %s", label, h.By, h.Reason, oneLine(h.Text)))
+		}
+	}
+	if len(by) == 0 && in.Moved == 0 {
+		return Rendered{}
+	}
+	objs := sortedKeys(by)
+	sort.SliceStable(objs, func(i, j int) bool {
+		a, b := by[objs[i]], by[objs[j]]
+		if (len(a.waits) > 0) != (len(b.waits) > 0) {
+			return len(a.waits) > 0
+		}
+		return len(a.waits)+len(a.stuck)+len(a.doing)+len(a.shipped) > len(b.waits)+len(b.stuck)+len(b.doing)+len(b.shipped)
+	})
+	blocks := []block{{head: fmt.Sprintf("tafereel pulse for %s, by objective (shipped: verified %s)", in.Person, sinceText)}}
+	// Lines are served waits first, then stuck, in progress and shipped,
+	// across every objective, so a cap cuts what was shipped before what
+	// waits on the person.
+	for _, o := range objs {
+		s := by[o]
+		title := o
+		if ob, ok := in.Objectives[o]; ok && ob.Title != "" {
+			title = ob.Title
+		}
+		if o == "" {
+			title = "no objective"
+		}
+		var counts []string
+		for _, c := range []struct {
+			n    int
+			what string
+		}{{len(s.waits), "waiting on you"}, {len(s.stuck), "stuck"}, {len(s.doing), "in progress"}, {len(s.shipped), "shipped"}} {
+			if c.n > 0 {
+				counts = append(counts, fmt.Sprintf("%d %s", c.n, c.what))
+			}
+		}
+		blocks = append(blocks, block{head: fmt.Sprintf("## %s: %s", title, strings.Join(counts, ", ")), group: "objectives"})
+		for i, part := range []struct {
+			lines []string
+			what  string
+		}{{s.waits, "waiting on you"}, {s.stuck, "stuck"}, {s.doing, "in progress"}, {s.shipped, "shipped"}} {
+			for _, line := range part.lines {
+				blocks = append(blocks, block{head: "- " + part.what + ": " + line, group: part.what, prio: (i + 1) * 1000})
+			}
+		}
+	}
+	tail := ""
+	if in.Moved > 0 {
+		tail = fmt.Sprintf("agent bookkeeping: %d task(s) moved, new events from %d agent(s) since your last pulse; tafereel_log has the record\n", in.Moved, in.Agents)
+	}
+	return assemble(blocks, max, tail)
+}
+
+// Moved counts what changed between two tip vectors: the tasks whose
+// ready, claim or done refs moved, and the agents whose lanes did.
+func Moved(old, now map[string]string) (tasks, agents int) {
+	ts, as := map[string]bool{}, map[string]bool{}
+	for _, ref := range unionKeys(old, now) {
+		if old[ref] == now[ref] {
+			continue
+		}
+		for _, p := range []string{kernel.ReadyPrefix, kernel.ClaimPrefix, kernel.DonePrefix} {
+			if strings.HasPrefix(ref, p) {
+				ts[strings.TrimPrefix(ref, p)] = true
+			}
+		}
+		if strings.HasPrefix(ref, kernel.LanePrefix) {
+			a, _, _ := strings.Cut(strings.TrimPrefix(ref, kernel.LanePrefix), "/")
+			as[a] = true
+		}
+	}
+	return len(ts), len(as)
+}
+
+// ClaimedIn names the tasks with a claim ref among tips.
+func ClaimedIn(tips map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for ref := range tips {
+		if strings.HasPrefix(ref, kernel.ClaimPrefix) {
+			out[strings.TrimPrefix(ref, kernel.ClaimPrefix)] = true
+		}
+	}
+	return out
+}

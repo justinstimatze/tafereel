@@ -943,17 +943,31 @@ func (s *Server) pulse(struct{}) (*mcp.CallToolResult, any, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	r := view.Pulse(old, now, view.PulseMax, func(id string) string {
-		t := st.Tasks[id]
-		if t == nil {
-			return ""
+	var r view.Rendered
+	person := s.cfg.Personal || s.cfg.ReadOnly || s.cfg.Hosted
+	if person {
+		// A person reads what shipped, what is moving and what waits on
+		// them; the ref movement an agent resumes from is one count line.
+		objs, err := s.cfg.Repo.Objectives(s.auth)
+		if err != nil {
+			return nil, nil, err
 		}
-		name := strings.TrimSpace(t.Key + " " + view.TitleOf(t))
-		if l, err := s.cfg.Repo.LeaseOf(id, s.auth); err == nil && l != nil && l.State == "claimed" && l.Doing != "" {
-			name += fmt.Sprintf(" (%s doing, %s ago: %s)", l.Holder, view.Age(s.cfg.Now()-l.DoingAt), l.Doing)
+		look, err := s.store.LastLook()
+		if err != nil {
+			return nil, nil, err
 		}
-		return name
-	})
+		moved, agents := view.Moved(old, now)
+		r = view.PersonPulse(view.PersonIn{State: st, Objectives: objs, Person: s.person(), Claimed: view.ClaimedIn(now), Since: look,
+			Lease: func(id string) *kernel.Lease {
+				l, err := s.cfg.Repo.LeaseOf(id, s.auth)
+				if err != nil {
+					return nil
+				}
+				return l
+			}, Moved: moved, Agents: agents, Now: s.cfg.Now()}, view.PersonPulseMax)
+	} else {
+		r = s.agentPulse(st, old, now)
+	}
 	ts, err := s.store.TanglesSince(s.cfg.Repo, s.auth, s.cfg.Signer.Agent, s.cfg.Now())
 	if err != nil {
 		return nil, nil, err
@@ -976,7 +990,14 @@ func (s *Server) pulse(struct{}) (*mcp.CallToolResult, any, error) {
 		}
 		offers = view.VerifyItems(st, ids)
 	}
-	inbox, err := s.store.InboxFor(st, s.cfg.Signer.Agent, s.person(), s.cfg.Now(), offers...)
+	inboxFor := s.store.InboxFor
+	if person {
+		inboxFor = s.store.PersonInboxFor
+		if err := s.store.SaveLastLook(s.cfg.Now()); err != nil {
+			return nil, nil, err
+		}
+	}
+	inbox, err := inboxFor(st, s.cfg.Signer.Agent, s.person(), s.cfg.Now(), offers...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -992,6 +1013,22 @@ func (s *Server) pulse(struct{}) (*mcp.CallToolResult, any, error) {
 		}
 	}
 	return text(view.Stamp(r.Text+tangles, tip)), nil, nil
+}
+
+// agentPulse is the pulse an agent resumes from: which tasks moved, named,
+// with what their holders say they are doing.
+func (s *Server) agentPulse(st *kernel.State, old, now map[string]string) view.Rendered {
+	return view.Pulse(old, now, view.PulseMax, func(id string) string {
+		t := st.Tasks[id]
+		if t == nil {
+			return ""
+		}
+		name := strings.TrimSpace(t.Key + " " + view.TitleOf(t))
+		if l, err := s.cfg.Repo.LeaseOf(id, s.auth); err == nil && l != nil && l.State == "claimed" && l.Doing != "" {
+			name += fmt.Sprintf(" (%s doing, %s ago: %s)", l.Holder, view.Age(s.cfg.Now()-l.DoingAt), l.Doing)
+		}
+		return name
+	})
 }
 
 // person is whose decisions and mentions this reader's inbox also carries:

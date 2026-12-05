@@ -255,7 +255,7 @@ the newest version a person in the current policy signed.
 
 **Lenient decoding.** An objective version with a field this build does not know still counts and the field is named, but this build refuses to edit it (`WriteObjective`), since the edit would sign a version without the field. A change old readers must not read in part raises `v`. Only objectives are lenient: a policy must fail closed, and an event read in part could change meaning.
 
-**Drift.** `tafereel drift` (`internal/drift`) reports where objectives, a planning board above tafereel (a Notion database) and Linear disagree. It writes nowhere and joins only on stored ids (an objective's refs, the `lin-<project>` id, a row's project URL), never on names. Without a Notion token it reads the rows from a snapshot file (`-notion-snapshot`, shape in `internal/drift/notion.go`), and a stale snapshot reads as Notion unreadable.
+**Drift.** `tafereel drift` (`internal/drift`) reports where objectives, a planning board above tafereel (a Notion database) and Linear disagree. It writes nowhere and joins only on stored ids (an objective's refs, the `lin-<project>` id, a row's project URL), never on names. Without a Notion token it reads the rows from a snapshot file (`-notion-snapshot`, shape in `internal/drift/notion.go`), and a snapshot over 36 hours old skips the Notion checks: the report names the skip on one line and counts no finding for it, since a snapshot may be refreshed only now and then.
 
 **People.** A person adds a teammate as a person (`grant -person`), and any person
 may add or remove people. Only a person changes their own key, since a new key for

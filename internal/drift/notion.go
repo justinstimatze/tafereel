@@ -56,6 +56,18 @@ type Snapshot struct {
 	Sources map[string][]Page `json:"sources"`
 }
 
+// StaleError is a snapshot older than the age its rows may count at. A
+// snapshot refreshed only now and then is often stale, so drift reports it
+// as a skip rather than as a finding.
+type StaleError struct {
+	Path     string
+	Age, Max time.Duration
+}
+
+func (e *StaleError) Error() string {
+	return fmt.Sprintf("snapshot %s was taken %s ago, more than %s", e.Path, e.Age.Round(time.Minute), e.Max)
+}
+
 // LoadSnapshot reads a snapshot file. It refuses one it cannot parse, one
 // with a field it does not know, one with no taken_at, and one older than
 // maxAge at now, each with the reason.
@@ -74,7 +86,7 @@ func LoadSnapshot(path string, now time.Time, maxAge time.Duration) (*Snapshot, 
 		return nil, fmt.Errorf("snapshot %s has no taken_at", path)
 	}
 	if age := now.Sub(s.TakenAt); age > maxAge {
-		return nil, fmt.Errorf("snapshot %s was taken %s ago, more than %s", path, age.Round(time.Minute), maxAge)
+		return nil, &StaleError{Path: path, Age: age, Max: maxAge}
 	}
 	return &s, nil
 }

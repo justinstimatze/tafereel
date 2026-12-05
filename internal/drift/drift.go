@@ -60,9 +60,12 @@ type Inputs struct {
 	Decisions   []Decision
 	HasKey      bool // the workstream database has an objective key column
 	NotionWhy   string
-	NotionAsOf  time.Time // when the rows were read, for rows from a snapshot
-	Projects    []Project // nil with LinearWhy set: Linear not readable
-	LinearWhy   string
+	// NotionSkipped marks NotionWhy as a skip, such as a stale snapshot:
+	// the Notion checks do not run and no finding says so.
+	NotionSkipped bool
+	NotionAsOf    time.Time // when the rows were read, for rows from a snapshot
+	Projects      []Project // nil with LinearWhy set: Linear not readable
+	LinearWhy     string
 	// Elsewhere is what became of the projects that objectives outside the
 	// initiative name, read wherever they are.
 	Elsewhere []Project
@@ -114,7 +117,7 @@ func Compare(in Inputs) []Finding {
 	add := func(kind, subject, format string, a ...any) {
 		out = append(out, Finding{Kind: kind, Subject: subject, Detail: fmt.Sprintf(format, a...)})
 	}
-	if in.Workstreams == nil && in.NotionWhy != "" {
+	if in.Workstreams == nil && in.NotionWhy != "" && !in.NotionSkipped {
 		add(Unreadable, "Notion", "%s", in.NotionWhy)
 	}
 	if in.Projects == nil && in.LinearWhy != "" {
@@ -337,11 +340,23 @@ func ProjectSlug(raw string) (string, bool) {
 	return "", false
 }
 
-// Markdown is the digest a person reads: a count per kind, then each
-// finding under its kind.
-func Markdown(title string, fs []Finding) string {
+// Skipped is the line naming a check in skipped instead of failing it, or
+// "" when none was.
+func Skipped(in Inputs) string {
+	if in.NotionSkipped {
+		return in.NotionWhy
+	}
+	return ""
+}
+
+// Markdown is the digest a person reads: what was skipped, a count per
+// kind, then each finding under its kind.
+func Markdown(title string, fs []Finding, skipped string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n", title)
+	if skipped != "" {
+		fmt.Fprintf(&b, "%s.\n\n", skipped)
+	}
 	if len(fs) == 0 {
 		b.WriteString("No drift.\n")
 		return b.String()
@@ -367,10 +382,14 @@ func Markdown(title string, fs []Finding) string {
 	return b.String()
 }
 
-// Summary is one line naming the counts, for a message to a person.
-func Summary(fs []Finding) string {
+// Summary is one line naming the counts and anything skipped, for a
+// message to a person.
+func Summary(fs []Finding, skipped string) string {
+	if skipped != "" {
+		skipped = "; " + skipped
+	}
 	if len(fs) == 0 {
-		return "no drift"
+		return "no drift" + skipped
 	}
 	counts := map[string]int{}
 	for _, f := range fs {
@@ -382,7 +401,7 @@ func Summary(fs []Finding) string {
 			parts = append(parts, fmt.Sprintf("%d %s", counts[k], k))
 		}
 	}
-	return fmt.Sprintf("%d findings: %s", len(fs), strings.Join(parts, "; "))
+	return fmt.Sprintf("%d findings: %s", len(fs), strings.Join(parts, "; ")) + skipped
 }
 
 func normID(s string) string {

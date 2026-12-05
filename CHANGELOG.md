@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A stale Notion snapshot is a skip, not a finding.** `tafereel drift` with a snapshot over 36 hours old skips the Notion checks and says "Notion skipped (snapshot N h old)" on its summary line and in the digest, instead of counting a "source not readable" finding every morning.
 - **Claiming a task by id takes it over once its lease has run out.** The claim reaps the expired lease first, so a stalled holder no longer strands the task until someone runs `tafereel reap`. A live lease is still refused.
 - **`tafereel init` starts a workspace in one command.** It makes the repository, your key and roots file, and an agent, `claude@<you>`, with the planner and worker roles and a first task ready, then prints the `claude mcp add` line that connects Claude Code. `-out`, `-agent` and `-roles` change the defaults.
 - **`tafereel notify` is gone,** with its ntfy topic, its `-exec` command and the `TAFEREEL_NTFY_URL` and `TAFEREEL_NTFY_TOKEN` settings. tafereel pushes nothing to people; what waits on you is in your pulse. Remove any cron line that ran it.

@@ -623,9 +623,9 @@ func main() {
 			if !in.NotionAsOf.IsZero() {
 				title += ", Notion rows as of " + in.NotionAsOf.Local().Format("2006-01-02 15:04 MST")
 			}
-			check(os.WriteFile(*outPath, []byte(drift.Markdown(title, found)), 0o644))
+			check(os.WriteFile(*outPath, []byte(drift.Markdown(title, found, drift.Skipped(in))), 0o644))
 		}
-		fmt.Println(drift.Summary(found))
+		fmt.Println(drift.Summary(found, drift.Skipped(in)))
 	case "export":
 		// The workspace as JSON (docs/export.schema.json), for an agent
 		// building a view for a person.

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -41,6 +43,12 @@ func driftInputs(ctx context.Context, st *kernel.State, objs map[string]kernel.O
 	switch {
 	case snapshot != "":
 		s, err := drift.LoadSnapshot(snapshot, time.Now(), drift.SnapshotMaxAge)
+		var stale *drift.StaleError
+		if errors.As(err, &stale) {
+			in.NotionWhy = fmt.Sprintf("Notion skipped (snapshot %d h old)", int(stale.Age.Hours()))
+			in.NotionSkipped = true
+			break
+		}
 		if err != nil {
 			in.NotionWhy = "Notion not readable: " + err.Error()
 			break

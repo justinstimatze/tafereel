@@ -77,7 +77,7 @@ func TestDriftWithoutANotionTokenStillComparesLinearAndTafereel(t *testing.T) {
 
 // With a snapshot named and no token, drift compares the snapshot's
 // workstream rows and gives the time they were read; with the snapshot
-// stale, Notion is named not readable and the rows are not used.
+// stale, the Notion checks are skipped and the rows are not used.
 func TestDriftReadsNotionFromASnapshotWhenNoTokenCanBeHad(t *testing.T) {
 	t.Setenv("NOTION_DRIFT_TOKEN", "")
 	t.Setenv("LINEAR_API_KEY", "")
@@ -101,8 +101,22 @@ func TestDriftReadsNotionFromASnapshotWhenNoTokenCanBeHad(t *testing.T) {
 			t.Errorf("o1 names the snapshot's row, yet: %+v", f)
 		}
 	}
+	// A snapshot refreshed now and then is often stale: that is a skip,
+	// named on the summary line, never a finding.
 	in = driftInputs(t.Context(), st, objs, "", "ws", "dec", snap(taken.Add(-48*time.Hour)))
-	if in.Workstreams != nil || !strings.Contains(in.NotionWhy, "Notion not readable: snapshot") {
-		t.Errorf("from a stale snapshot: why %q, rows %+v", in.NotionWhy, in.Workstreams)
+	if in.Workstreams != nil || !in.NotionSkipped || in.NotionWhy != "Notion skipped (snapshot 50 h old)" {
+		t.Errorf("from a stale snapshot: why %q, skipped %v, rows %+v", in.NotionWhy, in.NotionSkipped, in.Workstreams)
+	}
+	found := drift.Compare(in)
+	for _, f := range found {
+		if f.Subject == "Notion" || f.Subject == "o1" {
+			t.Errorf("a stale snapshot made a finding: %+v", f)
+		}
+	}
+	if line := drift.Summary(found, drift.Skipped(in)); !strings.HasSuffix(line, "Notion skipped (snapshot 50 h old)") {
+		t.Errorf("the summary does not name the skip: %q", line)
+	}
+	if md := drift.Markdown("Drift", found, drift.Skipped(in)); !strings.Contains(md, "Notion skipped (snapshot 50 h old).") {
+		t.Errorf("the digest does not name the skip: %s", md)
 	}
 }

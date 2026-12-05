@@ -158,10 +158,10 @@ func TestAnUnreadableSourceIsNamedAndTheRestStillRuns(t *testing.T) {
 	if len(got) != 2 || got[0].Kind != Unreadable || got[0].Detail != in.NotionWhy || got[1].Kind != NotImported || !strings.Contains(got[1].Detail, "no issues") {
 		t.Fatalf("findings: %+v", got)
 	}
-	if s := Summary(got); !strings.Contains(s, "1 source not readable") || !strings.Contains(s, "1 Linear project with no objective") {
+	if s := Summary(got, ""); !strings.Contains(s, "1 source not readable") || !strings.Contains(s, "1 Linear project with no objective") {
 		t.Fatalf("summary: %q", s)
 	}
-	if md := Markdown("Drift", got); !strings.Contains(md, "## source not readable") || !strings.Contains(md, "NOTION_DRIFT_TOKEN unset") {
+	if md := Markdown("Drift", got, ""); !strings.Contains(md, "## source not readable") || !strings.Contains(md, "NOTION_DRIFT_TOKEN unset") {
 		t.Fatalf("digest: %s", md)
 	}
 	// Linear unreadable: the Notion and tafereel findings still come.

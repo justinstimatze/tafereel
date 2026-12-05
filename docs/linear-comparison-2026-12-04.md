@@ -25,20 +25,20 @@ where a feature needs one.
    ref movement: a new chat's first pulse said "189 tasks moved, mostly from
    box, desk, dev and review". A person needs, per objective: what shipped,
    what is in progress, what is stuck, what waits on them. Task
-   `person-pulse`.
+   `person-pulse`, done 2026-12-04.
 2. **Objective updates with health.** Linear's project and initiative
    updates carry on track, at risk or off track and a paragraph, drafted by
-   its agent. tafereel objectives have a target date and milestones but no
-   update or health. Task `objective-updates`.
-3. **Being told.** Linear notifies by desktop, mobile, Slack and email. A
-   question to a person in tafereel waits until they look. Where to push is
-   the open decision A-170; the Slack front door would carry it for teams
-   in Slack.
-4. **Mobile, checked.** Linear has apps. tafereel would ride the claude.ai
+   its agent. tafereel objectives had a target date and milestones but no
+   update or health. Task `objective-updates`, done 2026-12-04.
+3. **Mobile, checked.** Linear has apps. tafereel would ride the claude.ai
    mobile app through the connector, but nobody has tried it, or whether the
    board page renders there. Task `connector-on-mobile`.
 
 ## Deliberately not matched
+
+Pings. Linear notifies by desktop, mobile, Slack and email; tafereel pushes
+nothing to a person. Something should rarely need them, and the pulse is
+where they hear it when they look.
 
 Automations, the cloud coding agent and in-app code review are runners or a
 second GitHub; tafereel is a record agents coordinate through, never the

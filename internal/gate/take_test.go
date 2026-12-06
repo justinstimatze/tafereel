@@ -145,3 +145,64 @@ func TestARetriedReleaseWritesItsHandoffOnce(t *testing.T) {
 		t.Fatalf("a new handoff: %v, %d handoffs", err, handoffs())
 	}
 }
+
+// A claim of a task waiting to be checked that another agent built as its
+// delegate says so, so the claimer knows it holds the work as its verifier;
+// the delegate's own claim and a task still being built carry no such note.
+func TestAClaimOfAnotherDelegatesWorkInReviewSaysItIsACheck(t *testing.T) {
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", "--bare", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	_, k1, _ := ed25519.GenerateKey(rand.Reader)
+	_, k2, _ := ed25519.GenerateKey(rand.Reader)
+	w1, w2 := kernel.Signer{Agent: "w1@casey", Key: k1}, kernel.Signer{Agent: "w2@casey", Key: k2}
+	keys := kernel.Keys{w1.Agent: k1.Public().(ed25519.PublicKey), w2.Agent: k2.Public().(ed25519.PublicKey)}
+	r := kernel.OpenRepo(dir)
+	rd := kernel.NewReader(r, keys)
+	g := Gate{Repo: r, Auth: keys, Now: func() int64 { return 120 }, Read: func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }}
+	for _, id := range []string{"t1", "t2"} {
+		if _, err := g.Append(w2, file(id, "")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.Append(w2, kernel.Event{Kind: kernel.KindFields, Task: id, Set: map[string]string{"delegate": "w2@casey"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.Ready(w2, id, "", 0, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := g.Append(w2, kernel.Event{Kind: kernel.KindStatus, Task: "t1", Status: "In Review"}); err != nil {
+		t.Fatal(err)
+	}
+	verb := func(v string) string { return "tafereel_" + v }
+	l, err := g.Claim(w1, "t1", 60, 110)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := g.CheckNote(l, verb); !strings.Contains(n, "w2@casey built it") || !strings.Contains(n, "tafereel_verify") {
+		t.Fatalf("w1's claim of w2's work in review: %q", n)
+	}
+	l2, err := g.Claim(w2, "t2", 60, 111)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := g.CheckNote(l2, verb); n != "" {
+		t.Fatalf("the delegate's claim of its own unbuilt task: %q", n)
+	}
+	if n := g.CheckNote(kernel.Lease{Task: "t1", Holder: "w2@casey"}, verb); n != "" {
+		t.Fatalf("the delegate holding its own work in review: %q", n)
+	}
+	if n := g.CheckNote(kernel.Lease{Task: "t2", Holder: "w1@casey"}, verb); n != "" {
+		t.Fatalf("another agent holding a delegated task still being built: %q", n)
+	}
+	if _, err := g.Append(w2, file("t3", "")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Append(w2, kernel.Event{Kind: kernel.KindStatus, Task: "t3", Status: "In Review"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := g.CheckNote(kernel.Lease{Task: "t3", Holder: "w1@casey"}, verb); n != "" {
+		t.Fatalf("a task in review with no delegate: %q", n)
+	}
+}

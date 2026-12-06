@@ -191,7 +191,7 @@ knowing.
 
 **Who may take a task** is checked on every claim, however the agent found it.
 
-- Only the delegate may take a delegated task, until the task waits to be checked (status In Review, Merged or Verify, or every done-when line ticked and cited). The delegate is then its builder: `next` skips the task for it and any other agent may take the check. `next` offers a check only to an agent holding the verifier role.
+- Only the delegate may take a delegated task, until the task waits to be checked (status In Review, Merged or Verify, or every done-when line ticked and cited). The delegate is then its builder: `next` skips the task for it and any other agent may take the check. `next` offers a check only to an agent holding the verifier role. A claim of such a task says the delegate built it and the claimer holds it as its verifier, so an agent that keeps off other agents' delegated work does not take the lease for a misroute.
 - An assigned task is for its assignee, and for a person's agents when the
   assignee is a person. Anyone may take a task only when it is unassigned.
 - An imported assignee or delegate matching nobody in the policy is kept as `@outside`, an id no person or agent has, so a coworker's ticket stays held.

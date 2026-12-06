@@ -942,6 +942,9 @@ func main() {
 			if n := gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).ScopeNote(l, "tafereel renew -scope <a,b>"); n != "" {
 				fmt.Fprintln(os.Stderr, "tafereel: "+n)
 			}
+			if n := gateWith(r, *as, *keysPath, *rootsPath, *codeRoot, *repo, true).CheckNote(l, func(v string) string { return "tafereel " + v }); n != "" {
+				fmt.Fprintln(os.Stderr, "tafereel: "+n)
+			}
 		}
 		emit(fmt.Sprintf("%s epoch %d until %d\n", l.Task, l.Epoch, l.Expires), result{Task: l.Task, Epoch: l.Epoch, Expires: l.Expires})
 	case "release":

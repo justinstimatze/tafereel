@@ -809,8 +809,6 @@ const MaxLease = 3600
 
 func capped(ttl int64) int64 { return min(ttl, MaxLease) }
 
-// CutNote names a cut lease for the asker, so a shorter lease is never a
-// surprise; empty when ttl is within the cap.
 // VerifyNote is what next says when it offers a task as a verify
 // (kernel.StateToVerify): no lease was taken, so the agent verifies it.
 func VerifyNote(l kernel.Lease, verb func(string) string) string {
@@ -832,6 +830,28 @@ func (g Gate) ScopeNote(l kernel.Lease, how string) string {
 	return "declare what you will touch with " + how + " once you have read the brief"
 }
 
+// CheckNote is what a claim of a task waiting to be checked (kernel.Checking)
+// is told when another agent built it as its delegate: the claimer holds it
+// as that work's verifier, not as a second builder, so a planet that keeps
+// off another's delegated work does not read the lease as a misroute.
+func (g Gate) CheckNote(l kernel.Lease, verb func(string) string) string {
+	st, err := g.Read()
+	if err != nil {
+		return ""
+	}
+	t := st.Tasks[l.Task]
+	if t == nil || !kernel.Checking(t) {
+		return ""
+	}
+	d := t.Fields["delegate"]
+	if d == "" || d == l.Holder {
+		return ""
+	}
+	return fmt.Sprintf("%s waits to be checked and %s built it as its delegate: you hold it as its verifier, so check its done-when and %s it, or release it", l.Task, d, verb("verify"))
+}
+
+// CutNote names a cut lease for the asker, so a shorter lease is never a
+// surprise; empty when ttl is within the cap.
 func CutNote(ttl int64) string {
 	if ttl <= MaxLease {
 		return ""

@@ -1507,6 +1507,11 @@ func (s *Server) claimed(l kernel.Lease, err error, ttl int64) (*mcp.CallToolRes
 	} else if n := g.ScopeNote(l, "tafereel_renew scopes"); n != "" {
 		out.Note = strings.TrimPrefix(out.Note+"; "+n, "; ")
 	}
+	if gerr == nil {
+		if n := g.CheckNote(l, func(v string) string { return "tafereel_" + v }); n != "" {
+			out.Note = strings.TrimPrefix(out.Note+"; "+n, "; ")
+		}
+	}
 	return nil, out, nil
 }
 

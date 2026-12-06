@@ -360,7 +360,10 @@ func blockedTasks(st *State) map[string]bool {
 // only to an agent holding the verifier role, and never to one that held
 // the task or is its delegate, as a check by its builder measures nothing,
 // whether or not the policy requires it.
-func checking(t *Task) bool {
+func checking(t *Task) bool { return Checking(t) }
+
+// Checking is checking for callers outside the kernel.
+func Checking(t *Task) bool {
 	if t == nil {
 		return false
 	}

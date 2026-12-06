@@ -204,7 +204,11 @@ Ready means "agents may work this", not a place in one shared line. An agent may
 - `next` passes over a task the agent itself released until someone else writes to it (one it worked on comes back after 12 hours), and over work nobody can do yet (before its `start` date, blocked by an unfinished task, or a check whose cited commits main lacks); any can still be claimed by name.
 - **A cited commit counts as landed when merging it into main would change
   nothing**, which is how a squash merge lands a pull request's branch commits. An
-  empty commit never counts that way.
+  empty commit never counts that way. Once main has edited the same lines since,
+  that merge is no longer a no-op, so a commit also counts as landed when main
+  holds a commit with the same patch id as everything it changed since it forked
+  from main (its squash), and none that undoes it. Only the history of the files
+  it changed is read, and each answer is kept for that main tip.
 - **A cited commit no checkout has** went with a history rewrite (evidence is refused a commit its checkout lacks when written). Evidence citing one stops counting once the done-when is ticked after it citing a commit of its own, so a task verifies from the rewritten history alone, and verify names the commits it did not check. A commit still in a checkout but off main is unmerged work and always counts.
 - **Where verification must be independent, `next` offers a ready check to a verifier as a verify, never a lease.** A check is a task whose status waits on review or whose done-when is fully ticked and cited. A lease would make the verifier a holder its own verify refuses. Nothing is claimed; of two verifiers racing, one wins. A check the verify would still refuse is passed over, and one that waits to be checked is never offered to an agent that held it.
 - **A task whose verdict stopped counting** (a verifier's role removed, a reopen with evidence of the fix since) holds only its done ref and waits off every queue. `next` offers it first to a verifier who never held it, as a verify (`kernel.StateToVerify`) replacing the stale verdict. Its builder, its delegate and agents without the verifier role are never offered it, nor anything verify would refuse.

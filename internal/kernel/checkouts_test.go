@@ -181,6 +181,70 @@ func TestABranchCommitASquashMergeLandedCountsAsOnMain(t *testing.T) {
 	}
 }
 
+// A squash merge still counts once main has edited the same lines since,
+// when merging the old branch commit would no longer be a no-op: a main
+// commit carries the branch's change by patch id. A branch commit main
+// never took does not count, and neither does one whose work main took and
+// then reverted, edited over afterwards or not.
+func TestASquashLandedCommitStaysOnMainAfterMainEditsTheSameLines(t *testing.T) {
+	repo := func(t *testing.T, revert bool) (dir, head, never string) {
+		dir = t.TempDir()
+		git := func(args ...string) string {
+			t.Helper()
+			out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...).CombinedOutput()
+			if err != nil {
+				t.Fatalf("git %v: %v %s", args, err, out)
+			}
+			return strings.TrimSpace(string(out))
+		}
+		write := func(body string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(dir, "doc.md"), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git("add", "doc.md")
+		}
+		git("init", "-q", "-b", "main")
+		write("title\n")
+		git("commit", "-q", "-m", "base")
+		git("checkout", "-q", "-b", "pr")
+		write("title\none\n")
+		git("commit", "-q", "-m", "first")
+		write("title\none\ntwo\n")
+		git("commit", "-q", "-m", "second")
+		head = git("rev-parse", "HEAD")
+		git("checkout", "-q", "-b", "other", "main")
+		write("title\nnever\n")
+		git("commit", "-q", "-m", "never merged")
+		never = git("rev-parse", "HEAD")
+		git("checkout", "-q", "main")
+		git("merge", "-q", "--squash", "pr")
+		git("commit", "-q", "-m", "the pull request, squashed")
+		if revert {
+			git("revert", "--no-edit", "HEAD")
+			write("title\nsomething else\n")
+		} else {
+			write("title\nONE\ntwo, edited\n")
+		}
+		git("commit", "-q", "-m", "main edits the same lines")
+		return dir, head, never
+	}
+	task := func(oid string) *Task {
+		return &Task{ID: "t", Evidence: []Entry{{Ref: "commit:" + oid}}}
+	}
+	dir, head, never := repo(t, false)
+	if _, off, _ := OffMain(task(head), dir, nil); len(off) > 0 {
+		t.Fatalf("a squash-merged commit main edited over reads as off main: %v", off)
+	}
+	if _, off, _ := OffMain(task(never), dir, nil); len(off) != 1 {
+		t.Fatalf("a commit main never took reads as on main: %v", off)
+	}
+	dir, head, _ = repo(t, true)
+	if _, off, _ := OffMain(task(head), dir, nil); len(off) != 1 {
+		t.Fatalf("a squash-merged commit main reverted reads as on main: %v", off)
+	}
+}
+
 // Evidence citing a commit a history rewrite removed (one no checkout has)
 // stops counting once a done-when ticked after it cites a commit of its
 // own, and is named as gone, so the task verifies from the rewritten

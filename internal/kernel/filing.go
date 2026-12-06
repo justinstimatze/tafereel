@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // ErrBadFiling: a filing names things that do not exist. Its message lists
@@ -443,16 +444,109 @@ func contentOn(code Repo, branch, commit string) bool {
 	if trees := strings.Fields(own); err != nil || len(trees) != 2 || trees[0] == trees[1] {
 		return false
 	}
+	// A merge that conflicts exits non-zero: main edited the same lines since,
+	// which the patch-id check below still sees through.
 	merged, err := code.git("", "merge-tree", "--write-tree", "--no-messages", branch, commit)
+	if err == nil {
+		tree, err := code.git("", "rev-parse", branch+"^{tree}")
+		if first, _, _ := strings.Cut(merged, "\n"); err == nil && strings.TrimSpace(first) == strings.TrimSpace(tree) {
+			return true
+		}
+	}
+	return squashedOn(code, branch, commit)
+}
+
+var (
+	squashMu   sync.Mutex
+	squashMemo = map[string]bool{}
+)
+
+// squashedOn says branch, since it and commit forked, has a commit carrying
+// exactly what commit changed since the fork, by patch id (the squash of a
+// pull request whose last commit it is), and no commit undoing it. It finds the squash
+// contentOn misses once main has edited the same lines since. It reads only
+// the history of the files commit changed, and keeps each answer for the
+// branch tip it was given, so a quiet main asks git once.
+func squashedOn(code Repo, branch, commit string) bool {
+	tip, err := code.git("", "rev-parse", branch)
 	if err != nil {
 		return false
 	}
-	tree, err := code.git("", "rev-parse", branch+"^{tree}")
+	key := code.Dir + "\x00" + strings.TrimSpace(tip) + "\x00" + commit
+	squashMu.Lock()
+	v, ok := squashMemo[key]
+	squashMu.Unlock()
+	if ok {
+		return v
+	}
+	v = squashed(code, branch, commit)
+	squashMu.Lock()
+	if len(squashMemo) >= 4096 {
+		clear(squashMemo)
+	}
+	squashMemo[key] = v
+	squashMu.Unlock()
+	return v
+}
+
+func squashed(code Repo, branch, commit string) bool {
+	base, err := code.git("", "merge-base", branch, commit)
 	if err != nil {
 		return false
 	}
-	first, _, _ := strings.Cut(merged, "\n")
-	return strings.TrimSpace(first) == strings.TrimSpace(tree)
+	base = strings.TrimSpace(base)
+	names, err := code.git("", "diff", "--name-only", base, commit)
+	var paths []string
+	for _, p := range strings.Split(names, "\n") {
+		if p != "" {
+			paths = append(paths, p)
+		}
+	}
+	if err != nil || len(paths) == 0 {
+		return false
+	}
+	patchID := func(diff string) string {
+		if diff == "" {
+			return ""
+		}
+		out, err := code.git(diff, "patch-id", "--stable")
+		if err != nil {
+			return ""
+		}
+		id, _, _ := strings.Cut(strings.TrimSpace(out), " ")
+		return id
+	}
+	diff := func(from, to string) string {
+		d, err := code.git("", append([]string{"diff", from, to, "--"}, paths...)...)
+		if err != nil {
+			return ""
+		}
+		return d
+	}
+	carries, undo := patchID(diff(base, commit)), patchID(diff(commit, base))
+	if carries == "" {
+		return false
+	}
+	log, err := code.git("", append([]string{"log", "-p", "--no-merges", "--max-count=2000", "--format=commit %H", base + ".." + branch, "--"}, paths...)...)
+	if err != nil || log == "" {
+		return false
+	}
+	ids, err := code.git(log, "patch-id", "--stable")
+	if err != nil {
+		return false
+	}
+	landed := false
+	for _, line := range strings.Split(ids, "\n") {
+		id, _, _ := strings.Cut(line, " ")
+		switch {
+		case id == "":
+		case id == undo:
+			return false // main took the work and then reverted it
+		case id == carries:
+			landed = true
+		}
+	}
+	return landed
 }
 
 // WaitingOnMain is, sorted, each task waiting to be checked (Merged or

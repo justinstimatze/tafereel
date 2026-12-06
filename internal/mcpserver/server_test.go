@@ -211,6 +211,8 @@ func TestHoldingALeaseNarrowsTheMenuAndIsEnforcedOnCall(t *testing.T) {
 	}
 	if r := call(t, cs, "tafereel_release", map[string]any{"handoff": "evidence attached; verify p99"}); r.IsError {
 		t.Fatalf("release: %s", body(r))
+	} else if !strings.Contains(body(r), "tafereel_next and tafereel_claim are offered again") {
+		t.Fatalf("release did not say the full menu is back: %s", body(r))
 	}
 	if got := tools(t, cs); len(got) != len(full) {
 		t.Fatalf("after release sees %v, want the full menu back", got)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`next -mine` no longer offers a check of another agent's delegated work.** A task delegated to someone else and assigned to your person counted as yours; it now ranks with unassigned work, and `mine` passes it over.
+- **A release over MCP says the full menu is back.** Some clients list the tools the held-lease menu hid as deferred after a release, and an agent took that for losing `tafereel_next` and `tafereel_claim`; the release result now names them.
 - **A commit cited in a repository the objective does not list names the way out an agent has.** The refusal now says to cite it bare as `commit:<sha>` when your code checkout has the commit, before the person's fix (`tafereel objective -repos`).
 - **A claim of another agent's delegated work in review says it is a check.** Once a delegated task waits to be checked (In Review, Merged, Verify, or every done-when line ticked), any verifier may take it, and the lease now says so: "<task> waits to be checked and <delegate> built it as its delegate: you hold it as its verifier". Before, it read like a task handed to the wrong agent.
 - **Triage is a stage.** A status mapped to `triage` (`-statuses "Triage=triage,..."`) holds work that is filed but not yet sorted: ready refuses it, claim and next pass it over, and the backlog marks it untriaged. A Linear issue in Triage imports that way, and the next import follows it when Linear moves it to Backlog or Todo. A task with no status now starts at the workflow's first status that is not triage. A binary older than this release refuses a policy with a triage status, so update every reader before adding one.

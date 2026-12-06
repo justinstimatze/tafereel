@@ -1564,8 +1564,16 @@ func (s *Server) release(in releaseIn) (*mcp.CallToolResult, OKOut, error) {
 		}
 	}
 	err = g.ReleaseWhy(s.cfg.Signer, id, in.Handoff, in.Reason, s.cfg.Now())
-	return nil, OKOut{OK: err == nil, Task: id}, err
+	if err != nil {
+		return nil, OKOut{Task: id}, err
+	}
+	return nil, OKOut{OK: true, Task: id, Note: releasedNote}, nil
 }
+
+// releasedNote tells an agent its whole menu is back after a release: a
+// client that defers tools lists the ones the narrow menu hid as unloaded,
+// and an agent can read that as having lost them.
+const releasedNote = "the full menu is back: tafereel_next and tafereel_claim are offered again; if your client shows them as deferred, load them by name"
 
 // spendLanded says whether this lease's release spend is already on the
 // task. A lease reports one: a release retried after its spend was written

@@ -63,13 +63,17 @@ type Pick struct {
 }
 
 // tier orders what an agent may take: delegated to it, then assigned to it
-// or its person, then unassigned.
+// or its person, then the rest. A task delegated to another agent is in the
+// rest whoever its assignee is: the agent may take it only as a check of the
+// delegate's work, which is not its own (Pick.Mine).
 func tier(t *Task, agent string) int {
 	switch {
 	case t == nil:
 		return 2
 	case t.Fields["delegate"] == agent:
 		return 0
+	case t.Fields["delegate"] != "":
+		return 2
 	case t.Fields["assignee"] != "":
 		return 1
 	}

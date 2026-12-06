@@ -253,14 +253,15 @@ func TestNextNeverOffersBackATaskTheAgentReleasedUntouched(t *testing.T) {
 
 // A delegated task waiting to be checked is its delegate's own work: next
 // skips it for the delegate and offers it to other agents, and another agent
-// may claim it by id. Before it waits to be checked, the delegation still
-// keeps everyone else off it.
+// may claim it by id, though not as its own work (Pick.Mine), even when its
+// assignee is the agent's person. Before it waits to be checked, the
+// delegation still keeps everyone else off it.
 func TestACheckIsOfferedToEveryoneButTheDelegate(t *testing.T) {
 	r := newRepo(t)
 	p, d, w := newSigner("p@casey"), newSigner("d@casey"), newSigner("w@casey")
 	keys := keysOf(p, d, w)
 	st := &State{Tasks: map[string]*Task{
-		"merged": {ID: "merged", Status: "Merged", Fields: map[string]string{"delegate": d.Agent}},
+		"merged": {ID: "merged", Status: "Merged", Fields: map[string]string{"delegate": d.Agent, "assignee": "casey"}},
 		"check":  {ID: "check", Status: "Verify", Fields: map[string]string{"delegate": d.Agent}},
 		"build":  {ID: "build", Status: "Todo", Fields: map[string]string{"delegate": d.Agent}},
 	}}
@@ -274,6 +275,9 @@ func TestACheckIsOfferedToEveryoneButTheDelegate(t *testing.T) {
 	}
 	if _, err := r.ClaimNext(d, st, Pick{}, 60, 111, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "2 wait for someone other than you") {
 		t.Fatalf("with only its own checks left: %v", err)
+	}
+	if l, err := r.ClaimNext(w, st, Pick{Mine: true}, 60, 112, keys); err == nil {
+		t.Fatalf("another agent asking for its own work was offered %q, delegated to %s", l.Task, d.Agent)
 	}
 	if l, err := r.ClaimNext(w, st, Pick{}, 60, 112, keys); err != nil || l.Task != "merged" {
 		t.Fatalf("another agent was offered %q (%v), want merged", l.Task, err)

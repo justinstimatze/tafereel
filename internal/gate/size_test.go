@@ -14,8 +14,8 @@ import (
 
 // An agent's filing or patch with a section over SectionMax, or a done-when
 // line over DoneWhenWords, is refused with every overlong part named. A
-// section no longer than the one it replaces, and a long done-when line
-// already there, pass, and the import's batch is not capped.
+// section no longer than its longest version so far, and a long done-when
+// line any version of it held, pass, and the import's batch is not capped.
 func TestAnOverlongSectionOrDoneWhenLineIsRefusedWhenWritten(t *testing.T) {
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", "--bare", dir).CombinedOutput(); err != nil {
@@ -82,6 +82,24 @@ func TestAnOverlongSectionOrDoneWhenLineIsRefusedWhenWritten(t *testing.T) {
 	}
 	if err := patch("imp", "done-when", long+"y"); !errors.Is(err, ErrTooLong) {
 		t.Fatalf("an edit that lengthens a long section: %v", err)
+	}
+
+	// A patch that cuts a long section to a stub can be undone: the old text
+	// goes back, though nothing longer than it does.
+	if err := patch("imp", "done-when", "stub"); err != nil {
+		t.Fatalf("cutting a long section short: %v", err)
+	}
+	if err := patch("imp", "done-when", "stub, edited"); err != nil {
+		t.Fatal(err)
+	}
+	if err := patch("imp", "done-when", long); err != nil {
+		t.Fatalf("putting back the text a patch cut short: %v", err)
+	}
+	if err := patch("imp", "done-when", "stub"); err != nil {
+		t.Fatal(err)
+	}
+	if err := patch("imp", "done-when", long+"y"); !errors.Is(err, ErrTooLong) {
+		t.Fatalf("growing past the longest version after a cut: %v", err)
 	}
 }
 

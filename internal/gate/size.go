@@ -47,18 +47,31 @@ const (
 
 // overlong names every section of a filing or patch over SectionMax and
 // every done-when line over DoneWhenWords. A section no longer than its
-// current version, and a line already in it, pass: an agent ticking a box
-// in a long imported description makes nothing worse.
+// longest version so far, and a line in any version of it, pass: an agent ticking
+// a box in a long imported description, or putting back text a patch cut
+// short, makes nothing worse.
 func overlong(st *kernel.State, e kernel.Event) []string {
 	secs := e.Sections
 	if e.Kind == kernel.KindPatch {
 		secs = map[string]string{e.Section: e.Text}
 	}
-	cur := func(name string) string {
-		if t := st.Tasks[e.Task]; t != nil && t.Sections[name] != nil {
-			return t.Sections[name].Current.Text
+	versions := func(name string) []string {
+		t := st.Tasks[e.Task]
+		if t == nil || t.Sections[name] == nil {
+			return nil
 		}
-		return ""
+		vs := []string{t.Sections[name].Current.Text}
+		for _, v := range t.Sections[name].History {
+			vs = append(vs, v.Text)
+		}
+		return vs
+	}
+	longest := func(name string) int {
+		n := 0
+		for _, v := range versions(name) {
+			n = max(n, len(v))
+		}
+		return n
 	}
 	names := make([]string, 0, len(secs))
 	for n := range secs {
@@ -67,16 +80,18 @@ func overlong(st *kernel.State, e kernel.Event) []string {
 	sort.Strings(names)
 	var why []string
 	for _, n := range names {
-		text, old := secs[n], cur(n)
-		if len(text) > SectionMax && len(text) > len(old) {
+		text := secs[n]
+		if len(text) > SectionMax && len(text) > longest(n) {
 			why = append(why, fmt.Sprintf("section %s is %d bytes, over %d; move detail to a comment or evidence", n, len(text), SectionMax))
 		}
 		if n != "done-when" {
 			continue
 		}
 		had := map[string]bool{}
-		for _, l := range strings.Split(old, "\n") {
-			had[strings.TrimSpace(l)] = true
+		for _, v := range versions(n) {
+			for _, l := range strings.Split(v, "\n") {
+				had[strings.TrimSpace(l)] = true
+			}
 		}
 		for i, l := range strings.Split(text, "\n") {
 			w := strings.Fields(l)

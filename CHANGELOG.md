@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A patch may put back the text another patch cut short.** A section no longer than its longest version so far passes the size cap, and so does a done-when line some version held. Before, cutting a long imported section to one line left it impossible to restore, since the cap measured only the current stub.
 - **An issue `linear push` creates is assigned to its person.** A task an agent files reaches Linear assigned to the task's assignee, else to the person that agent acts for, found through the directory. Before, every such issue arrived unassigned, so it showed under nobody's name. When no Linear user can be found, the push still creates the issue and says which ones have no assignee.
 - **A squash-merged branch commit stays landed after main edits the same lines.** Verify, Merged and `next` used to read such a commit as unmerged work forever, so a task citing a pull request's head commit could not be verified once later work touched its files. tafereel now also finds the squash by patch id, and still treats a commit main took and then reverted as not landed.
 - **A declared mention reaches its person in Linear even when the comment names them only in prose.** `linear push` ends such a comment with a "cc @name" line for each declared mention with a Linear name that the text never wrote as `@name`. Before, "Hi Rin" with Rin declared posted without notifying anyone.

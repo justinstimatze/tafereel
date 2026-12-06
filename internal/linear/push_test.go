@@ -627,3 +627,50 @@ func TestAPushNotifiesADeclaredMentionTheTextOnlyNamedInProse(t *testing.T) {
 		t.Fatalf("the posted comment does not notify the declared mention: %q", got)
 	}
 }
+
+// A created issue is assigned in Linear to the person its task answers to:
+// the task's assignee, else the person the filing agent acts for. The
+// person is found in the directory by id, or through an alias their policy
+// member shares with an entry that has a Linear user. When none has one,
+// the issue is created unassigned and the push names it.
+func TestACreatedIssueIsAssignedToThePersonItsTaskAnswersTo(t *testing.T) {
+	f, start := pushFixture(t)
+	file := func(id string, fields map[string]string, at int64) {
+		t.Helper()
+		if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindFile, Task: id, Sections: map[string]string{
+			"spec": "Spec of " + id, "done-when": "- [ ] it works"}}, at); err != nil {
+			t.Fatal(err)
+		}
+		if fields != nil {
+			if _, err := f.r.Append(f.plan, 0, kernel.Event{V: 1, Kind: kernel.KindFields, Task: id, Set: fields}, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	file("filers-person", nil, start+10)
+	file("assigned-by-id", map[string]string{"assignee": "rin"}, start+11)
+	file("assigned-nobody-known", map[string]string{"assignee": "zed"}, start+12)
+	file("member-without-entry", map[string]string{"assignee": "sam"}, start+13)
+	dir := &kernel.Directory{Entries: []kernel.DirectoryEntry{
+		{ID: "pat-gh", LinearID: "lu-pat", Aliases: []string{kernel.AliasOf("pat@example.org")}},
+		{ID: "rin", LinearID: "lu-rin"},
+		{ID: "zed"},
+	}}
+	members := map[string]kernel.Member{
+		"pat": {Name: "Pat", Aliases: []string{kernel.AliasOf("Pat Doe"), kernel.AliasOf("pat@example.org")}},
+		"sam": {Name: "Sam", Aliases: []string{kernel.AliasOf("sam@example.org")}},
+	}
+	rep, err := f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start, For: f.work.Agent, Directory: dir, Members: members})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for task, want := range map[string]any{"filers-person": "lu-pat", "assigned-by-id": "lu-rin", "assigned-nobody-known": nil, "member-without-entry": nil} {
+		if got := f.srv.byID(IssueID(task))["assigneeId"]; got != want {
+			t.Errorf("%s: assigned %v, want %v", task, got, want)
+		}
+	}
+	slices.Sort(rep.Unassigned)
+	if !slices.Equal(rep.Unassigned, []string{"assigned-nobody-known", "member-without-entry"}) {
+		t.Fatalf("unassigned %v", rep.Unassigned)
+	}
+}

@@ -510,8 +510,12 @@ func main() {
 		check(err)
 		dir, err := r.ReadDirectory(authFor(r, *keysPath, *rootsPath))
 		check(err)
+		var members map[string]kernel.Member
+		if pol, ok := authFor(r, *keysPath, *rootsPath).(*kernel.Policy); ok {
+			members = pol.Doc.Members
+		}
 		rep, err := linear.Push(context.Background(), &linear.Client{URL: endpoint("TAFEREEL_LINEAR_URL", ""), Key: key}, st,
-			linear.PushOptions{Team: *team, Org: *org, Importer: *as, HandsOff: splitList(*handsOff), DryRun: *dryRun, Since: since, For: *forAgent, Delegate: *delegate, Held: held, Released: released, Pushed: pushed, Directory: dir})
+			linear.PushOptions{Team: *team, Org: *org, Importer: *as, HandsOff: splitList(*handsOff), DryRun: *dryRun, Since: since, For: *forAgent, Delegate: *delegate, Held: held, Released: released, Pushed: pushed, Directory: dir, Members: members})
 		check(linear.SavePushed(r, rep.Pushed))
 		if first && !*dryRun && rep.Org != "" && strings.EqualFold(rep.Org, *org) {
 			check(linear.SavePushStart(r, *team, since))

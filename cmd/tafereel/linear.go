@@ -82,6 +82,9 @@ func pushSummary(r linear.PushReport, first bool) string {
 			verb = "would create"
 		}
 		fmt.Fprintf(&b, "%s %d Linear issues for tasks agents filed (%s)\n", verb, len(r.Created), strings.Join(r.Created, ", "))
+		if len(r.Unassigned) > 0 {
+			fmt.Fprintf(&b, "%d of them have no assignee: no Linear user found for their person in the directory (%s)\n", len(r.Unassigned), strings.Join(r.Unassigned, ", "))
+		}
 	}
 	if len(r.Released) > 0 {
 		verb := "moved"

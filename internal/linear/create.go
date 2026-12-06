@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/justinstimatze/tafereel/internal/kernel"
@@ -117,9 +118,40 @@ func shortened(title, body string) bool {
 
 const teamQuery = `query TafereelTeam($key: String!) { teams(filter: { key: { eq: $key } }) { nodes { id } } }`
 
-const createMutation = `mutation TafereelCreate($id: String!, $team: String!, $title: String!, $d: String!) {
-  issueCreate(input: { id: $id, teamId: $team, title: $title, description: $d }) { success }
+const createMutation = `mutation TafereelCreate($id: String!, $team: String!, $title: String!, $d: String!, $assignee: String) {
+  issueCreate(input: { id: $id, teamId: $team, title: $title, description: $d, assigneeId: $assignee }) { success }
 }`
+
+// assigneeOf is the Linear user t's new issue is assigned to: the person in
+// t's assignee field, else the person the agent that filed it acts for,
+// found in the directory by id or by an alias that person's policy member
+// shares with an entry; "" when none of them has a Linear user. A task
+// assigned outside the policy is left unassigned.
+func assigneeOf(t *kernel.Task, o PushOptions) string {
+	person := t.Fields["assignee"]
+	switch {
+	case person == kernel.Outsider:
+		return ""
+	case person == "":
+		person = kernel.PersonOf(t.FiledBy)
+	}
+	if person == "" || o.Directory == nil {
+		return ""
+	}
+	if e, ok := o.Directory.Entry(person); ok && e.LinearID != "" {
+		return e.LinearID
+	}
+	m, ok := o.Members[person]
+	if !ok {
+		return ""
+	}
+	for _, e := range o.Directory.Entries {
+		if e.LinearID != "" && slices.ContainsFunc(e.Aliases, func(a string) bool { return slices.Contains(m.Aliases, a) }) {
+			return e.LinearID
+		}
+	}
+	return ""
+}
 
 // creating is whether t is a task the push should create an issue for:
 // filed in tafereel (not imported) by an agent the push writes for, at or
@@ -138,6 +170,10 @@ func pushCreate(ctx context.Context, c *Client, t *kernel.Task, o PushOptions, t
 		return nil
 	}
 	rep.Created = append(rep.Created, t.ID)
+	assignee := assigneeOf(t, o)
+	if assignee == "" {
+		rep.Unassigned = append(rep.Unassigned, t.ID)
+	}
 	if o.DryRun {
 		return nil
 	}
@@ -157,7 +193,11 @@ func pushCreate(ctx context.Context, c *Client, t *kernel.Task, o PushOptions, t
 		}
 		*team = resp.Teams.Nodes[0].ID
 	}
-	err := c.mutate(ctx, createMutation, "issueCreate", map[string]any{"id": IssueID(t.ID), "team": *team, "title": title, "d": desc})
+	vars := map[string]any{"id": IssueID(t.ID), "team": *team, "title": title, "d": desc, "assignee": nil}
+	if assignee != "" {
+		vars["assignee"] = assignee
+	}
+	err := c.mutate(ctx, createMutation, "issueCreate", vars)
 	if err != nil && !strings.Contains(err.Error(), "conflict on insert") {
 		return err
 	}

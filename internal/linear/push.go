@@ -62,6 +62,9 @@ type PushOptions struct {
 	// comment's mention of an entry with a Linear name becomes a mention of
 	// that Linear user. nil: no mention reaches Linear as one.
 	Directory *kernel.Directory
+	// Members is the policy's members, by id: a created issue's assignee is
+	// found through the aliases a member shares with a directory entry.
+	Members map[string]kernel.Member
 }
 
 // PushReport is what a push did, or under DryRun would do.
@@ -86,13 +89,16 @@ type PushReport struct {
 	// for the next import to bring in first.
 	// Created: tafereel tasks agents filed whose Linear issue this push
 	// created.
-	Created  []string          `json:"created"`
-	Sections []string          `json:"sections"`
-	Unplaced []string          `json:"unplaced"`
-	Waiting  []string          `json:"waiting"`
-	Pushed   map[string]string `json:"-"`
-	Requests int               `json:"requests"`
-	DryRun   bool              `json:"dry_run,omitempty"`
+	Created []string `json:"created"`
+	// Unassigned is the created issues no Linear user could be found to
+	// assign: their task's person has no directory entry with a Linear user.
+	Unassigned []string          `json:"unassigned,omitempty"`
+	Sections   []string          `json:"sections"`
+	Unplaced   []string          `json:"unplaced"`
+	Waiting    []string          `json:"waiting"`
+	Pushed     map[string]string `json:"-"`
+	Requests   int               `json:"requests"`
+	DryRun     bool              `json:"dry_run,omitempty"`
 }
 
 // mark is the marker a push puts in a comment for each event it carries:

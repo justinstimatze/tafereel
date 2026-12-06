@@ -189,6 +189,7 @@ func (f *fakeLinear) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		ident := fmt.Sprintf("ENG-%d", 100+len(f.issues))
 		f.issues = append(f.issues, issue(id, ident, v["title"].(string), v["d"].(string), edited, "backlog", "Backlog", false))
+		f.issues[len(f.issues)-1]["assigneeId"] = v["assignee"] // nil when the create named none
 		f.writes = append(f.writes, "create "+ident)
 		writeData(w, map[string]any{"issueCreate": map[string]any{"success": true}})
 	case strings.Contains(body.Query, "mutation TafereelRelease"):

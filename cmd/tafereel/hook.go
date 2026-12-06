@@ -96,7 +96,9 @@ func cmdHook(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "tafereel hook:", err)
 		return 1
 	}
-	out := view.Pulse(old, now, view.PulseMax, nil)
+	// The hook reads no object, so a policy change shows bare; the pulse
+	// verb and the MCP server name who made it.
+	out := view.Pulse(old, now, view.PulseMax, nil, "")
 	if out.Text == "" {
 		fmt.Fprint(stdout, offline)
 		return 0

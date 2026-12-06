@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The pulse says who changed the policy and what changed.** After a grant, the next pulse reads, for example, "policy changed by casey: venus@casey roles verifier,worker -> worker", and also names new agents, removed people, replaced keys and the independent-verify setting. A person's pulse shows the line above every objective. `tafereel hook` still says only "policy changed", because it reads no objects.
 - **A verify from an agent that never read the task says so.** It used to report that the task "moved since your last read" when there was no read; now it says to read the brief first, shows the task, and counts that as the read.
 - **A stale Notion snapshot is a skip, not a finding.** `tafereel drift` with a snapshot over 36 hours old skips the Notion checks and says "Notion skipped (snapshot N h old)" on its summary line and in the digest, instead of counting a "source not readable" finding every morning.
 - **Claiming a task by id takes it over once its lease has run out.** The claim reaps the expired lease first, so a stalled holder no longer strands the task until someone runs `tafereel reap`. A live lease is still refused.

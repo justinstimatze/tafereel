@@ -185,7 +185,7 @@ func TestPulseIsSilentWhenNothingMoved(t *testing.T) {
 	for k, v := range old {
 		same[k] = v
 	}
-	if r := Pulse(old, same, PulseMax, nil); r.Text != "" || len(r.Omitted) != 0 {
+	if r := Pulse(old, same, PulseMax, nil, ""); r.Text != "" || len(r.Omitted) != 0 {
 		t.Fatalf("unchanged pulse rendered %q", r.Text)
 	}
 	now := map[string]string{
@@ -198,7 +198,7 @@ func TestPulseIsSilentWhenNothingMoved(t *testing.T) {
 		kernel.DonePrefix + "t0":         "g",
 		kernel.ClaimPrefix + "unchanged": "h",
 	}
-	r := Pulse(old, now, PulseMax, nil).Text
+	r := Pulse(old, now, PulseMax, nil, "").Text
 	for _, want := range []string{"2 task(s) moved", "t1: ready -> claimed", "t3: claimed (lease renewed", "new events from: bob\n"} {
 		if !strings.Contains(r, want) {
 			t.Fatalf("pulse missing %q:\n%s", want, r)
@@ -222,7 +222,7 @@ func TestPulseCapsAndCountsWhatItLeftOut(t *testing.T) {
 		now[fmt.Sprintf("%so%03d", kernel.ObjectivePrefix, i)] = "x"
 		now[fmt.Sprintf("refs/tafereel/elsewhere/r%03d", i)] = "x"
 	}
-	r := Pulse(nil, now, PulseMax, nil)
+	r := Pulse(nil, now, PulseMax, nil, "")
 	if len(r.Text) > PulseMax {
 		t.Fatalf("pulse is %d bytes, cap %d", len(r.Text), PulseMax)
 	}

@@ -969,8 +969,13 @@ func main() {
 		st := store(r, *as)
 		old, err := st.Tips()
 		check(err)
-		out := view.Pulse(old, now, view.PulseMax, nil)
-		ts, err := st.TanglesSince(r, authFor(r, *keysPath, *rootsPath), *as, time.Now().Unix())
+		auth := authFor(r, *keysPath, *rootsPath)
+		policy := ""
+		if was := old[kernel.PolicyRef]; was != "" && was != now[kernel.PolicyRef] {
+			policy = r.PolicyChange(auth, was)
+		}
+		out := view.Pulse(old, now, view.PulseMax, nil, policy)
+		ts, err := st.TanglesSince(r, auth, *as, time.Now().Unix())
 		check(err)
 		if len(ts) > 0 {
 			gateFor(r, *as, *keysPath, *rootsPath, *codeRoot, *repo).ProbeTangles(ts)

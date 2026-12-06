@@ -108,11 +108,11 @@ func render(out string, n int) {
 		return t
 	}
 	first := tipsOf()
-	put("pulse-first.txt", view.Pulse(nil, first, view.PulseMax, nil).Text)
-	put("pulse-unchanged.txt", view.Pulse(first, tipsOf(), view.PulseMax, nil).Text)
+	put("pulse-first.txt", view.Pulse(nil, first, view.PulseMax, nil, "").Text)
+	put("pulse-unchanged.txt", view.Pulse(first, tipsOf(), view.PulseMax, nil, "").Text)
 	lease, err := r.Claim(workers[0], pick(0.5), 900, 200, keys)
 	must(err)
-	put("pulse-one-claim.txt", view.Pulse(first, tipsOf(), view.PulseMax, nil).Text)
+	put("pulse-one-claim.txt", view.Pulse(first, tipsOf(), view.PulseMax, nil, "").Text)
 	nextJSON, _ := json.Marshal(mcpserver.LeaseOut{Task: lease.Task, Epoch: lease.Epoch, Expires: lease.Expires})
 	put("next.json", string(nextJSON))
 

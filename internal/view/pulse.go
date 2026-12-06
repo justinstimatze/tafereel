@@ -11,8 +11,10 @@ import (
 // agents rather than refs, without reading a single object. Equal vectors
 // render as the empty string: a hook that runs it every turn injects nothing
 // when nothing moved. A caller that holds the folded state passes name, which
-// gives a task its short name and title; nil leaves the bare id.
-func Pulse(old, now map[string]string, max int, name func(id string) string) Rendered {
+// gives a task its short name and title; nil leaves the bare id. policy,
+// from kernel.Repo.PolicyChange, says who changed the policy and how; empty
+// leaves a bare line.
+func Pulse(old, now map[string]string, max int, name func(id string) string, policy string) Rendered {
 	if equalTips(old, now) {
 		return Rendered{}
 	}
@@ -39,7 +41,10 @@ func Pulse(old, now map[string]string, max int, name func(id string) string) Ren
 		case strings.HasPrefix(ref, kernel.ObjectivePrefix):
 			objectives = append(objectives, strings.TrimPrefix(ref, kernel.ObjectivePrefix))
 		case ref == kernel.PolicyRef:
-			other = append(other, "policy changed (roles are re-judged on the next read)")
+			if policy == "" {
+				policy = "policy changed"
+			}
+			other = append(other, policy+" (roles are re-judged on the next read)")
 		default:
 			other = append(other, "moved: "+ref)
 		}

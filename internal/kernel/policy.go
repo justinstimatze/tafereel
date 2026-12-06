@@ -248,6 +248,7 @@ type Policy struct {
 	OID     string // tip version
 	keys    map[string]ed25519.PublicKey
 	History []string // version oids, oldest first
+	Signers []string // the person who signed each version in History
 }
 
 func (p *Policy) Key(agent string) (ed25519.PublicKey, bool) { k, ok := p.keys[agent]; return k, ok }
@@ -592,6 +593,7 @@ func (r Repo) LoadPolicy(roots []ed25519.PublicKey) (*Policy, error) {
 		prev = &d
 		p.Doc, p.OID = doc, c.oid
 		p.History = append(p.History, c.oid)
+		p.Signers = append(p.Signers, signer)
 	}
 	return p, p.index()
 }

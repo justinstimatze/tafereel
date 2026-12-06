@@ -27,7 +27,10 @@ type PersonIn struct {
 	// Moved and Agents count the agent bookkeeping since the last pulse:
 	// tasks whose refs moved and agents whose lanes did.
 	Moved, Agents int
-	Now           int64
+	// Policy, from kernel.Repo.PolicyChange, says who changed the policy
+	// since the last pulse and how; empty when it did not move.
+	Policy string
+	Now    int64
 	// Since is the person's last look: what was verified after it counts as
 	// shipped. 0, a first look, counts the last ShippedFor.
 	Since int64
@@ -113,7 +116,7 @@ func PersonPulse(in PersonIn, max int) Rendered {
 			at(id)
 		}
 	}
-	if len(by) == 0 && in.Moved == 0 {
+	if len(by) == 0 && in.Moved == 0 && in.Policy == "" {
 		return Rendered{}
 	}
 	objs := sortedKeys(by)
@@ -125,6 +128,10 @@ func PersonPulse(in PersonIn, max int) Rendered {
 		return len(a.waits)+len(a.stuck)+len(a.doing)+len(a.shipped) > len(b.waits)+len(b.stuck)+len(b.doing)+len(b.shipped)
 	})
 	blocks := []block{{head: fmt.Sprintf("tafereel pulse for %s, by objective (shipped: verified %s)", in.Person, sinceText)}}
+	if in.Policy != "" {
+		// Who may do what changed: above every objective, never cut.
+		blocks = append(blocks, block{head: in.Policy})
+	}
 	// Lines are served waits first, then stuck, in progress and shipped,
 	// across every objective, so a cap cuts what was shipped before what
 	// waits on the person.

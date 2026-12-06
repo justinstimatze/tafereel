@@ -975,7 +975,7 @@ func (s *Server) pulse(struct{}) (*mcp.CallToolResult, any, error) {
 					return nil
 				}
 				return l
-			}, Moved: moved, Agents: agents, Now: s.cfg.Now()}, view.PersonPulseMax)
+			}, Moved: moved, Agents: agents, Policy: s.policyChange(old, now), Now: s.cfg.Now()}, view.PersonPulseMax)
 	} else {
 		r = s.agentPulse(st, old, now)
 	}
@@ -1039,7 +1039,17 @@ func (s *Server) agentPulse(st *kernel.State, old, now map[string]string) view.R
 			name += fmt.Sprintf(" (%s doing, %s ago: %s)", l.Holder, view.Age(s.cfg.Now()-l.DoingAt), l.Doing)
 		}
 		return name
-	})
+	}, s.policyChange(old, now))
+}
+
+// policyChange says who changed the policy since old and how; empty when it
+// did not move, or on a first read, where it is not news.
+func (s *Server) policyChange(old, now map[string]string) string {
+	was := old[kernel.PolicyRef]
+	if was == "" || was == now[kernel.PolicyRef] {
+		return ""
+	}
+	return s.cfg.Repo.PolicyChange(s.auth, was)
 }
 
 // person is whose decisions and mentions this reader's inbox also carries:

@@ -164,7 +164,7 @@ func main() {
 	aliasesFlag := fs.String("aliases", "", "invite, grant -agent: comma-separated names other trackers use for them (an email, a Linear name), stored hashed")
 	membersFile := fs.String("members-file", "", "invite: a file of members, one per line: <id> <email or -> <display name>; tafereel members writes one from a Linear backup")
 	outPath := fs.String("o", "", "members: the file to write; enroll: write the secret there (mode 600) instead of printing it; drift: write the markdown digest there")
-	status := fs.String("status", "", "export: only tasks in this status: open, ready, claimed, done or closed")
+	status := fs.String("status", "", "export: only tasks in this status: open, untriaged, ready, claimed, done or closed")
 	statusName := fs.String("status-name", "", "status: the named status to move the task to; export: only tasks in this named status")
 	workflowFlag := fs.String("workflow", "", "grant: a JSON file holding the workflow as a list of statuses, each {name, stage, outcome, wait_hours, on: {EVENT: {target, roles, owner, trigger, sla_hours}}}; a status with exits makes it a state machine")
 	statusesFlag := fs.String("statuses", "", "grant: the workspace's workflow, Name=stage comma-separated in order, stage triage, open, active, done or closed:<outcome>, e.g. Triage=triage,Todo=open,In Progress=active,Done=done,Canceled=closed:wontdo")
@@ -633,7 +633,7 @@ func main() {
 		rd := kernel.NewReader(r, auth)
 		// A filter on unfinished work never shows a finished task, so the
 		// snapshot's finished file need not be read.
-		rd.OpenOnly = (*status == "open" || *status == "ready" || *status == "claimed") && *task == ""
+		rd.OpenOnly = (*status == "open" || *status == "untriaged" || *status == "ready" || *status == "claimed") && *task == ""
 		st, _, err := rd.Read()
 		check(err)
 		objs, err := r.Objectives(auth)

@@ -99,7 +99,7 @@ A `fields` event sets what describes a task apart from its content and lifecycle
 
 ### Named statuses
 
-A workspace names its workflow in policy (`grant -statuses`), each name mapped to a lifecycle stage (triage, open, active, done or closed; a closed one names its close outcome). Without one, Linear's default set applies. A `status` event records a name and the last stands. A task whose status is in the triage stage is filed but not yet sorted (`Task.Untriaged`): ready refuses it, and claim and next pass it over, until a move takes it to another status. A task with no status starts at the first status that is not triage, so only an explicit move, such as the Linear import of an issue in Triage, puts work there. The import follows Linear's state out of a triage status; once a task has left triage, its status is tafereel's.
+A workspace names its workflow in policy (`grant -statuses`), each name mapped to a lifecycle stage (triage, open, active, done or closed; a closed one names its close outcome). Without one, Linear's default set applies. A `status` event records a name and the last stands. A task whose status is in the triage stage is filed but not yet sorted (`Task.Untriaged`): ready refuses it, and claim and next pass it over, until a move takes it to another status. A task with no status starts at the first status that is not triage, so only an explicit move, such as the Linear import of an issue in Triage, puts work there. The import matches Linear's triage state by its type, since a team has one and may rename it, and every other state by name. It follows Linear's state out of a triage status; once a task has left triage, its status is tafereel's, except that Linear sending it back to triage after tafereel last moved it puts it in triage again (an agent holding it keeps its lease). The export gives such a task the status untriaged rather than ready, and `next` counts it apart, so no reader offers it as work.
 
 **A name never moves a task past a check.** Done and closed names are never set
 by a status event: moving to one runs verify, with every check, or close, with a
@@ -514,7 +514,7 @@ The default remote is a GitHub repository: free, every fleet already has credent
 
 ## What is deliberately not in it
 
-Sprint machinery, story-point rollups, a rich-text editor, a triage inbox,
+Sprint machinery, story-point rollups, a rich-text editor, a triage inbox view,
 comments edited or deleted in place, any person-facing task UI.
 
 - **Cycles, estimates, roadmaps, saved views.** `cycle` and `estimate` are plain fields kept so a task round-trips with Linear; nothing rolls over a cycle or computes from an estimate, and there is no velocity. Fleets size tasks small enough to flow, and spend reported at release against an objective's budget stands in for estimates. The objective is the roadmap's unit, with a target date and milestones. A saved view is a named export command in a person's own panel.

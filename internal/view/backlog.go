@@ -33,6 +33,8 @@ func Backlog(st *kernel.State, objs map[string]kernel.Objective, ready, claimed 
 		switch {
 		case claimed[t.ID]:
 			q = "claimed"
+		case t.Untriaged:
+			q = "untriaged"
 		case ready[t.ID]:
 			q = "ready"
 		}
@@ -62,15 +64,19 @@ func Backlog(st *kernel.State, objs map[string]kernel.Objective, ready, claimed 
 	if overdue > 0 {
 		order = fmt.Sprintf("%d overdue in their status first, most overdue first; then oldest activity", overdue)
 	}
-	blocks := []block{{head: fmt.Sprintf("tafereel backlog%s: %d open (%d ready, %d claimed, %d unqueued); %s",
-		scope, len(rows), counts["ready"], counts["claimed"], counts["unqueued"], order)}}
+	untriaged := ""
+	if n := counts["untriaged"]; n > 0 {
+		untriaged = fmt.Sprintf(", %d untriaged", n)
+	}
+	blocks := []block{{head: fmt.Sprintf("tafereel backlog%s: %d open (%d ready, %d claimed%s, %d unqueued); %s",
+		scope, len(rows), counts["ready"], counts["claimed"], untriaged, counts["unqueued"], order)}}
 	blocks = append(blocks, objectiveLines(st, objs, objective)...)
 	for i, r := range rows {
 		t := r.t
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s %s", t.ID, r.queue)
 		if t.Untriaged {
-			fmt.Fprintf(&b, " untriaged (in %s; not readied or claimed until moved)", t.Status)
+			fmt.Fprintf(&b, " (in %s; not readied or claimed until moved)", t.Status)
 		}
 		if t.Objective != "" && objective == "" {
 			fmt.Fprintf(&b, " obj=%s", t.Objective)

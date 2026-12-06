@@ -63,6 +63,10 @@
           "type": "integer",
           "description": "Tasks queued for an agent."
         },
+        "untriaged": {
+          "type": "integer",
+          "description": "Tasks in a triage status, not yet sorted: no agent takes them until they are moved out. Absent when there are none."
+        },
         "claimed": {
           "type": "integer",
           "description": "Tasks an agent is working on."
@@ -129,12 +133,13 @@
           "type": "string",
           "enum": [
             "open",
+            "untriaged",
             "ready",
             "claimed",
             "done",
             "closed"
           ],
-          "description": "open: filed, not queued. ready: queued for an agent to claim. claimed: an agent holds the lease and is working on it. done: a verifier passed it against its done-when. closed: ended without being done; closed_as and closed say how and why."
+          "description": "open: filed, not queued. untriaged: in a triage status, filed but not yet sorted; no agent takes it until it is moved out, even if queued. ready: queued for an agent to claim. claimed: an agent holds the lease and is working on it. done: a verifier passed it against its done-when. closed: ended without being done; closed_as and closed say how and why."
         },
         "objective": {
           "type": "string",

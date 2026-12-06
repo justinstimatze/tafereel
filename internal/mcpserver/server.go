@@ -299,7 +299,7 @@ type backlogIn struct {
 
 type exportIn struct {
 	Objective  string            `json:"objective,omitempty" jsonschema:"only this objective's tasks"`
-	Status     string            `json:"status,omitempty" jsonschema:"open, ready, claimed, done or closed"`
+	Status     string            `json:"status,omitempty" jsonschema:"open, untriaged, ready, claimed, done or closed"`
 	StatusName string            `json:"status_name,omitempty" jsonschema:"a workflow status name, such as In Review"`
 	Tasks      []string          `json:"tasks,omitempty" jsonschema:"only these tasks"`
 	Since      string            `json:"since,omitempty" jsonschema:"moved since a date (2026-11-07), 14d or 36h"`

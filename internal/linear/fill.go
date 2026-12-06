@@ -174,6 +174,27 @@ func fieldsEvent(t *kernel.Task, id string, set map[string]string, add map[strin
 	return &e
 }
 
+// linearStatus is the workflow status is's state stands for: the one of
+// the same name, except that Linear's triage state, of which a team has one
+// and may rename, is the workflow's triage status whatever it is called.
+func (f Fill) linearStatus(is Issue) (kernel.StatusDef, bool) {
+	if is.State.Type == "triage" {
+		for _, d := range f.Statuses {
+			if d.Stage == kernel.StageTriage {
+				return d, true
+			}
+		}
+	}
+	return kernel.FindStatus(f.Statuses, is.State.Name)
+}
+
+// retriaged says is entered its state after at, by its state history; an
+// issue without one is never taken as sent back.
+func retriaged(is Issue, at int64) bool {
+	n := is.StateHistory.Nodes
+	return len(n) > 0 && n[len(n)-1].StartedAt != "" && parse(n[len(n)-1].StartedAt).Unix() > at
+}
+
 func contains(vs []string, v string) bool {
 	for _, x := range vs {
 		if x == v {
@@ -190,12 +211,17 @@ func contains(vs []string, v string) bool {
 // no walk reaches is not carried. Done and closed come from verify and
 // close, never from here. missed names the state when it is not carried.
 func (f Fill) statusEvents(t *kernel.Task, id string, is Issue) (es []kernel.Event, missed string) {
-	// tafereel owns a task's status once it has one, except while the task
-	// waits in triage: sorting it is Linear's, so a move out follows Linear.
-	if t != nil && (t.Status != "" && !t.Untriaged || t.Done != nil || t.Closed != nil) {
+	if t != nil && (t.Done != nil || t.Closed != nil) {
 		return nil, ""
 	}
-	d, ok := kernel.FindStatus(f.Statuses, is.State.Name)
+	d, ok := f.linearStatus(is)
+	// tafereel owns a task's status once it has one, except while the task
+	// waits in triage: sorting it is Linear's, so a move out follows Linear.
+	// A sorted task Linear sends back to triage after tafereel's last move
+	// waits there again; a move tafereel made later, not yet pushed, stands.
+	if t != nil && t.Status != "" && !t.Untriaged && !(ok && d.Stage == kernel.StageTriage && retriaged(is, t.StatusAt)) {
+		return nil, ""
+	}
 	switch {
 	case !ok:
 		return nil, "status " + strings.TrimSpace(is.State.Name) + " (not in the workflow)"

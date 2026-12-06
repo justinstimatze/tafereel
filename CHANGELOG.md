@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Linear's Triage holds even when renamed or reopened.** The import matches Linear's triage state by its type, so a team that renames Triage still has its new tickets held. A ticket Linear sends back to Triage after it was sorted waits there again in tafereel, unless tafereel moved it more recently. The export now gives an untriaged task the status `untriaged` (and a `untriaged` total) instead of `ready`, the backlog counts it apart, and `next` says how many ready tasks wait to be sorted instead of calling them someone else's.
 - **`next -mine` no longer offers a check of another agent's delegated work.** A task delegated to someone else and assigned to your person counted as yours; it now ranks with unassigned work, and `mine` passes it over.
 - **A release over MCP says the full menu is back.** Some clients list the tools the held-lease menu hid as deferred after a release, and an agent took that for losing `tafereel_next` and `tafereel_claim`; the release result now names them.
 - **A commit cited in a repository the objective does not list names the way out an agent has.** The refusal now says to cite it bare as `commit:<sha>` when your code checkout has the commit, before the person's fix (`tafereel objective -repos`).

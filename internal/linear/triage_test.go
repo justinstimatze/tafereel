@@ -1,7 +1,9 @@
 package linear
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -41,7 +43,7 @@ func TestATriageIssueWaitsUnsortedUntilLinearMovesItOut(t *testing.T) {
 	if slices.Contains(rep.Queued, id) {
 		t.Fatal("the import queued an untriaged task")
 	}
-	if b := view.Backlog(f.state(t), nil, nil, nil, "", kernel.StatusesOf(f.pol), 0, 8000).Text; !strings.Contains(b, id+" unqueued untriaged (in Triage") {
+	if b := view.Backlog(f.state(t), nil, nil, nil, "", kernel.StatusesOf(f.pol), 0, 8000).Text; !strings.Contains(b, id+" untriaged (in Triage") || !strings.Contains(b, "1 untriaged") {
 		t.Fatalf("the backlog does not mark it:\n%s", b)
 	}
 	g := f.gate(t, f.plan.Agent)
@@ -56,8 +58,19 @@ func TestATriageIssueWaitsUnsortedUntilLinearMovesItOut(t *testing.T) {
 	if _, err := w.Claim(f.work, id, 600, w.Now()); !errors.Is(err, kernel.ErrUntriaged) {
 		t.Fatalf("a worker claimed an untriaged task: %v", err)
 	}
-	if l, err := w.Next(f.work, kernel.Pick{}, 600, w.Now()); err == nil {
-		t.Fatalf("next handed out an untriaged task: %+v", l)
+	if l, err := w.Next(f.work, kernel.Pick{}, 600, w.Now()); err == nil || !strings.Contains(err.Error(), "1 wait to be sorted out of triage") {
+		t.Fatalf("next handed out an untriaged task, or did not say it waits for sorting: %+v %v", l, err)
+	}
+	// The export says untriaged, not ready, so a view built from it does
+	// not offer the task.
+	ex := view.ExportOf(f.state(t), nil, []kernel.Lease{{Task: id, State: "ready"}}, view.Filter{})
+	for _, et := range ex.Tasks {
+		if et.ID == id && et.Status != "untriaged" {
+			t.Fatalf("the export calls a readied untriaged task %q", et.Status)
+		}
+	}
+	if ex.Totals["ready"] != 0 || ex.Totals["untriaged"] != 1 {
+		t.Fatalf("export totals %v", ex.Totals)
 	}
 	if err := f.r.UnreadyAll(f.pol, f.plan, []string{id}, g.Now()); err != nil {
 		t.Fatal(err)
@@ -76,5 +89,59 @@ func TestATriageIssueWaitsUnsortedUntilLinearMovesItOut(t *testing.T) {
 	}
 	if _, err := w.Claim(f.work, id, 600, w.Now()); err != nil {
 		t.Fatalf("a sorted task cannot be claimed: %v", err)
+	}
+}
+
+// Linear's triage state is the workflow's triage status whatever the team
+// calls it. A sorted task Linear sends back to triage after tafereel last
+// moved it waits there again; a move tafereel made after Linear's, not yet
+// pushed, stands, and so does any move against an issue with no state
+// history to date Linear's.
+func TestLinearsTriageIsMatchedByTypeAndASendBackRetriages(t *testing.T) {
+	fill := Fill{Statuses: []kernel.StatusDef{
+		{Name: "Triage", Stage: kernel.StageTriage},
+		{Name: "Todo", Stage: kernel.StageOpen},
+		{Name: "Done", Stage: kernel.StageDone},
+	}}
+	issue := func(typ, name, started string) Issue {
+		var is Issue
+		h := `[]`
+		if started != "" {
+			h = fmt.Sprintf(`[{"startedAt":%q}]`, started)
+		}
+		if err := json.Unmarshal([]byte(fmt.Sprintf(`{"state":{"type":%q,"name":%q},"stateHistory":{"nodes":%s}}`, typ, name, h)), &is); err != nil {
+			t.Fatal(err)
+		}
+		return is
+	}
+	to := func(es []kernel.Event) string {
+		if len(es) != 1 {
+			return fmt.Sprint(len(es), " events")
+		}
+		return es[0].Status
+	}
+	renamed := issue("triage", "Inbox", "2026-12-01T10:00:00.000Z")
+	if es, m := fill.statusEvents(&kernel.Task{Status: "Triage", Untriaged: true}, "t1", renamed); es != nil || m != "" {
+		t.Errorf("a renamed triage state moved an untriaged task: %v %q", to(es), m)
+	}
+	if es, m := fill.statusEvents(&kernel.Task{}, "t1", renamed); to(es) != "Triage" {
+		t.Errorf("a triage state named Inbox imported to %s (%q)", to(es), m)
+	}
+	sorted := &kernel.Task{Status: "Todo", StatusAt: parse("2026-12-01T09:00:00.000Z").Unix()}
+	if es, _ := fill.statusEvents(sorted, "t1", renamed); to(es) != "Triage" {
+		t.Errorf("Linear sent a sorted task back to triage and tafereel kept it sorted: %s", to(es))
+	}
+	later := &kernel.Task{Status: "Todo", StatusAt: parse("2026-12-01T11:00:00.000Z").Unix()}
+	if es, _ := fill.statusEvents(later, "t1", renamed); es != nil {
+		t.Errorf("a tafereel move after Linear's was undone: %s", to(es))
+	}
+	if es, _ := fill.statusEvents(sorted, "t1", issue("triage", "Triage", "")); es != nil {
+		t.Errorf("an issue with no state history re-triaged a sorted task: %s", to(es))
+	}
+	if es, _ := fill.statusEvents(sorted, "t1", issue("unstarted", "Todo", "2026-12-01T10:00:00.000Z")); es != nil {
+		t.Errorf("a later Linear move that is not triage overwrote tafereel's status: %s", to(es))
+	}
+	if es, _ := fill.statusEvents(&kernel.Task{Status: "Todo", StatusAt: sorted.StatusAt, Done: &kernel.Verdict{}}, "t1", renamed); es != nil {
+		t.Errorf("a done task was sent back to triage: %s", to(es))
 	}
 }

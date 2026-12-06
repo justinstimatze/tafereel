@@ -191,9 +191,12 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 	held, outside, waiting, unchecked, atLimit := 0, 0, 0, 0, 0
 	today := time.Unix(now, 0).UTC().Format("2006-01-02")
 	blocked := blockedTasks(st)
+	untriaged := 0
 	for _, l := range ready {
 		t := task(l.Task)
 		switch {
+		case t != nil && t.Untriaged:
+			untriaged++ // waits to be sorted: a planner or person moves it out of triage
 		case MayTake(t, s.Agent) != nil, othersWork(st, t, l.Objective, s.Agent):
 			held++ // another fleet's: claim it by name to help
 		case !p.wants(t, l, s.Agent), !InScope(keys, s.Agent, t, l.Objective):
@@ -277,10 +280,10 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 			return Lease{}, err
 		}
 	}
-	if held+outside+waiting+built+unchecked+unverifiable+released+atLimit == 0 {
+	if held+untriaged+outside+waiting+built+unchecked+unverifiable+released+atLimit == 0 {
 		return Lease{}, ErrNotReady
 	}
-	return Lease{}, fmt.Errorf("%w: of %d ready, %d are for someone else, %d are outside what you asked for, %d wait for a start date, a blocker or a promotion to main, %d wait for a verifier to check them, %d wait for someone other than you to check work you held, %d wait to be checked but verify would refuse them yet, %d you released and nobody else has written to since and %d wait while their objective has as many claimed as its wip limit", ErrNotReady, len(ready), held, outside, waiting, unchecked, built, unverifiable, released, atLimit)
+	return Lease{}, fmt.Errorf("%w: of %d ready, %d are for someone else, %d wait to be sorted out of triage, %d are outside what you asked for, %d wait for a start date, a blocker or a promotion to main, %d wait for a verifier to check them, %d wait for someone other than you to check work you held, %d wait to be checked but verify would refuse them yet, %d you released and nobody else has written to since and %d wait while their objective has as many claimed as its wip limit", ErrNotReady, len(ready), held, untriaged, outside, waiting, unchecked, built, unverifiable, released, atLimit)
 }
 
 // ReleasedRest is how long next passes over a task its agent released after

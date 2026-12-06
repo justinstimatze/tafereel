@@ -40,7 +40,7 @@ type Export struct {
 type ExportTask struct {
 	ID        string              `json:"id"`
 	Key       string              `json:"key,omitempty"`           // short name, such as ACME-4132
-	Status    string              `json:"status"`                  // open, ready, claimed, done or closed
+	Status    string              `json:"status"`                  // open, untriaged, ready, claimed, done or closed
 	Named     string              `json:"status_name"`             // the workflow's name for where it stands, such as In Review
 	Overdue   int64               `json:"overdue_hours,omitempty"` // hours past its status's wait limit, rounded up
 	Objective string              `json:"objective,omitempty"`
@@ -243,9 +243,9 @@ func (f Filter) narrows() bool {
 
 // ExportOf builds the export. An open-only state (kernel.State.OpenOnly)
 // gives the same totals and objective counts, and every task a filter on
-// open, ready or claimed keeps. leases are the ready and claimed markers
+// open, untriaged, ready or claimed keeps. leases are the ready and claimed markers
 // (kernel.Repo.List over both prefixes). Tasks come in a stable order:
-// claimed, ready (higher priority first), open, then done and closed newest
+// claimed, ready (higher priority first), untriaged, open, then done and closed newest
 // first, ties by id. So a limit cuts the oldest finished work, never the
 // latest: "what shipped lately" survives the cap.
 func ExportOf(st *kernel.State, objs map[string]kernel.Objective, leases []kernel.Lease, f Filter) Export {
@@ -305,7 +305,7 @@ func ExportOf(st *kernel.State, objs map[string]kernel.Objective, leases []kerne
 			counts[obj] = c
 		}
 	}
-	rank := map[string]int{"claimed": 0, "ready": 1, "open": 2, "done": 3, "closed": 4}
+	rank := map[string]int{"claimed": 0, "ready": 1, "untriaged": 2, "open": 3, "done": 4, "closed": 5}
 	sort.Slice(all, func(i, j int) bool {
 		a, b := all[i], all[j]
 		if rank[a.Status] != rank[b.Status] {
@@ -392,6 +392,8 @@ func exportTask(t *kernel.Task, leases map[string]kernel.Lease) ExportTask {
 		et.Status = "done"
 	case held && l.State == "claimed":
 		et.Status, et.Holder, et.Expires, et.Doing, et.DoingAt = "claimed", l.Holder, l.Expires, l.Doing, l.DoingAt
+	case t.Untriaged:
+		et.Status = "untriaged" // in a triage status: no agent takes it, ready or not, until it is sorted
 	case held:
 		et.Status = "ready"
 	default:

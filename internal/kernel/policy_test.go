@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 
@@ -528,8 +529,26 @@ func TestTheWorkerMarksItsOwnWorkDoneUnlessThePolicyRequiresAVerifier(t *testing
 	if _, err := r.WritePolicy(f.people["casey"], doc, f.roots, 108); err != nil {
 		t.Fatal(err)
 	}
-	if st := read(f.strict(t)); st.Tasks["t1"].Done != nil || !strings.Contains(st.Tasks["t1"].NotDone, "held this task") {
-		t.Fatalf("a self-marked Done survived independent verification: %+v", st.Tasks["t1"])
+	// Turning independent verification on keeps the Done marked under the
+	// rule then in force; it judges only what is marked after.
+	strict := f.strict(t)
+	if st := read(strict); st.Tasks["t1"].Done == nil {
+		t.Fatalf("turning independent verification on reopened a Done marked before it: %q", st.Tasks["t1"].NotDone)
+	}
+	if len(strict.Doc.IndependentKept) != 1 {
+		t.Fatalf("kept: %v, want t1's marker", strict.Doc.IndependentKept)
+	}
+	// Off again clears the list; on again keeps it again.
+	doc = strict.Doc
+	doc.IndependentVerify = false
+	if _, err := r.WritePolicy(f.people["casey"], doc, f.roots, 120); err != nil {
+		t.Fatal(err)
+	}
+	if k := f.policy(t).Doc.IndependentKept; len(k) != 0 {
+		t.Fatalf("off kept a list: %v", k)
+	}
+	if st := read(f.strict(t)); st.Tasks["t1"].Done == nil {
+		t.Fatalf("a second turn-on reopened it: %q", st.Tasks["t1"].NotDone)
 	}
 }
 
@@ -664,5 +683,62 @@ func TestARemovedPersonReturnsOnlyWithTheirOwnKey(t *testing.T) {
 	unretired.People = map[string]string{"alex": pubOf(alex)}
 	if err := checkTransition(&returned, unretired, "alex", alex.Key.Public().(ed25519.PublicKey), f.roots); err == nil {
 		t.Fatal("a version removed casey without retiring them")
+	}
+}
+
+// Turning independent verification on keeps exactly the Dones it would
+// otherwise stop counting: one a worker-verifier marked on its own task,
+// and one a worker without the verifier role marked on another's, are
+// kept; one an independent verifier marked needs no keeping and is not
+// listed. A self-marked Done after the turn-on does not count.
+func TestTurningIndependentVerificationOnKeepsOnlyTheSelfMarkedDones(t *testing.T) {
+	f := newFleet(t, map[string][]string{"plan@casey": {RolePlanner}, "w1@casey": {RoleWorker, RoleVerifier}, "w2@casey": {RoleWorker}, "v1@casey": {RoleVerifier}})
+	p := f.policy(t)
+	r, A := f.r, f.agents
+	build := func(task string, at int64) {
+		t.Helper()
+		fid := mustAppend(t, r, A["plan@casey"], Event{Kind: KindFile, Task: task,
+			Sections: map[string]string{"spec": "s", "done-when": "- [ ] shipped"}}, at)
+		if err := r.MakeReady(p, A["plan@casey"], task, "", 0, at+1); err != nil {
+			t.Fatal(err)
+		}
+		l, err := r.Claim(A["w1@casey"], task, 600, at+2, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustAppend(t, r, A["w1@casey"], Event{Kind: KindPatch, Task: task, Section: "done-when", Base: fid, Fence: l.Epoch,
+			Text: "- [x] shipped · pr:12"}, at+3)
+	}
+	build("self", 100)
+	if err := r.Verify(A["w1@casey"], "self", stateOf(t, r, p), 104, p); err != nil {
+		t.Fatal(err)
+	}
+	build("checked", 110)
+	if err := r.Release(A["w1@casey"], "checked", "built", 114, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Verify(A["v1@casey"], "checked", stateOf(t, r, p), 115, p); err != nil {
+		t.Fatal(err)
+	}
+	build("byworker", 116)
+	if err := r.Release(A["w1@casey"], "byworker", "built", 119, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Verify(A["w2@casey"], "byworker", stateOf(t, r, p), 119, p); err != nil {
+		t.Fatal(err)
+	}
+	build("later", 120)
+	strict := f.strict(t)
+	st := stateOf(t, r, strict)
+	want := []string{st.Tasks["self"].Done.ID, st.Tasks["byworker"].Done.ID}
+	sort.Strings(want)
+	if strings.Join(strict.Doc.IndependentKept, ",") != strings.Join(want, ",") {
+		t.Fatalf("kept %v, want %v", strict.Doc.IndependentKept, want)
+	}
+	if st.Tasks["checked"].Done == nil {
+		t.Fatalf("the independent verdict stopped counting: %q", st.Tasks["checked"].NotDone)
+	}
+	if err := r.Verify(A["w1@casey"], "later", st, 130, strict); err == nil || !strings.Contains(err.Error(), "cannot verify") {
+		t.Fatalf("the worker verified its own task after the turn-on: %v", err)
 	}
 }

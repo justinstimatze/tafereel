@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Turning independent verify on no longer reopens work already Done.** The policy version that turns it on lists the Dones it would otherwise stop counting, and they keep counting; only Dones marked after it need a verifier who never held the task. Turning it off clears the list. A binary older than this release refuses a policy that carries the list, so update every binary that reads a workspace before turning independent verify on there.
 - **The pulse says who changed the policy and what changed.** After a grant, the next pulse reads, for example, "policy changed by casey: venus@casey roles verifier,worker -> worker", and also names new agents, removed people, replaced keys and the independent-verify setting. A person's pulse shows the line above every objective. `tafereel hook` still says only "policy changed", because it reads no objects.
 - **A verify from an agent that never read the task says so.** It used to report that the task "moved since your last read" when there was no read; now it says to read the brief first, shows the task, and counts that as the read.
 - **A stale Notion snapshot is a skip, not a finding.** `tafereel drift` with a snapshot over 36 hours old skips the Notion checks and says "Notion skipped (snapshot N h old)" on its summary line and in the digest, instead of counting a "source not readable" finding every morning.

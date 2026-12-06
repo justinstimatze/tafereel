@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 )
 
@@ -313,10 +314,60 @@ const RewriteGuardSince = 1796176000 // 2026-12-02 01:46 UTC
 // mayMarkDone: a verifier always; a worker too unless the workspace requires
 // independent verification.
 func mayMarkDone(a Auth, agent string, at int64) bool {
+	return canMarkDone(a, agent, at, Independent(a))
+}
+
+func canMarkDone(a Auth, agent string, at int64, strict bool) bool {
 	if a == nil {
 		return true
 	}
-	return a.Can(agent, RoleVerifier, at) || (!Independent(a) && a.Can(agent, RoleWorker, at))
+	return a.Can(agent, RoleVerifier, at) || (!strict && a.Can(agent, RoleWorker, at))
+}
+
+// keptDones are the Done markers turning independent verification on left
+// counting (PolicyDoc.IndependentKept).
+func keptDones(a Auth) map[string]bool {
+	p, ok := a.(*Policy)
+	if !ok || len(p.Doc.IndependentKept) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, oid := range p.Doc.IndependentKept {
+		out[oid] = true
+	}
+	return out
+}
+
+// selfMarked names the Done markers that counting under pol, with
+// independent verification off, would stop counting with it on: marked
+// by an agent without the verifier role, by one that held the task, or by
+// one that wrote under a lease on it.
+func (r Repo) selfMarked(pol *Policy) ([]string, error) {
+	st, _, err := NewReader(r, pol).Read()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for id, t := range st.Tasks {
+		if t.Done == nil {
+			continue
+		}
+		self := !pol.Can(t.Done.By, RoleVerifier, t.Done.At) || wroteUnderLease(t, t.Done.By) != ""
+		if !self {
+			hist, err := r.History(id, pol)
+			if err != nil {
+				return nil, err
+			}
+			for _, h := range hist {
+				self = self || h.Holder == t.Done.By
+			}
+		}
+		if self {
+			out = append(out, t.Done.ID)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // wroteUnderLease says why agent counts as a holder of t though its lease
@@ -338,8 +389,9 @@ func wroteUnderLease(t *Task, agent string) string {
 // still complete, and, where independent verification is required, the
 // signer never held the task. With only set, it sets just those tasks'.
 func applyDone(st *State, o Opts, only map[string]bool) {
-	strict := Independent(o.Auth)
+	independent, kept := Independent(o.Auth), keptDones(o.Auth)
 	for _, v := range o.Done {
+		strict := independent && !kept[v.OID]
 		if only != nil && !only[v.Task] {
 			continue
 		}
@@ -350,9 +402,9 @@ func applyDone(st *State, o Opts, only map[string]bool) {
 		why := ""
 		dw := t.Sections["done-when"]
 		switch {
-		case !mayMarkDone(o.Auth, v.Holder, v.At) && strict:
+		case !canMarkDone(o.Auth, v.Holder, v.At, strict) && strict:
 			why = v.Holder + " does not hold the verifier role under the current policy"
-		case !mayMarkDone(o.Auth, v.Holder, v.At):
+		case !canMarkDone(o.Auth, v.Holder, v.At, strict):
 			why = v.Holder + " holds neither the worker nor the verifier role under the current policy"
 		case t.LastReopen() != nil && v.At <= t.LastReopen().At:
 			why = "reopened by " + t.LastReopen().By + ": " + t.LastReopen().Text

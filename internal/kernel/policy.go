@@ -143,6 +143,12 @@ type PolicyDoc struct {
 	// task mark it Done. Unset, the agent that did the work may mark it
 	// Done itself, on the same complete and cited Done-when.
 	IndependentVerify bool `json:"independent_verify,omitempty"`
+	// IndependentKept are the Done markers that independent verification
+	// would stop counting, recorded by the version that turned it on: they
+	// were marked under the rule then in force and keep counting. A place,
+	// never a date, so a marker signed later and dated back does not join
+	// them. Turning it off clears the list.
+	IndependentKept []string `json:"independent_kept,omitempty"`
 	// Statuses name the workspace's workflow, each mapped onto a stage of
 	// tafereel's lifecycle; empty is DefaultStatuses.
 	Statuses []StatusDef `json:"statuses,omitempty"`
@@ -318,14 +324,25 @@ func (r Repo) WritePolicy(person Signer, doc PolicyDoc, roots []ed25519.PublicKe
 	}
 	parent := r.resolve(PolicyRef)
 	var prev *PolicyDoc
+	var cur *Policy
 	if parent != "" {
-		cur, err := r.LoadPolicy(roots)
+		c, err := r.LoadPolicy(roots)
 		if err != nil {
 			return "", fmt.Errorf("current policy does not verify: %w", err)
 		}
-		prev = &cur.Doc
+		cur, prev = c, &c.Doc
 	}
 	doc = retire(prev, doc)
+	switch {
+	case !doc.IndependentVerify:
+		doc.IndependentKept = nil
+	case prev != nil && !prev.IndependentVerify:
+		kept, err := r.selfMarked(cur)
+		if err != nil {
+			return "", fmt.Errorf("reading the Dones independent verification would stop counting: %w", err)
+		}
+		doc.IndependentKept = kept
+	}
 	if err := checkTransition(prev, doc, person.Agent, person.Key.Public().(ed25519.PublicKey), roots); err != nil {
 		return "", err
 	}

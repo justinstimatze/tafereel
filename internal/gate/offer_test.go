@@ -13,11 +13,11 @@ import (
 	"github.com/justinstimatze/tafereel/internal/view"
 )
 
-// A task whose only verdict stops counting (here, a policy that turns on
-// independent verification after its builder verified it) is off every
-// queue. It is named in the pulse of a verifier who never held it, and next
-// hands it to that verifier as a verify, taking no lease, but never to the
-// verifier that built it. Once verified again it is offered to nobody.
+// A task whose only verdict stops counting (here, its verifier's role is
+// taken away under independent verification) is off every queue. It is
+// named in the pulse of a verifier who never held it, and next hands it to
+// that verifier as a verify, taking no lease, but never to the verifier that
+// built it. Once verified again it is offered to nobody.
 func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *testing.T) {
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", "--bare", dir).CombinedOutput(); err != nil {
@@ -31,14 +31,14 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 	person := kernel.Signer{Agent: "casey", Key: pk}
 	w := kernel.Signer{Agent: "w1@casey", Key: wk}
 	v := kernel.Signer{Agent: "v2@casey", Key: vk}
-	x := kernel.Signer{Agent: "x3@casey", Key: xk} // a worker, not a verifier
+	x := kernel.Signer{Agent: "x3@casey", Key: xk}
 	root := pk.Public().(ed25519.PublicKey)
 	pub := func(k ed25519.PrivateKey) string { return sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)) }
-	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
+	doc := kernel.PolicyDoc{V: 1, IndependentVerify: true, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
 		Agents: map[string]kernel.Delegation{
 			w.Agent: {Key: pub(wk), Roles: []string{kernel.RolePlanner, kernel.RoleWorker, kernel.RoleVerifier}},
 			v.Agent: {Key: pub(vk), Roles: []string{kernel.RoleWorker, kernel.RoleVerifier}},
-			x.Agent: {Key: pub(xk), Roles: []string{kernel.RoleWorker}},
+			x.Agent: {Key: pub(xk), Roles: []string{kernel.RoleWorker, kernel.RoleVerifier}},
 		}}
 	policy := func(at int64) Gate {
 		t.Helper()
@@ -81,7 +81,7 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 	must(g.Claim(w, "t1", 600, clock))
 	must(nil, g.Release(w, "t1", "built and ticked", clock+5))
 	clock += 10
-	must(nil, verify(g, w))
+	must(nil, verify(g, v))
 
 	offers := func(g Gate, agent string) []string {
 		t.Helper()
@@ -99,7 +99,7 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 		t.Fatalf("a counting verdict was offered: %v", got)
 	}
 
-	doc.IndependentVerify = true
+	doc.Agents[v.Agent] = kernel.Delegation{Key: pub(vk), Roles: []string{kernel.RoleWorker}}
 	g = policy(20)
 	g.Now = func() int64 { clock++; return clock }
 	st, err := g.Read()
@@ -107,25 +107,25 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 		t.Fatal(err)
 	}
 	if st.Tasks["t1"].Done != nil || st.Tasks["t1"].NotDone == "" {
-		t.Fatalf("the builder's verdict still counts: %+v", st.Tasks["t1"])
+		t.Fatalf("a verdict by an agent that lost the verifier role still counts: %+v", st.Tasks["t1"])
 	}
 
 	// The pulse: the "for you" block a verifier's pulse appends.
-	store, err := view.OpenStore(dir, v.Agent)
+	store, err := view.OpenStore(dir, x.Agent)
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := store.InboxFor(st, v.Agent, "", clock, view.VerifyItems(st, offers(g, v.Agent))...)
+	text, err := store.InboxFor(st, x.Agent, "", clock, view.VerifyItems(st, offers(g, x.Agent))...)
 	if err != nil || !strings.Contains(text, "s (t1) waits for a verifier who never held it") {
 		t.Fatalf("the verifier's pulse does not name the task: %q %v", text, err)
 	}
-	if got := offers(g, v.Agent); len(got) != 1 {
+	if got := offers(g, x.Agent); len(got) != 1 {
 		t.Fatalf("offers to a verifier who never held them: %v, want only t1", got)
 	}
 	if got := offers(g, w.Agent); len(got) != 0 {
 		t.Fatalf("the builder is offered its own work: %v", got)
 	}
-	if got := offers(g, x.Agent); len(got) != 0 {
+	if got := offers(g, v.Agent); len(got) != 0 {
 		t.Fatalf("an agent without the verifier role is offered a check: %v", got)
 	}
 
@@ -133,7 +133,7 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 	if l, err := g.Next(w, kernel.Pick{}, 600, clock); !errors.Is(err, kernel.ErrNotReady) {
 		t.Fatalf("next handed the builder its own work: %+v %v", l, err)
 	}
-	l, err := g.Next(v, kernel.Pick{}, 600, clock)
+	l, err := g.Next(x, kernel.Pick{}, 600, clock)
 	if err != nil || l.Task != "t1" || l.State != kernel.StateToVerify {
 		t.Fatalf("next to a verifier who never held it: %+v %v", l, err)
 	}
@@ -144,11 +144,11 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 		t.Fatalf("the offer took a lease: %+v %v", lease, err)
 	}
 
-	must(nil, verify(g, v))
+	must(nil, verify(g, x))
 	if st, err = g.Read(); err != nil || st.Tasks["t1"].Done == nil {
 		t.Fatalf("the independent verdict did not count: %v", err)
 	}
-	if got := offers(g, v.Agent); len(got) != 0 {
+	if got := offers(g, x.Agent); len(got) != 0 {
 		t.Fatalf("a task verified again is still offered: %v", got)
 	}
 }

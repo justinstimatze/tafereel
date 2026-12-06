@@ -114,7 +114,7 @@ func fetchMirror(repo string) (string, error) {
 // not: refused when it does not, or when the mirror, fetched, lacks it.
 func checkRepoCommit(repo, oid, objective string, repos []string) error {
 	if !listed(repos, repo) {
-		return fmt.Errorf("%w: commit %s is in %s, which objective %q does not list among its repos; a person adds it with tafereel objective -repos", ErrBadRef, oid, repo, objective)
+		return fmt.Errorf("%w: commit %s is in %s, which objective %q does not list among its repos; cite it bare as commit:%s if your code checkout has it, or a person adds the repository with tafereel objective -repos", ErrBadRef, oid, repo, objective, oid)
 	}
 	dir, err := fetchMirror(repo)
 	if err != nil {

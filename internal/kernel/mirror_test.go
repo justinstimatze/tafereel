@@ -68,7 +68,8 @@ func TestACommitInAnotherRepositoryIsOnMainOnlyWhenItsDefaultBranchReachesIt(t *
 }
 
 // Only a repository the task's objective lists may be cited: anything else
-// is refused at evidence, naming the repository and the objective, and is
+// is refused at evidence, naming the repository, the objective and the bare
+// commit:<sha> an agent whose checkout has the commit may cite instead, and is
 // off main at verify, so an agent cannot prove work with a commit on the
 // main branch of a repository it controls.
 func TestACommitInARepositoryTheObjectiveDoesNotListIsRefused(t *testing.T) {
@@ -79,6 +80,9 @@ func TestACommitInARepositoryTheObjectiveDoesNotListIsRefused(t *testing.T) {
 	_, err := CheckEvidenceRef(ev, "", "ship-it", []string{"acme/app"})
 	if !errors.Is(err, ErrBadRef) || !strings.Contains(err.Error(), "mallory/app") || !strings.Contains(err.Error(), "ship-it") {
 		t.Fatalf("want ErrBadRef naming mallory/app and ship-it, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "cite it bare as commit:"+onMain) {
+		t.Fatalf("the refusal does not name the bare form an agent with a checkout can cite: %v", err)
 	}
 	if _, off, _ := OffMain(citing("mallory/app@"+onMain), "", []string{"acme/app"}); len(off) != 1 {
 		t.Fatalf("an unlisted repository's commit at verify: off %v", off)

@@ -351,7 +351,7 @@ func (g Gate) Verify(s kernel.Signer, task string, now int64, acceptRewrite bool
 		return false
 	})
 	if len(unlisted) > 0 {
-		why = append(why, fmt.Sprintf("evidence cites %s, in a repository objective %q does not list among its repos; a person adds it with tafereel objective -repos, then verify again", strings.Join(unlisted, ", "), objective))
+		why = append(why, fmt.Sprintf("evidence cites %s, in a repository objective %q does not list among its repos; cite it bare as commit:<sha> if your code checkout has it, or a person adds the repository with tafereel objective -repos, then verify again", strings.Join(unlisted, ", "), objective))
 	}
 	if len(gone) > 0 {
 		note = "not checked, as no checkout has them and the done-when ticked since cites the history that is left: " + strings.Join(gone, ", ")

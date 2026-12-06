@@ -132,7 +132,14 @@ func place(title, desc, name, was, now string) (string, bool) {
 	d := strings.Split(strings.ReplaceAll(desc, "\r\n", "\n"), "\n")
 	o, n := splitLines(was), splitLines(now)
 	var out []string
-	if len(o) == 0 {
+	if len(o) == 0 && name == "spec" {
+		// A spec that was only a title gains a body: it leads the description,
+		// where the import reads a spec's body.
+		out = append([]string{}, n...)
+		if strings.TrimSpace(desc) != "" {
+			out = append(append(out, ""), d...)
+		}
+	} else if len(o) == 0 {
 		out = append(append([]string{}, d...), "", "## "+headingOf[name])
 		out = append(out, n...)
 		if headingOf[name] == "" {

@@ -197,7 +197,8 @@ func TestASectionChangeThatCannotBePlacedIsPostedOnceAsAComment(t *testing.T) {
 
 // A checklist that sits in the description with no Done when heading is
 // ticked in place at its own indentation, a line added under it lands after
-// it, and a section the description lacks is added under its heading.
+// it, a section the description lacks is added under its heading, and a
+// body for a spec that was only a title leads the description.
 func TestASectionChangeIsPlacedWhereTheLinesAre(t *testing.T) {
 	d := "Load it below the fold.\n\n  - [ ] first paint no longer waits on it\n\n```\n- [ ] inside a fence, not a check\n```"
 	got, ok := place("T", d, "done-when", "- [ ] first paint no longer waits on it", "- [x] first paint no longer waits on it\n- [ ] no layout shift")
@@ -208,6 +209,14 @@ func TestASectionChangeIsPlacedWhereTheLinesAre(t *testing.T) {
 	got, ok = place("T", "Load it below the fold.", "cause", "", "The widget fetches on mount.")
 	if !ok || got != "Load it below the fold.\n\n## Cause\nThe widget fetches on mount." {
 		t.Fatalf("a new section (%v):\n%s", ok, got)
+	}
+	got, ok = place("T", "## Observed\nIt fails.", "spec", "T", "T\nImpact: none for visitors.")
+	if !ok || got != "Impact: none for visitors.\n\n## Observed\nIt fails." {
+		t.Fatalf("a body for a spec that was only a title (%v):\n%s", ok, got)
+	}
+	got, ok = place("T", "", "spec", "T", "T\nImpact: none for visitors.")
+	if !ok || got != "Impact: none for visitors." {
+		t.Fatalf("a body for a spec in an empty description (%v):\n%q", ok, got)
 	}
 }
 

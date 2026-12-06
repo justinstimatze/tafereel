@@ -68,8 +68,11 @@ type Task struct {
 	StatusAt  int64               `json:"status_at,omitempty"`  // when it was set
 	StatusBy  string              `json:"status_by,omitempty"`  // who set it
 	StatusWas string              `json:"status_was,omitempty"` // the status before it, so a release can undo a claim's move
-	Questions []Question          `json:"questions,omitempty"`  // asks, numbered in fold order, with their answers
-	Comments  []Comment           `json:"comments,omitempty"`   // plain discussion, in fold order
+	// Untriaged is a task whose status is in the triage stage: filed, not
+	// yet sorted. It is not readied, claimed or offered by next.
+	Untriaged bool       `json:"untriaged,omitempty"`
+	Questions []Question `json:"questions,omitempty"` // asks, numbered in fold order, with their answers
+	Comments  []Comment  `json:"comments,omitempty"`  // plain discussion, in fold order
 	// Redactions say whose text was deleted from which of this task's
 	// events, by whom and when; the text itself reads as RedactedText.
 	Redactions []Redaction         `json:"redactions,omitempty"`
@@ -412,9 +415,11 @@ func foldInto(st *State, in []Recorded, o Opts) {
 			// never again on read: changing the workflow later must not
 			// rewrite moves that were allowed when they were made.
 			t.StatusWas, t.Status, t.StatusAt, t.StatusBy = t.Status, e.Status, e.At, e.Agent
-			if d, ok := FindStatus(StatusesOf(o.Auth), e.Status); ok {
+			d, ok := FindStatus(StatusesOf(o.Auth), e.Status)
+			if ok {
 				t.Status = d.Name
 			}
+			t.Untriaged = ok && d.Stage == StageTriage
 		case KindFields:
 			if err := CheckFields(t, e.Event, e.Agent); err != nil {
 				orphan(e, err.Error())

@@ -60,7 +60,7 @@ func TestEveryRefusalKindNamesTheNextCall(t *testing.T) {
 func kernelErr(name string) error {
 	return map[string]error{
 		"ErrNotVerifiable": kernel.ErrNotVerifiable, "ErrBadFiling": kernel.ErrBadFiling,
-		"ErrNoDoneWhen": kernel.ErrNoDoneWhen, "ErrBadRef": kernel.ErrBadRef,
+		"ErrNoDoneWhen": kernel.ErrNoDoneWhen, "ErrBadRef": kernel.ErrBadRef, "ErrUntriaged": kernel.ErrUntriaged,
 		"ErrRolledBack": kernel.ErrRolledBack, "ErrNotReadmeOnly": kernel.ErrNotReadmeOnly,
 		"ErrNotReady": kernel.ErrNotReady, "ErrForked": kernel.ErrForked, "ErrMoved": kernel.ErrMoved, "ErrLost": kernel.ErrLost,
 		"ErrNotHolder": kernel.ErrNotHolder, "ErrNotExpired": kernel.ErrNotExpired,

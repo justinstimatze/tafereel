@@ -69,6 +69,9 @@ func Backlog(st *kernel.State, objs map[string]kernel.Objective, ready, claimed 
 		t := r.t
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s %s", t.ID, r.queue)
+		if t.Untriaged {
+			fmt.Fprintf(&b, " untriaged (in %s; not readied or claimed until moved)", t.Status)
+		}
 		if t.Objective != "" && objective == "" {
 			fmt.Fprintf(&b, " obj=%s", t.Objective)
 		}

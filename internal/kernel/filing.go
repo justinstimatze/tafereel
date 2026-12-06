@@ -93,6 +93,10 @@ func CheckFiling(st *State, objs map[string]Objective, e Event, codeRoot string)
 // ErrNoDoneWhen: a task without a done-when cannot be queued for a worker.
 var ErrNoDoneWhen = errors.New("no done-when")
 
+// ErrUntriaged is a ready, claim or next on a task still in a triage-stage
+// status: filed, not yet sorted.
+var ErrUntriaged = errors.New("untriaged")
+
 // CheckReady refuses to queue a task that is not filed, is closed or done,
 // or has no done-when checklist. A rough idea can be filed without one, so a
 // planner can capture it now and shape it later; it cannot reach a worker
@@ -104,6 +108,8 @@ func CheckReady(st *State, task string) error {
 		return fmt.Errorf("task %s is not filed", task)
 	case t.Done != nil || t.Closed != nil:
 		return fmt.Errorf("task %s has ended", task)
+	case t.Untriaged:
+		return fmt.Errorf("%w: task %s is in %s, not yet sorted; move it to another status first", ErrUntriaged, task, t.Status)
 	case t.Sections["done-when"] == nil || strings.TrimSpace(t.Sections["done-when"].Current.Text) == "":
 		return fmt.Errorf("%w: task %s cannot be queued until a patch adds one", ErrNoDoneWhen, task)
 	case doneWhenItems(t.Sections["done-when"].Current.Text) == 0:

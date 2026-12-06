@@ -167,7 +167,7 @@ func main() {
 	status := fs.String("status", "", "export: only tasks in this status: open, ready, claimed, done or closed")
 	statusName := fs.String("status-name", "", "status: the named status to move the task to; export: only tasks in this named status")
 	workflowFlag := fs.String("workflow", "", "grant: a JSON file holding the workflow as a list of statuses, each {name, stage, outcome, wait_hours, on: {EVENT: {target, roles, owner, trigger, sla_hours}}}; a status with exits makes it a state machine")
-	statusesFlag := fs.String("statuses", "", "grant: the workspace's workflow, Name=stage comma-separated in order, stage open, active, done or closed:<outcome>, e.g. Todo=open,In Progress=active,Done=done,Canceled=closed:wontdo")
+	statusesFlag := fs.String("statuses", "", "grant: the workspace's workflow, Name=stage comma-separated in order, stage triage, open, active, done or closed:<outcome>, e.g. Triage=triage,Todo=open,In Progress=active,Done=done,Canceled=closed:wontdo")
 	since := fs.String("since", "", "export, stats, audit: only tasks that moved since a date (2026-11-07), days (14d) or a duration (36h)")
 	limit := fs.Int("limit", 0, "export: at most this many tasks; 0 = all; audit: how many to draw (3)")
 	seed := fs.String("seed", "", "audit: the draw's seed, so anyone can redraw the same sample (default: the -since text)")

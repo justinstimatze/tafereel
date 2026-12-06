@@ -68,7 +68,7 @@ func (g Gate) Unclaimed(s kernel.Signer, task string) error {
 	cur, ok := kernel.FindStatus(defs, t.Status)
 	before := t.StatusWas
 	if before == "" && len(defs) > 0 {
-		before = defs[0].Name // no status before the claim: the workflow's first
+		before = kernel.CurrentStatus(defs, &kernel.Task{}) // no status before the claim: where a task starts
 	}
 	was, wok := kernel.FindStatus(defs, before)
 	if !ok || !wok || cur.Stage != kernel.StageActive || was.Stage != kernel.StageOpen {

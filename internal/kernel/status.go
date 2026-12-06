@@ -15,7 +15,11 @@ const KindStatus = "status"
 
 // Stages a named status maps onto.
 const (
-	StageOpen   = "open"   // not started: Backlog, Todo
+	StageOpen = "open" // not started: Backlog, Todo
+	// StageTriage is filed but not yet sorted: Linear's Triage. A task in a
+	// triage status is not readied, claimed or offered by next until a move
+	// takes it to another status (Task.Untriaged).
+	StageTriage = "triage"
 	StageActive = "active" // being worked or checked: In Progress, In Review, Verify
 	StageDone   = "done"   // marked Done
 	StageClosed = "closed" // ended without Done; Outcome says which close it records
@@ -124,8 +128,8 @@ func validateStatuses(defs []StatusDef) error {
 			return fmt.Errorf("policy: status name %q is not 1 to 32 characters on one line without , or =", d.Name)
 		case seen[key]:
 			return fmt.Errorf("policy: status %q named twice", d.Name)
-		case d.Stage != StageOpen && d.Stage != StageActive && d.Stage != StageDone && d.Stage != StageClosed:
-			return fmt.Errorf("policy: status %q: stage %q is not open, active, done or closed", d.Name, d.Stage)
+		case d.Stage != StageTriage && d.Stage != StageOpen && d.Stage != StageActive && d.Stage != StageDone && d.Stage != StageClosed:
+			return fmt.Errorf("policy: status %q: stage %q is not triage, open, active, done or closed", d.Name, d.Stage)
 		case d.Stage == StageClosed && CloseOutcomes[d.Outcome] == "":
 			return fmt.Errorf("policy: closed status %q needs an outcome: duplicate, wontdo, obsolete or done-elsewhere", d.Name)
 		case d.Stage != StageClosed && d.Outcome != "":
@@ -174,15 +178,18 @@ func IsMachine(defs []StatusDef) bool {
 }
 
 // CurrentStatus is where a task stands for the machine: the last status
-// set, else the workflow's first status, its initial state.
+// set, else the workflow's first status that is not triage, its initial
+// state. A task is untriaged only when a move put it there.
 func CurrentStatus(defs []StatusDef, t *Task) string {
 	if t.Status != "" {
 		return t.Status
 	}
-	if len(defs) == 0 {
-		return ""
+	for _, d := range defs {
+		if d.Stage != StageTriage {
+			return d.Name
+		}
 	}
-	return defs[0].Name
+	return ""
 }
 
 // CheckMove refuses a move the workflow's machine does not allow: no exit
@@ -355,7 +362,7 @@ func PathTo(defs []StatusDef, from, to string, can func(role string) bool) []str
 		for _, ev := range evs {
 			tr := cur.On[ev]
 			next, ok := FindStatus(defs, tr.Target)
-			if _, seen := prev[next.Name]; !ok || seen || next.Stage != StageOpen && next.Stage != StageActive {
+			if _, seen := prev[next.Name]; !ok || seen || next.Stage != StageTriage && next.Stage != StageOpen && next.Stage != StageActive {
 				continue
 			}
 			if !mayTake(tr, can) {

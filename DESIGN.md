@@ -99,7 +99,7 @@ A `fields` event sets what describes a task apart from its content and lifecycle
 
 ### Named statuses
 
-A workspace names its workflow in policy (`grant -statuses`), each name mapped to a lifecycle stage (open, active, done or closed; a closed one names its close outcome). Without one, Linear's default set applies. A `status` event records a name and the last stands.
+A workspace names its workflow in policy (`grant -statuses`), each name mapped to a lifecycle stage (triage, open, active, done or closed; a closed one names its close outcome). Without one, Linear's default set applies. A `status` event records a name and the last stands. A task whose status is in the triage stage is filed but not yet sorted (`Task.Untriaged`): ready refuses it, and claim and next pass it over, until a move takes it to another status. A task with no status starts at the first status that is not triage, so only an explicit move, such as the Linear import of an issue in Triage, puts work there. The import follows Linear's state out of a triage status; once a task has left triage, its status is tafereel's.
 
 **A name never moves a task past a check.** Done and closed names are never set
 by a status event: moving to one runs verify, with every check, or close, with a

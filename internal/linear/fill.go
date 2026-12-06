@@ -190,14 +190,16 @@ func contains(vs []string, v string) bool {
 // no walk reaches is not carried. Done and closed come from verify and
 // close, never from here. missed names the state when it is not carried.
 func (f Fill) statusEvents(t *kernel.Task, id string, is Issue) (es []kernel.Event, missed string) {
-	if t != nil && (t.Status != "" || t.Done != nil || t.Closed != nil) {
+	// tafereel owns a task's status once it has one, except while the task
+	// waits in triage: sorting it is Linear's, so a move out follows Linear.
+	if t != nil && (t.Status != "" && !t.Untriaged || t.Done != nil || t.Closed != nil) {
 		return nil, ""
 	}
 	d, ok := kernel.FindStatus(f.Statuses, is.State.Name)
 	switch {
 	case !ok:
 		return nil, "status " + strings.TrimSpace(is.State.Name) + " (not in the workflow)"
-	case d.Stage != kernel.StageOpen && d.Stage != kernel.StageActive:
+	case d.Stage != kernel.StageTriage && d.Stage != kernel.StageOpen && d.Stage != kernel.StageActive:
 		return nil, ""
 	}
 	from := kernel.CurrentStatus(f.Statuses, &kernel.Task{})

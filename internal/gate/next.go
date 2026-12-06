@@ -25,6 +25,7 @@ var next = map[error]string{
 	kernel.ErrNotVerifiable: "fix every reason above that a write can fix ({patch} to tick and cite each Done-when line, {evidence} for proof), then {verify} again; a reason naming you as having held or written to the task is not fixable by you: leave the check to another verifier and take other work with {next}",
 	kernel.ErrBadFiling:     "fix every reason above, then {file} again",
 	kernel.ErrNoDoneWhen:    "add a Done when section of '- [ ] <claim>' lines with {patch}, then retry",
+	kernel.ErrUntriaged:     "it waits to be sorted: take other work with {next}; a planner or person sorts it by moving it out of its triage status with {status}",
 	kernel.ErrPushFailed:    "the host refused the push and nothing moved there; retry in a minute",
 	kernel.ErrForked:        "stop writing as this agent from here: another clone writes as it, and this clone's events cannot publish, so nothing written here reaches anyone; tell your person outside tafereel which clone should keep the identity",
 	kernel.ErrRolledBack:    "keep working: this clone kept the values the remote lost and reads from them; tell your person outside tafereel which refs the remote deleted or moved back, so someone with push access restores them from this clone",

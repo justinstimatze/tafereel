@@ -33,6 +33,9 @@ func MayTake(t *Task, agent string) error {
 	if err := Held(t); err != nil {
 		return err
 	}
+	if t.Untriaged {
+		return fmt.Errorf("%w: %s is in %s, not yet sorted", ErrUntriaged, t.ID, t.Status)
+	}
 	if slices.Contains(t.Lists["labels"], HandsOffLabel) {
 		return fmt.Errorf("%s is labelled %s: people only", t.ID, HandsOffLabel)
 	}

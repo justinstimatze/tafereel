@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A declared mention reaches its person in Linear even when the comment names them only in prose.** `linear push` ends such a comment with a "cc @name" line for each declared mention with a Linear name that the text never wrote as `@name`. Before, "Hi Rin" with Rin declared posted without notifying anyone.
 - **Linear's Triage holds even when renamed or reopened.** The import matches Linear's triage state by its type, so a team that renames Triage still has its new tickets held. A ticket Linear sends back to Triage after it was sorted waits there again in tafereel, unless tafereel moved it more recently. The export now gives an untriaged task the status `untriaged` (and a `untriaged` total) instead of `ready`, the backlog counts it apart, and `next` says how many ready tasks wait to be sorted instead of calling them someone else's.
 - **`next -mine` no longer offers a check of another agent's delegated work.** A task delegated to someone else and assigned to your person counted as yours; it now ranks with unassigned work, and `mine` passes it over.
 - **A release over MCP says the full menu is back.** Some clients list the tools the held-lease menu hid as deferred after a release, and an agent took that for losing `tafereel_next` and `tafereel_claim`; the release result now names them.

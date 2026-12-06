@@ -594,3 +594,36 @@ func TestAPushMentionsOnlyDeclaredDirectoryEntriesInLinear(t *testing.T) {
 		t.Fatalf("posted:\n%s", b)
 	}
 }
+
+// A comment's declared mention reaches its person in Linear even when the
+// text names them only in prose: the push ends the text with a "cc" line
+// for each declared mention with a Linear name that the text never wrote as
+// an @name, once each. A mention already written, one with no Linear name,
+// and any mention with no directory synced add nothing.
+func TestAPushNotifiesADeclaredMentionTheTextOnlyNamedInProse(t *testing.T) {
+	dir := &kernel.Directory{Entries: []kernel.DirectoryEntry{
+		{ID: "rin", Name: "Rin Example", LinearName: "rin.e"},
+		{ID: "kit", Name: "Kit Example"},
+	}}
+	for _, c := range []struct {
+		in       string
+		mentions []string
+		dir      *kernel.Directory
+		want     string
+	}{
+		{"Hi Rin, a look?", []string{"rin", "kit"}, dir, "Hi Rin, a look?\n\ncc @rin.e"},
+		{"@rin, a look?", []string{"rin"}, dir, "@rin.e, a look?"},
+		{"see\n```\n@rin\n```", []string{"rin"}, dir, "see\n```\n@rin\n```\n\ncc @rin.e"},
+		{"Hi Rin", []string{"rin", "rin"}, dir, "Hi Rin\n\ncc @rin.e"},
+		{"Hi Kit", []string{"kit"}, dir, "Hi Kit"},
+		{"Hi Rin", []string{"rin"}, nil, "Hi Rin"},
+	} {
+		if got := withMentions(c.in, c.mentions, c.dir); got != c.want {
+			t.Errorf("%q %v: got %q, want %q", c.in, c.mentions, got, c.want)
+		}
+	}
+	task := &kernel.Task{ID: "t1", Comments: []kernel.Comment{{ID: "c1", By: "w@casey", At: 1, Text: "Hi Rin, a look?", Mentions: []string{"rin"}}}}
+	if got := commentsFor(task, Issue{}, "importer@casey", "", 0, dir); len(got) != 1 || !strings.Contains(got[0], "a look?\n\ncc @rin.e") {
+		t.Fatalf("the posted comment does not notify the declared mention: %q", got)
+	}
+}

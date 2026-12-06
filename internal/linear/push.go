@@ -525,7 +525,7 @@ func commentsFor(t *kernel.Task, is Issue, importer, only string, since int64, d
 			if !slices.Contains(kinds, e.kind) {
 				kinds = append(kinds, e.kind)
 			}
-			text := linearText(strings.TrimSpace(e.Text), e.mentions, dir)
+			text := withMentions(strings.TrimSpace(e.Text), e.mentions, dir)
 			if e.Ref != "" {
 				text += "\n\n" + e.Ref
 			}
@@ -671,8 +671,33 @@ const wordJoiner = "\u2060"
 // agent's @name still reaches its person until there is a directory to
 // resolve mentions against.
 func linearText(text string, mentions []string, dir *kernel.Directory) string {
+	out, _ := mentioning(text, mentions, dir)
+	return out
+}
+
+// withMentions is linearText for a comment, which also notifies each
+// declared mention the text never wrote as an @name: an agent that names a
+// person in prose ("Hi Rin") and declares the mention means to reach them,
+// so a "cc" line ends the text with the rest.
+func withMentions(text string, mentions []string, dir *kernel.Directory) string {
+	out, wrote := mentioning(text, mentions, dir)
+	var cc []string
+	for _, id := range mentions {
+		if name := linearName(id, mentions, dir); name != "" && !wrote[name] && !slices.Contains(cc, "@"+name) {
+			cc = append(cc, "@"+name)
+		}
+	}
+	if len(cc) == 0 {
+		return out
+	}
+	return out + "\n\ncc " + strings.Join(cc, " ")
+}
+
+// mentioning is linearText, with the Linear names it wrote as mentions.
+func mentioning(text string, mentions []string, dir *kernel.Directory) (string, map[string]bool) {
+	wrote := map[string]bool{}
 	if dir == nil {
-		return text
+		return text, wrote
 	}
 	var b strings.Builder
 	for i := 0; i < len(text); {
@@ -704,12 +729,13 @@ func linearText(text string, mentions []string, dir *kernel.Directory) string {
 		j = i + 1 + len(word)
 		if name := linearName(strings.ToLower(word), mentions, dir); name != "" {
 			b.WriteString("@" + name)
+			wrote[name] = true
 		} else {
 			b.WriteString("@" + wordJoiner + word)
 		}
 		i = j
 	}
-	return b.String()
+	return b.String(), wrote
 }
 
 // linearName is the Linear name a declared mention of id is written as, or

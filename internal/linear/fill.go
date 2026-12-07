@@ -219,7 +219,9 @@ func (f Fill) statusEvents(t *kernel.Task, id string, is Issue) (es []kernel.Eve
 	// waits in triage: sorting it is Linear's, so a move out follows Linear.
 	// A sorted task Linear sends back to triage after tafereel's last move
 	// waits there again; a move tafereel made later, not yet pushed, stands.
-	if t != nil && t.Status != "" && !t.Untriaged && !(ok && d.Stage == kernel.StageTriage && retriaged(is, t.StatusAt)) {
+	// An issue still in the state it was created in (Linear's default for a
+	// new issue, for a task tafereel filed) was sent back by nobody.
+	if t != nil && t.Status != "" && !t.Untriaged && !(ok && d.Stage == kernel.StageTriage && retriaged(is, t.StatusAt) && !createdState(is)) {
 		return nil, ""
 	}
 	switch {

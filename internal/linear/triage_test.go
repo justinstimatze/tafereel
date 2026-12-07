@@ -145,3 +145,28 @@ func TestLinearsTriageIsMatchedByTypeAndASendBackRetriages(t *testing.T) {
 		t.Errorf("a done task was sent back to triage: %s", to(es))
 	}
 }
+
+// An issue the push created for a task an agent filed and readied sits in
+// Linear's default state, Triage, from its creation, which is after the
+// task was readied. Nobody sent it back, so the import leaves tafereel's
+// status; once someone moves it to Triage later, it retriages as before.
+func TestAnIssueStillInTheTriageItWasCreatedInLeavesTafereelsStatus(t *testing.T) {
+	fill := Fill{Statuses: []kernel.StatusDef{
+		{Name: "Triage", Stage: kernel.StageTriage},
+		{Name: "Todo", Stage: kernel.StageOpen},
+	}}
+	issue := func(created, started string) Issue {
+		var is Issue
+		if err := json.Unmarshal([]byte(fmt.Sprintf(`{"createdAt":%q,"state":{"type":"triage","name":"Triage"},"stateHistory":{"nodes":[{"startedAt":%q}]}}`, created, started)), &is); err != nil {
+			t.Fatal(err)
+		}
+		return is
+	}
+	readied := &kernel.Task{Status: "Todo", StatusAt: parse("2026-12-07T16:55:00.000Z").Unix()}
+	if es, _ := fill.statusEvents(readied, "t1", issue("2026-12-07T17:00:05.000Z", "2026-12-07T17:00:05.000Z")); es != nil {
+		t.Errorf("the Triage a pushed issue was created in sent the readied task back: %d events", len(es))
+	}
+	if es, _ := fill.statusEvents(readied, "t1", issue("2026-12-07T17:00:05.000Z", "2026-12-07T17:30:00.000Z")); len(es) != 1 || es[0].Status != "Triage" {
+		t.Errorf("a later move to Triage did not retriage the task: %v", es)
+	}
+}

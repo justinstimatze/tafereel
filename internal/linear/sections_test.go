@@ -218,6 +218,15 @@ func TestASectionChangeIsPlacedWhereTheLinesAre(t *testing.T) {
 	if !ok || got != "Impact: none for visitors." {
 		t.Fatalf("a body for a spec in an empty description (%v):\n%q", ok, got)
 	}
+
+	// A title too long for Linear leads the description whole, so the spec's
+	// body is patched below it.
+	long := strings.TrimSpace(strings.Repeat("word ", maxTitle/5+10))
+	short, _ := shorten(long)
+	got, ok = place(short, long+"\n\nAdd a script.\n\n## Observed\nIt fails.", "spec", long+"\n\nAdd a script.", long+"\n\nAdd a script.\nImpact: none for visitors.")
+	if want := long + "\n\nAdd a script.\nImpact: none for visitors.\n\n## Observed\nIt fails."; !ok || got != want {
+		t.Fatalf("a spec body under a title Linear cut short (%v):\n%s", ok, got)
+	}
 }
 
 // A line the section shares with another part of the description is never

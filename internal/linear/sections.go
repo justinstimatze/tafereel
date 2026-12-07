@@ -120,7 +120,10 @@ func importedHash(t *kernel.Task, importer string) string {
 // is false when the change cannot be placed so that the import would read
 // back exactly now for that section and every other section unchanged.
 func place(title, desc, name, was, now string) (string, bool) {
-	if name == "spec" {
+	if name == "spec" && !(shortened(title, was) && shortened(title, now)) {
+		// A title Linear took whole is not in the description: patch the body.
+		// One cut short is, as the description's first line, so the spec's
+		// lines are all there to patch as they are.
 		var ok bool
 		if was, ok = specBody(title, was); !ok {
 			return "", false

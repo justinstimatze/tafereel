@@ -403,6 +403,12 @@ type patchIn struct {
 	Mode    string `json:"mode,omitempty" jsonschema:"append: add after base's text; shrink: mean a cut"`
 }
 
+type resolveIn struct {
+	Task    string `json:"task,omitempty"`
+	Section string `json:"section"`
+	Winner  string `json:"winner" jsonschema:"the version id that stands"`
+}
+
 type evidenceIn struct {
 	Task string `json:"task,omitempty"`
 	Text string `json:"text" jsonschema:"what you ran or observed, with the command and the result"`
@@ -524,7 +530,7 @@ var narrow = append([]string{"tafereel_patch", "tafereel_evidence", "tafereel_fi
 // released to wait on a merge (verifying it, adding the merge's evidence,
 // answering on it) takes nothing over, and the gate judges each on its own
 // rules, so a worker's evidence still needs that task's lease.
-var closeOuts = []string{"tafereel_verify", "tafereel_evidence", "tafereel_comment"}
+var closeOuts = []string{"tafereel_verify", "tafereel_evidence", "tafereel_comment", "tafereel_resolve"}
 
 // surveys are the reads a holder keeps, on any task: a worker mid-task still
 // checks what moved and what waits, without claiming anything.
@@ -593,6 +599,10 @@ func (s *Server) addTools(names []string) {
 	add("tafereel_objective_commit", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_objective_commit", Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(true), OpenWorldHint: ptr(false)},
 			Description: "Make a previewed objective change binding, signed as you via your person. Only after the person has seen the draft and agreed. Takes the same fields as the draft plus its draft id; refused if they differ from the draft or the objective changed since."}, wrap(s, s.objectiveCommit))
+	})
+	add("tafereel_resolve", func() {
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_resolve", Annotations: additive,
+			Description: "Settle a contested section (judges): name the version that stands, the current one or a contest's proposal, as the brief shows them."}, wrap(s, s.resolve))
 	})
 	add("tafereel_health", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_health", Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(false)},
@@ -827,6 +837,14 @@ func (s *Server) heldLocked() (*kernel.Lease, error) {
 	return s.held, nil
 }
 
+// judge is whether the policy names this agent a judge. Only a policy's
+// judge is offered resolve, so the menu grows for nobody else; a workspace
+// with no policy resolves from the CLI.
+func (s *Server) judge() bool {
+	p, ok := s.auth.(*kernel.Policy)
+	return ok && p.Can(s.cfg.Signer.Agent, kernel.RoleJudge, s.cfg.Now())
+}
+
 func (s *Server) syncMenuLocked() error {
 	held, err := s.heldLocked()
 	if err != nil {
@@ -836,10 +854,13 @@ func (s *Server) syncMenuLocked() error {
 	if held != nil && want == "full" {
 		want, names = "narrow:"+held.Task, narrow
 	}
+	if (want == "full" || held != nil && want == "narrow:"+held.Task) && s.judge() {
+		want, names = want+"+judge", append(slices.Clone(names), "tafereel_resolve")
+	}
 	if want == s.menu {
 		return nil
 	}
-	s.srv.RemoveTools(append(full, "tafereel_objective_draft", "tafereel_objective_commit")...)
+	s.srv.RemoveTools(append(full, "tafereel_objective_draft", "tafereel_objective_commit", "tafereel_resolve")...)
 	s.addTools(names)
 	s.menu = want
 	return nil
@@ -1656,6 +1677,14 @@ func (s *Server) patch(in patchIn) (*mcp.CallToolResult, WriteOut, error) {
 		return nil, WriteOut{}, fmt.Errorf("mode is append or shrink, not %q", in.Mode)
 	}
 	return s.appendWith(g, kernel.Event{Kind: kernel.KindPatch, Task: id, Section: in.Section, Text: in.Text, Base: in.Base})
+}
+
+func (s *Server) resolve(in resolveIn) (*mcp.CallToolResult, WriteOut, error) {
+	id, err := s.taskFor(in.Task)
+	if err != nil {
+		return nil, WriteOut{}, err
+	}
+	return s.appendEvent(kernel.Event{Kind: kernel.KindResolve, Task: id, Section: in.Section, Winner: in.Winner})
 }
 
 func (s *Server) evidence(in evidenceIn) (*mcp.CallToolResult, WriteOut, error) {

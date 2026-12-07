@@ -297,7 +297,7 @@ func taskRefusals(t *Task, agent string, now int64, auth Auth) []string {
 	}
 	for _, c := range t.Contested {
 		if c.Section == "done-when" {
-			why = append(why, "done-when is contested; a judge resolves it first")
+			why = append(why, "done-when is contested; a judge resolves it first (tafereel_resolve, or tafereel resolve)")
 		}
 	}
 	if err := CheckDone(StatusesOf(auth), t, canFor(auth, agent, now)); err != nil {

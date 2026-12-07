@@ -366,6 +366,24 @@ func TestAReleaseTakesTheIssueOutOfInProgressInLinear(t *testing.T) {
 	if rep := push(t, f, rel, false); !slices.Equal(rep.Released, []string{"ENG-1"}) {
 		t.Fatalf("its own late push held the release back: %v", f.srv.writes)
 	}
+	// The agent finished, set a later status and released before any push
+	// ran: Linear gets that status, never Todo, and keeps it.
+	f, rel = setupReleased(t)
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindStatus, Task: TaskID(strictID), Status: "In Review"}, now+30); err != nil {
+		t.Fatal(err)
+	}
+	if rep := push(t, f, rel, false); len(rep.Released) != 0 || slices.ContainsFunc(f.srv.writes, func(w string) bool { return strings.HasPrefix(w, "release") }) || f.srv.byID(strictID)["state"].(map[string]any)["name"] != "In Review" {
+		t.Fatalf("finished work went back to Todo: %v", f.srv.writes)
+	}
+	// Put back to Todo before the release: still a release, which clears
+	// the delegate as a move to Todo would not.
+	f, rel = setupReleased(t)
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindStatus, Task: TaskID(strictID), Status: "Todo"}, now+30); err != nil {
+		t.Fatal(err)
+	}
+	if rep := push(t, f, rel, false); !slices.Equal(rep.Released, []string{"ENG-1"}) || f.srv.byID(strictID)["delegate"] != nil {
+		t.Fatalf("a task set back to Todo kept its delegate: %v", f.srv.writes)
+	}
 	// Closed in tafereel after the release: the close is what Linear gets,
 	// in a push for whoever closed it, never a move back to Todo.
 	f, rel = setupReleased(t)

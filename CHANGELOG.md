@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Finished work released before a push no longer lands in Linear's Todo.** An agent that set Merged and released before the next `linear push -delegate` had the release mirrored as a move to Todo, and the Merged move was skipped. After that, Linear's Todo was newer than tafereel's Merged, so every later push read it as a coworker's edit and left it. A release now leaves an issue whose task is past started to the state push.
 - **A done-when edit reaches Linear after Linear rewrote the last push.** Linear stores a pushed line escaped (`config/\*\*` for `config/**`) and with `[X]` for `[x]`. The next edit to that section looked for the line as tafereel wrote it, failed to find it and posted the change as a comment, so the description kept the old box unticked. The push now finds lines as the import reads them.
 - **A commit missing from every code checkout names the other citation.** Verify's refusal now says that a commit merged in another repository is cited as `commit:<owner>/<repo>@<sha>` once the objective lists that repository.
 - **A task released for a person stays out of `next` until someone answers.** `next` passed over a released task only until anyone else wrote to it, and the Linear import's echo of the release itself counted, so the releasing agent was handed it straight back. Now only a comment, question, answer, evidence, handoff or section edit by someone else counts, and a release with reason `needs-person` or `needs-access` never comes back on the 12-hour rest alone.

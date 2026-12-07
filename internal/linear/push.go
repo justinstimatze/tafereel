@@ -384,7 +384,9 @@ func first(ws []workflowState, typ string) *workflowState {
 
 // pushRelease moves is back to its team's first unstarted state and clears
 // its delegate when the agent released it and Linear still shows it being
-// worked: not Done or closed in tafereel, in the team's first started state
+// worked: not Done or closed in tafereel, nor in a status past started (a
+// task finished and released before a push ran gets that status instead),
+// in the team's first started state
 // since before the release or by a push of the agent's own status, delegated to the agent or nobody, and with no
 // status the agent set after the release. A later state (review, merged)
 // says more than "someone is on it" and is left, as is anything a coworker
@@ -407,6 +409,9 @@ func pushRelease(ctx context.Context, c *Client, t *kernel.Task, is Issue, me st
 	started, to := first(ws, "started"), first(ws, "unstarted")
 	if started == nil || to == nil || !strings.EqualFold(started.Name, is.State.Name) {
 		return false, nil
+	}
+	if name != "" && !strings.EqualFold(name, started.Name) && !strings.EqualFold(name, to.Name) {
+		return false, nil // a later status, such as Merged, is the state push's to write
 	}
 	rep.Released = append(rep.Released, is.Identifier)
 	if o.DryRun {

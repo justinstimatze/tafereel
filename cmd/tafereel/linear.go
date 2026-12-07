@@ -86,6 +86,13 @@ func pushSummary(r linear.PushReport, first bool) string {
 			fmt.Fprintf(&b, "%d of them have no assignee: no Linear user found for their person in the directory (%s)\n", len(r.Unassigned), strings.Join(r.Unassigned, ", "))
 		}
 	}
+	if len(r.Linked) > 0 {
+		verb := "attached"
+		if r.DryRun {
+			verb = "would attach"
+		}
+		fmt.Fprintf(&b, "%s %d links agents gave their tasks (%s)\n", verb, len(r.Linked), strings.Join(r.Linked, ", "))
+	}
 	if len(r.Released) > 0 {
 		verb := "moved"
 		if r.DryRun {

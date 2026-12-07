@@ -30,6 +30,13 @@ type Issue struct {
 	// Creator is the Linear user who filed the issue, which Linear sets and
 	// no one edits afterwards; nil when Linear does not say.
 	Creator *Ref `json:"creator"`
+	// Attachments are the links on the issue; push leaves one alone that
+	// is already there.
+	Attachments struct {
+		Nodes []struct {
+			URL string `json:"url"`
+		} `json:"nodes"`
+	} `json:"attachments"`
 
 	// Become task fields (fill.go); parent, delegate, cycle and priority
 	// are also written into the source section as text.
@@ -125,6 +132,7 @@ const issuesQuery = `query TafereelIssues($first: Int!, $after: String, $filter:
       creator { id name } assignee { id name email } delegate { id name } cycle { id number } parent { id identifier } estimate priority dueDate
       relations(first: 50) { nodes { type relatedIssue { identifier } } }
       labels(first: 10) { nodes { id name } }
+      attachments(first: 25) { nodes { url } }
       comments(first: 50) { ` + commentFields + ` }
     }
   }

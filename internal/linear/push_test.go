@@ -674,3 +674,66 @@ func TestACreatedIssueIsAssignedToThePersonItsTaskAnswersTo(t *testing.T) {
 		t.Fatalf("unassigned %v", rep.Unassigned)
 	}
 }
+
+// A web link an agent gives a task it filed reaches the task's Linear issue
+// as an attachment: a GitHub pull request as one, anything else as a link.
+// A link already on the issue is not attached again, and one an earlier
+// push attached does not make the issue owed, and another agent's push leaves the task's links to
+// the agent that filed it.
+func TestALinkOnAFiledTaskIsAttachedToItsIssueOnce(t *testing.T) {
+	f, start := pushFixture(t)
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindFile, Task: "linked", Sections: map[string]string{
+		"spec": "Spec of linked", "done-when": "- [ ] it works"}}, start+10); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start, For: f.work.Agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushed := maps.Clone(rep.Pushed)
+	pr, doc, known := "https://github.com/acme/app/pull/12", "https://example.org/runbook", "https://example.org/already"
+	is := f.srv.byID(IssueID("linked"))
+	is["attachments"] = map[string]any{"nodes": []any{map[string]any{"url": known}}} // a person linked it in Linear
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindFields, Task: "linked", Add: map[string][]string{"links": {pr, doc, known}}}, start+11); err != nil {
+		t.Fatal(err)
+	}
+	other, err := f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start, For: f.ver.Agent, Pushed: pushed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(other.Linked) != 0 {
+		t.Fatalf("another agent's push attached %v", other.Linked)
+	}
+	// Since is past every section write: the links alone make the issue owed.
+	rep, err = f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start + 11, For: f.work.Agent, Pushed: pushed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var links []string
+	for _, w := range f.srv.writes {
+		if strings.HasPrefix(w, "link ") {
+			links = append(links, w)
+		}
+	}
+	ident := is["identifier"].(string)
+	if want := []string{"link " + ident + " url " + doc, "link " + ident + " pr " + pr}; !slices.Equal(links, want) {
+		t.Fatalf("links written %v, want %v", links, want)
+	}
+	maps.Copy(pushed, rep.Pushed)
+	// With nothing newer to push, the issue is not even fetched again.
+	again, err := f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start + 3600, For: f.work.Agent, Pushed: pushed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.Linked) != 0 || again.Fetched != 0 {
+		t.Fatalf("a later push attached %v again, fetching %d issues", again.Linked, again.Fetched)
+	}
+
+	// A link Linear refuses stops the push with its error.
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindFields, Task: "linked", Add: map[string][]string{"links": {"https://example.org/refused"}}}, start+12); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start + 3600, For: f.work.Agent, Pushed: pushed}); err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Fatalf("a refused link: %v", err)
+	}
+}

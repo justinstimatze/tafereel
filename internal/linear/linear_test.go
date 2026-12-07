@@ -210,6 +210,24 @@ func (f *fakeLinear) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		is["updatedAt"] = edited
 		f.writes = append(f.writes, "description "+is["identifier"].(string))
 		writeData(w, map[string]any{"issueUpdate": map[string]any{"success": true}})
+	case strings.Contains(body.Query, "mutation TafereelLink"):
+		if strings.Contains(v["url"].(string), "refused") {
+			fmt.Fprint(w, `{"data":null,"errors":[{"message":"url refused"}]}`)
+			return
+		}
+		is := f.byID(v["issue"].(string))
+		kind := "url"
+		if strings.Contains(body.Query, "attachmentLinkGitHubPR") {
+			kind = "pr"
+		}
+		at, _ := is["attachments"].(map[string]any)
+		if at == nil {
+			at = map[string]any{"nodes": []any{}}
+			is["attachments"] = at
+		}
+		at["nodes"] = append(at["nodes"].([]any), map[string]any{"url": v["url"]})
+		f.writes = append(f.writes, "link "+is["identifier"].(string)+" "+kind+" "+v["url"].(string))
+		writeData(w, map[string]any{"attachmentLinkURL": map[string]any{"success": true}, "attachmentLinkGitHubPR": map[string]any{"success": true}})
 	case strings.Contains(body.Query, "mutation TafereelComment"):
 		id := v["id"].(string)
 		is := f.byID(id)

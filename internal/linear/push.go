@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -92,13 +93,15 @@ type PushReport struct {
 	Created []string `json:"created"`
 	// Unassigned is the created issues no Linear user could be found to
 	// assign: their task's person has no directory entry with a Linear user.
-	Unassigned []string          `json:"unassigned,omitempty"`
-	Sections   []string          `json:"sections"`
-	Unplaced   []string          `json:"unplaced"`
-	Waiting    []string          `json:"waiting"`
-	Pushed     map[string]string `json:"-"`
-	Requests   int               `json:"requests"`
-	DryRun     bool              `json:"dry_run,omitempty"`
+	Unassigned []string `json:"unassigned,omitempty"`
+	// Linked is each issue and link a push attached to it.
+	Linked   []string          `json:"linked,omitempty"`
+	Sections []string          `json:"sections"`
+	Unplaced []string          `json:"unplaced"`
+	Waiting  []string          `json:"waiting"`
+	Pushed   map[string]string `json:"-"`
+	Requests int               `json:"requests"`
+	DryRun   bool              `json:"dry_run,omitempty"`
 }
 
 // mark is the marker a push puts in a comment for each event it carries:
@@ -280,6 +283,10 @@ func Push(ctx context.Context, c *Client, st *kernel.State, o PushOptions) (Push
 				rep.Requests = c.Requests
 				return rep, err
 			}
+		}
+		if err := pushLinks(ctx, c, t, is, o, &rep); err != nil {
+			rep.Requests = c.Requests
+			return rep, err
 		}
 		if err := pushSections(ctx, c, t, is, o, &rep); err != nil {
 			rep.Requests = c.Requests
@@ -486,6 +493,9 @@ func owed(t *kernel.Task, o PushOptions) bool {
 		if e.By != o.Importer && e.At >= o.Since && (o.For == "" || e.By == o.For) {
 			return true
 		}
+	}
+	if len(linksOwed(t, o)) > 0 {
+		return true
 	}
 	for name, s := range t.Sections {
 		if described(name) && s.Current.By != o.Importer && s.Current.At >= o.Since && (o.For == "" || s.Current.By == o.For) {
@@ -771,4 +781,60 @@ func wordByte(c byte) bool {
 
 func nameByte(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '.' || c == '-'
+}
+
+// linkKey names, in the cursor file, a link a push attached to a task's
+// issue.
+func linkKey(task, url string) string { return "link " + task + " " + url }
+
+// prURL matches a GitHub pull request, which Linear attaches as one.
+var prURL = regexp.MustCompile(`^https://github\.com/[^/]+/[^/]+/pull/\d+$`)
+
+// linksOwed is each link on t a push has not attached to its issue:
+// for an agent's push, only on the tasks it filed, so each link is
+// attached as the agent that gave it.
+func linksOwed(t *kernel.Task, o PushOptions) []string {
+	if o.For != "" && t.FiledBy != o.For {
+		return nil
+	}
+	var out []string
+	for _, u := range t.Lists["links"] {
+		if o.Pushed[linkKey(t.ID, u)] == "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+const (
+	linkURLMutation = `mutation TafereelLink($issue: String!, $url: String!) { attachmentLinkURL(issueId: $issue, url: $url, skipLinkback: true) { success } }`
+	linkPRMutation  = `mutation TafereelLinkPR($issue: String!, $url: String!) { attachmentLinkGitHubPR(issueId: $issue, url: $url, skipLinkback: true) { success } }`
+)
+
+// pushLinks attaches to is each link of t it lacks: a pull request as one,
+// anything else as a plain link. A link already on the issue is only
+// recorded, so it is never attached twice.
+func pushLinks(ctx context.Context, c *Client, t *kernel.Task, is Issue, o PushOptions, rep *PushReport) error {
+	have := map[string]bool{}
+	for _, a := range is.Attachments.Nodes {
+		have[a.URL] = true
+	}
+	for _, u := range linksOwed(t, o) {
+		if !have[u] {
+			rep.Linked = append(rep.Linked, is.Identifier+" "+u)
+			if !o.DryRun {
+				q, name := linkURLMutation, "attachmentLinkURL"
+				if prURL.MatchString(u) {
+					q, name = linkPRMutation, "attachmentLinkGitHubPR"
+				}
+				if err := c.mutate(ctx, q, name, map[string]any{"issue": is.ID, "url": u}); err != nil {
+					return err
+				}
+			}
+		}
+		if !o.DryRun {
+			rep.Pushed[linkKey(t.ID, u)] = is.Identifier
+		}
+	}
+	return nil
 }

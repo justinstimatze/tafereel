@@ -267,7 +267,7 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 			if err != nil {
 				return Lease{}, err
 			}
-			if ten := h[c.Epoch]; ten.Holder == s.Agent && (now-c.At < ReleasedRest || !workedIn(task(c.Task), s.Agent, ten.Start, ten.End)) {
+			if ten := h[c.Epoch]; ten.Holder == s.Agent && (now-c.At < ReleasedRest || waitsOnPerson(task(c.Task)) || !workedIn(task(c.Task), s.Agent, ten.Start, ten.End)) {
 				released++ // claim it by name to take it back
 				continue
 			}
@@ -319,12 +319,58 @@ func workedIn(t *Task, agent string, start, end int64) bool {
 	return false
 }
 
-// changedSince says someone other than agent wrote to t after at: what
-// brings a task agent released back into what next offers it. Until then
-// the release was the agent's own call on it, and next offering it again
-// makes a loop with a narrower focus than the queue pick around it each time.
+// changedSince says someone other than agent added to t after at: a
+// comment, a question or answer, evidence, a handoff or a section edit.
+// That is what brings a task agent released back into what next offers
+// it. Until then the release was the agent's own call on it, and next
+// offering it again makes a loop with a narrower focus than the queue pick
+// around it each time. Bookkeeping does not count: a field change or the
+// import's source section, which a tracker's echo of the release itself
+// rewrites minutes after it.
 func changedSince(t *Task, at int64, agent string) bool {
-	return t != nil && t.LastAt > at && t.LastBy != agent
+	if t == nil {
+		return false
+	}
+	other := func(by string, when int64) bool { return when > at && by != agent }
+	for _, c := range t.Comments {
+		if other(c.By, c.At) {
+			return true
+		}
+	}
+	for _, q := range t.Questions {
+		if other(q.By, q.At) || q.Answer != nil && other(q.Answer.By, q.Answer.At) {
+			return true
+		}
+	}
+	for _, es := range [][]Entry{t.Evidence, t.Handoffs} {
+		for _, e := range es {
+			if other(e.By, e.At) {
+				return true
+			}
+		}
+	}
+	for name, sec := range t.Sections {
+		if name == "source" {
+			continue
+		}
+		for _, v := range append(slices.Clone(sec.History), sec.Current) {
+			if other(v.By, v.At) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// waitsOnPerson says t's last handoff gave it back for a person's answer,
+// action or access: no rest brings it back to the agent that released it,
+// only someone else adding to it.
+func waitsOnPerson(t *Task) bool {
+	if t == nil || len(t.Handoffs) == 0 {
+		return false
+	}
+	r := t.Handoffs[len(t.Handoffs)-1].Reason
+	return r == "needs-person" || r == "needs-access"
 }
 
 // blockedTasks is every unfinished task an unfinished task blocks: one

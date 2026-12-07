@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A task released for a person stays out of `next` until someone answers.** `next` passed over a released task only until anyone else wrote to it, and the Linear import's echo of the release itself counted, so the releasing agent was handed it straight back. Now only a comment, question, answer, evidence, handoff or section edit by someone else counts, and a release with reason `needs-person` or `needs-access` never comes back on the 12-hour rest alone.
 - **Linear storing `__x__` as `**x**` is no longer read as an edit.** The import took that rewrite for a change and filed Linear's copy as a contested patch on the agent's section, which blocked verify until a judge resolved it.
 - **Releasing finished work no longer sends it back to Todo.** A release undoes the claim's move to In Progress only while work is left; with every done-when line ticked and cited the task keeps its status and waits for a check. Before, a worker that finished and released saw its task offered again as new work, and Linear showed it back in Todo.
 - **A task's links reach its Linear issue.** `linear push` attaches each link an agent gave a task it filed: a GitHub pull request as a pull request, anything else as a link. Before, links stayed in tafereel, so anything reading Linear saw an issue with no pull request.

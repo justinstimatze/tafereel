@@ -146,7 +146,7 @@ func TestNextNeverOffersAnAgentTheCheckOfWorkItHeld(t *testing.T) {
 	st := &State{Tasks: map[string]*Task{
 		"merged": {ID: "merged", Status: "Merged"},
 		"verify": {ID: "verify", Status: "verify"},
-		"redo":   {ID: "redo", Status: "In Progress", LastAt: 118, LastBy: "p@casey"},
+		"redo":   {ID: "redo", Status: "In Progress", Comments: []Comment{{By: "p@casey", At: 118}}},
 	}}
 	for id, prio := range map[string]int{"merged": 3, "verify": 2, "redo": 1} {
 		if err := r.MakeReady(keys, p, id, "", prio, 100); err != nil {
@@ -203,7 +203,7 @@ func TestNextSkipsATaskTheAgentReleasedUntilSomeoneElseWritesToIt(t *testing.T) 
 	if l, err := r.ClaimNext(w1, st, Pick{}, 60, 121, keys); err != nil || l.Task != "reaped" {
 		t.Fatalf("w1 was offered %q (%v), want the reaped task and not the one it released", l.Task, err)
 	}
-	scoped.LastAt, scoped.LastBy = 122, w1.Agent // its own comment after the release
+	scoped.Comments = append(scoped.Comments, Comment{By: w1.Agent, At: 122}) // its own comment after the release
 	_, err := r.ClaimNext(w1, st, Pick{}, 60, 123, keys)
 	if !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "1 you released and nobody else has written to since") {
 		t.Fatalf("w1 with only its own release left: %v", err)
@@ -214,7 +214,7 @@ func TestNextSkipsATaskTheAgentReleasedUntilSomeoneElseWritesToIt(t *testing.T) 
 	if err := r.Release(w1, "scoped", "still outside the focus", 112+ReleasedRest+1, keys); err != nil {
 		t.Fatal(err)
 	}
-	scoped.LastAt, scoped.LastBy = 112+ReleasedRest+2, p.Agent // a person answers it
+	scoped.Comments = append(scoped.Comments, Comment{By: p.Agent, At: 112 + ReleasedRest + 2}) // a person answers it
 	if l, err := r.ClaimNext(w1, st, Pick{}, 60, 112+ReleasedRest+3, keys); err != nil || l.Task != "scoped" {
 		t.Fatalf("after another's write w1 was offered %q (%v), want scoped", l.Task, err)
 	}
@@ -245,9 +245,43 @@ func TestNextNeverOffersBackATaskTheAgentReleasedUntouched(t *testing.T) {
 	if l, err := r.ClaimNext(w, st, Pick{}, 60, later, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "1 you released") {
 		t.Fatalf("long after declining it w was offered %q (%v), want it passed over", l.Task, err)
 	}
-	declined.LastAt, declined.LastBy = later+1, p.Agent // a person reprioritizes it
+	declined.Comments = append(declined.Comments, Comment{By: p.Agent, At: later + 1}) // a person comments on it
 	if l, err := r.ClaimNext(w, st, Pick{}, 60, later+2, keys); err != nil || l.Task != "declined" {
 		t.Fatalf("after another's write w was offered %q (%v), want declined", l.Task, err)
+	}
+}
+
+// A tracker's echo of a release (a field change, its source section
+// rewritten) is not someone adding to the task, so next still passes the
+// task over for the agent that released it. One released for a person
+// stays passed over past ReleasedRest, until someone else comments.
+func TestNextKeepsPassingOverAReleaseThroughEchoesAndUntilAPersonAnswers(t *testing.T) {
+	r := newRepo(t)
+	p, w := newSigner("p@casey"), newSigner("w@casey")
+	keys := keysOf(p, w)
+	asks := &Task{ID: "asks", Status: "Todo", Evidence: []Entry{{By: "w@casey", At: 111, Text: "built half"}}}
+	st := &State{Tasks: map[string]*Task{"asks": asks}}
+	if err := r.MakeReady(keys, p, "asks", "", 1, 100); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Claim(w, "asks", 5, 110, keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Release(w, "asks", "waits on the owner's call", 112, keys); err != nil {
+		t.Fatal(err)
+	}
+	asks.Handoffs = []Entry{{By: w.Agent, At: 112, Reason: "needs-person"}}
+	asks.LastAt, asks.LastBy = 120, "linear@casey" // the import echoes the release
+	asks.Sections = map[string]*Section{"source": {Current: Version{By: "linear@casey", At: 120}}}
+	if l, err := r.ClaimNext(w, st, Pick{}, 60, 121, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "1 you released") {
+		t.Fatalf("after the import's echo w was offered %q (%v), want it passed over", l.Task, err)
+	}
+	if l, err := r.ClaimNext(w, st, Pick{}, 60, 112+2*ReleasedRest, keys); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("past the rest, a release for a person was offered back: %q (%v)", l.Task, err)
+	}
+	asks.Comments = append(asks.Comments, Comment{By: p.Agent, At: 112 + 2*ReleasedRest + 1}) // the person answers
+	if l, err := r.ClaimNext(w, st, Pick{}, 60, 112+2*ReleasedRest+2, keys); err != nil || l.Task != "asks" {
+		t.Fatalf("after the person answered w was offered %q (%v), want asks", l.Task, err)
 	}
 }
 

@@ -369,7 +369,7 @@ func (g Gate) Verify(s kernel.Signer, task string, now int64, acceptRewrite bool
 	}
 	switch {
 	case len(off) > 0:
-		why = append(why, fmt.Sprintf("evidence cites %s, not on %s of %s yet; merge it (or fetch that checkout), then verify again",
+		why = append(why, fmt.Sprintf("evidence cites %s, not on %s of %s yet; merge it (or fetch that checkout), then verify again; a commit merged in another repository is cited as commit:<owner>/<repo>@<sha> once the task's objective lists that repository",
 			strings.Join(off, ", "), strings.TrimPrefix(strings.TrimPrefix(branch, "refs/heads/"), "refs/remotes/"), g.CodeRoot))
 	case branch == "" && citesCommit(st.Tasks[task]):
 		note = "on-main check unavailable: no code checkout with a main branch (give -code), so cited commits were not checked"

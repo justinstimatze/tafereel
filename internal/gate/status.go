@@ -54,7 +54,9 @@ func (g Gate) checkStatus(t *kernel.Task, e *kernel.Event, agent string, now int
 // task its holder moved from an open status into an active one, and that
 // nothing moved since, goes back to that open status, so a tracker mirroring
 // it stops reading In Progress. A task the agent moved on, to review say,
-// keeps its status.
+// keeps its status, and so does one whose done-when is all ticked and
+// cited: its work is finished and waits for a check, not to be started
+// again.
 func (g Gate) Unclaimed(s kernel.Signer, task string) error {
 	defs := kernel.StatusesOf(g.Auth)
 	st, err := g.Read()
@@ -62,7 +64,7 @@ func (g Gate) Unclaimed(s kernel.Signer, task string) error {
 		return err
 	}
 	t := st.Tasks[task]
-	if t == nil || t.StatusBy != s.Agent {
+	if t == nil || t.StatusBy != s.Agent || kernel.Checking(t) {
 		return nil
 	}
 	cur, ok := kernel.FindStatus(defs, t.Status)

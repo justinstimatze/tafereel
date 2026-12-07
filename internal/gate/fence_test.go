@@ -268,6 +268,48 @@ func TestAWorkersReleaseUndoesItsClaimsMoveWithoutAnError(t *testing.T) {
 	}
 }
 
+// A worker that finishes the work, every done-when line ticked and cited,
+// and releases it leaves the task where the claim moved it: the work waits
+// for a check, and going back to an open status would offer it to be built
+// again.
+func TestAReleaseOfFinishedWorkKeepsItsStatus(t *testing.T) {
+	g, signers, clock := fenceGate(t)
+	*clock = 20
+	w, p := signers["w@casey"], signers["p@casey"]
+	if _, err := g.Append(p, file("t1", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Ready(p, "t1", "", 0, 10); err != nil {
+		t.Fatal(err)
+	}
+	l, err := g.Claim(w, "t1", 600, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved, err := g.Claimed(w, l, 20)
+	if err != nil || moved == "" {
+		t.Fatalf("the claim moved it to %q: %v", moved, err)
+	}
+	st, err := g.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := st.Tasks["t1"].Sections["done-when"].Current.ID
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindPatch, Task: "t1", Section: "done-when", Base: base, Text: "- [x] it works · run:ci-1", Fence: l.Epoch}); err != nil {
+		t.Fatal(err)
+	}
+	*clock = 30
+	if err := g.Release(w, "t1", "done; ready for a check", 30); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if st, err = g.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if tk := st.Tasks["t1"]; tk.Status != moved {
+		t.Fatalf("status %q after releasing finished work, want %q where the claim moved it", tk.Status, moved)
+	}
+}
+
 // A write the fold would drop for want of a role is refused when it is
 // made, naming the roles that may, never written to vanish: a worker
 // resolves no contest, while it may file what it finds.

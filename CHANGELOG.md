@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Linear storing `__x__` as `**x**` is no longer read as an edit.** The import took that rewrite for a change and filed Linear's copy as a contested patch on the agent's section, which blocked verify until a judge resolved it.
 - **Releasing finished work no longer sends it back to Todo.** A release undoes the claim's move to In Progress only while work is left; with every done-when line ticked and cited the task keeps its status and waits for a check. Before, a worker that finished and released saw its task offered again as new work, and Linear showed it back in Todo.
 - **A task's links reach its Linear issue.** `linear push` attaches each link an agent gave a task it filed: a GitHub pull request as a pull request, anything else as a link. Before, links stayed in tafereel, so anything reading Linear saw an issue with no pull request.
 - **A body added to a title-only spec reaches Linear's description.** `linear push` puts it at the head of the description, where the import reads a spec's body. Before, it could not be placed and went to Linear only as a comment, so anything reading the description missed it. The same holds for a spec whose title was too long for Linear and leads the description whole.

@@ -217,7 +217,8 @@ func same(name, was, now string) bool {
 // changes nothing it means: a bare name with a domain-like suffix made a
 // link to itself ([deploy.sh](<http://deploy.sh>)), a full URL made a
 // link to itself ([https://x.org/a](<https://x.org/a>)), a backslash before
-// punctuation (\*), and bold (**tests**). Text that differs only by these
+// punctuation (\*), and bold, which Linear stores as **tests** whether it
+// was sent as that or as __tests__. Text that differs only by these
 // is the same text, so an agent's version is not overwritten with Linear's.
 func unmark(s string) string {
 	s = autolink.ReplaceAllStringFunc(s, func(m string) string {
@@ -228,7 +229,7 @@ func unmark(s string) string {
 		}
 		return m
 	})
-	return strings.ReplaceAll(escaped.ReplaceAllString(s, "$1"), "**", "")
+	return strings.NewReplacer("**", "", "__", "").Replace(escaped.ReplaceAllString(s, "$1"))
 }
 
 var (

@@ -15,6 +15,7 @@ func TestLinearsMarkdownRewritesAreNoEdit(t *testing.T) {
 		{"- [x] ci passes · run:https://example.com/runs/4", "- [X] ci passes · run:[https://example.com/runs/4](<https://example.com/runs/4>)", true},
 		{"see https://example.com/a", "see [https://example.com/b](<https://example.com/b>)", false},
 		{"see docs", "see [docs](https://example.com/docs)", false},
+		{"- [x] db/__tests__/cap.spec.ts passes", "- [X] db/**tests**/cap.spec.ts passes", true},
 		{"run deploy.sh", "run build.sh", false},
 	}
 	for _, c := range cases {

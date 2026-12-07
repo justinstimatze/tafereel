@@ -136,7 +136,9 @@ func (p Pick) wants(t *Task, l Lease, agent string) bool {
 // delegated to agent. It
 // passes over a task agent itself released until someone else writes to it
 // (changedSince); one it worked on in that lease comes back after
-// ReleasedRest. It
+// ReleasedRest. A task released for a person's answer or access
+// (waitsOnPerson) is passed over for every agent until someone other than
+// the agent that released it writes to it. It
 // tries them in that order until one claim wins, which is Linda's in():
 // take a matching tuple, atomically. st is the folded state the task's
 // assignee, delegate and labels are read from. When none wins, the error
@@ -231,7 +233,7 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 		}
 		return a.Task < b.Task
 	})
-	built, released, unverifiable := 0, 0, 0
+	built, released, onPerson, unverifiable := 0, 0, 0, 0
 	for _, c := range cands {
 		if t := task(c.Task); checking(t) {
 			if t.Fields["delegate"] == s.Agent {
@@ -262,12 +264,17 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 				return Lease{Task: c.Task, Objective: t.Objective, State: StateToVerify, At: now}, nil
 			}
 		}
-		if c.EndedBy == "release" && !changedSince(task(c.Task), c.At, s.Agent) {
+		if t := task(c.Task); c.EndedBy == "release" && (waitsOnPerson(t) || !changedSince(t, c.At, s.Agent)) {
 			h, err := r.History(c.Task, keys)
 			if err != nil {
 				return Lease{}, err
 			}
-			if ten := h[c.Epoch]; ten.Holder == s.Agent && (now-c.At < ReleasedRest || waitsOnPerson(task(c.Task)) || !workedIn(task(c.Task), s.Agent, ten.Start, ten.End)) {
+			ten := h[c.Epoch]
+			if waitsOnPerson(t) && !changedSince(t, c.At, ten.Holder) {
+				onPerson++ // every agent would meet the same wall until a person answers
+				continue
+			}
+			if ten.Holder == s.Agent && !changedSince(t, c.At, s.Agent) && (now-c.At < ReleasedRest || !workedIn(t, s.Agent, ten.Start, ten.End)) {
 				released++ // claim it by name to take it back
 				continue
 			}
@@ -280,10 +287,10 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 			return Lease{}, err
 		}
 	}
-	if held+untriaged+outside+waiting+built+unchecked+unverifiable+released+atLimit == 0 {
+	if held+untriaged+outside+waiting+built+unchecked+unverifiable+released+onPerson+atLimit == 0 {
 		return Lease{}, ErrNotReady
 	}
-	return Lease{}, fmt.Errorf("%w: of %d ready, %d are for someone else, %d wait to be sorted out of triage, %d are outside what you asked for, %d wait for a start date, a blocker or a promotion to main, %d wait for a verifier to check them, %d wait for someone other than you to check work you held, %d wait to be checked but verify would refuse them yet, %d you released and nobody else has written to since and %d wait while their objective has as many claimed as its wip limit", ErrNotReady, len(ready), held, untriaged, outside, waiting, unchecked, built, unverifiable, released, atLimit)
+	return Lease{}, fmt.Errorf("%w: of %d ready, %d are for someone else, %d wait to be sorted out of triage, %d are outside what you asked for, %d wait for a start date, a blocker or a promotion to main, %d wait for a verifier to check them, %d wait for someone other than you to check work you held, %d wait to be checked but verify would refuse them yet, %d you released and nobody else has written to since, %d were given back for a person's answer nobody has given yet and %d wait while their objective has as many claimed as its wip limit", ErrNotReady, len(ready), held, untriaged, outside, waiting, unchecked, built, unverifiable, released, onPerson, atLimit)
 }
 
 // ReleasedRest is how long next passes over a task its agent released after

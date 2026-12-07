@@ -257,8 +257,8 @@ func TestNextNeverOffersBackATaskTheAgentReleasedUntouched(t *testing.T) {
 // stays passed over past ReleasedRest, until someone else comments.
 func TestNextKeepsPassingOverAReleaseThroughEchoesAndUntilAPersonAnswers(t *testing.T) {
 	r := newRepo(t)
-	p, w := newSigner("p@casey"), newSigner("w@casey")
-	keys := keysOf(p, w)
+	p, w, o := newSigner("p@casey"), newSigner("w@casey"), newSigner("o@casey")
+	keys := keysOf(p, w, o)
 	asks := &Task{ID: "asks", Status: "Todo", Evidence: []Entry{{By: "w@casey", At: 111, Text: "built half"}}}
 	st := &State{Tasks: map[string]*Task{"asks": asks}}
 	if err := r.MakeReady(keys, p, "asks", "", 1, 100); err != nil {
@@ -273,8 +273,14 @@ func TestNextKeepsPassingOverAReleaseThroughEchoesAndUntilAPersonAnswers(t *test
 	asks.Handoffs = []Entry{{By: w.Agent, At: 112, Reason: "needs-person"}}
 	asks.LastAt, asks.LastBy = 120, "linear@casey" // the import echoes the release
 	asks.Sections = map[string]*Section{"source": {Current: Version{By: "linear@casey", At: 120}}}
-	if l, err := r.ClaimNext(w, st, Pick{}, 60, 121, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "1 you released") {
+	if l, err := r.ClaimNext(w, st, Pick{}, 60, 121, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "1 were given back for a person's answer") {
 		t.Fatalf("after the import's echo w was offered %q (%v), want it passed over", l.Task, err)
+	}
+	// Any other agent would meet the same wall: it is passed over for them
+	// too, and the releasing agent's own note is no answer.
+	asks.Comments = append(asks.Comments, Comment{By: w.Agent, At: 122})
+	if l, err := r.ClaimNext(o, st, Pick{}, 60, 123, keys); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "1 were given back for a person's answer") {
+		t.Fatalf("another agent was offered %q (%v), want it passed over", l.Task, err)
 	}
 	if l, err := r.ClaimNext(w, st, Pick{}, 60, 112+2*ReleasedRest, keys); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("past the rest, a release for a person was offered back: %q (%v)", l.Task, err)

@@ -429,6 +429,43 @@ func TestMirroringClaimsNeedsTheAgentsOwnKey(t *testing.T) {
 // edit. Another agent's filing, a closed one, one filed before the first
 // push, a task derived from a gap, and a dry run create nothing. The import
 // then gives the task the issue's name, once.
+// An agent that files a task and starts on it before the push creates the
+// issue gets its status in Linear: the state Linear gives a new issue is the
+// team's default, no coworker's move. A coworker's move after that stands.
+func TestAFiledTaskWorkedBeforeItsIssueExistsGetsItsStatus(t *testing.T) {
+	f, start := pushFixture(t)
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindFile, Task: "rate-cache-cold", Sections: map[string]string{
+		"spec": "The rate cache misses after a deploy\n\nEvery deploy empties it.", "done-when": "- [ ] warm after deploy"}}, start+10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.Append(f.work, 0, kernel.Event{V: 1, Kind: kernel.KindStatus, Task: "rate-cache-cold", Status: "In Progress"}, start+20); err != nil {
+		t.Fatal(err)
+	}
+	pushed := map[string]string{}
+	push := func() PushReport {
+		t.Helper()
+		rep, err := f.push(t, PushOptions{Team: "ENG", Org: "acme", Since: start, For: f.work.Agent, Pushed: pushed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		maps.Copy(pushed, rep.Pushed)
+		return rep
+	}
+	if !strings.Contains(issuesQuery, "url updatedAt createdAt") { // the fake answers every field; Linear only those asked for
+		t.Fatal("the issues query does not ask for createdAt")
+	}
+	rep := push()
+	is := f.srv.byID(IssueID("rate-cache-cold"))
+	if name := is["state"].(map[string]any)["name"]; name != "In Progress" || len(rep.Edited) != 0 {
+		t.Fatalf("a new issue kept Linear's default %v; writes %v, left %v", name, f.srv.writes, rep.Edited)
+	}
+	is["state"] = map[string]any{"type": "unstarted", "name": "Todo"}
+	is["stateHistory"] = map[string]any{"nodes": []any{map[string]any{"startedAt": "2033-05-18T03:40:00.000Z"}}}
+	if rep := push(); !slices.Equal(rep.Edited, []string{is["identifier"].(string)}) || is["state"].(map[string]any)["name"] != "Todo" {
+		t.Fatalf("a coworker's move after the create was undone: %v, left %v", f.srv.writes, rep.Edited)
+	}
+}
+
 func TestAFiledTaskGetsOneLinearIssueAndIsNotImportedBack(t *testing.T) {
 	f, start := pushFixture(t)
 	file := func(s kernel.Signer, id string, at int64) {

@@ -342,7 +342,7 @@ func pushState(ctx context.Context, c *Client, t *kernel.Task, is Issue, o PushO
 		return nil
 	case strings.EqualFold(to.Name, is.State.Name) || name == "" && is.State.Type == typ:
 		return nil
-	case at <= stateSince(is):
+	case at <= stateSince(is) && !createdState(is):
 		rep.Edited = append(rep.Edited, is.Identifier)
 		return nil
 	}
@@ -611,6 +611,14 @@ func PushStart(r kernel.Repo, team string, now int64) (since int64, first bool, 
 // SavePushStart records since as team's first push.
 func SavePushStart(r kernel.Repo, team string, since int64) error {
 	return SaveCursor(r, "push "+team, fmt.Sprint(since))
+}
+
+// createdState says is still holds the state it was created in: Linear's
+// default for a new issue (Triage, say), which nobody chose, so a status
+// an agent set before the issue existed, as for a task it filed and
+// started before the push created the issue, is still the push's to write.
+func createdState(is Issue) bool {
+	return is.CreatedAt != "" && stateSince(is) == parse(is.CreatedAt).Unix()
 }
 
 // stateSince is when is entered its current state, from its state history;

@@ -15,6 +15,7 @@ type Issue struct {
 	Description string `json:"description"`
 	URL         string `json:"url"`
 	UpdatedAt   string `json:"updatedAt"`
+	CreatedAt   string `json:"createdAt"`
 	CompletedAt string `json:"completedAt"`
 	State       State  `json:"state"`
 	// StateHistory's one node is the span of the current state: when the
@@ -127,7 +128,7 @@ const issuesQuery = `query TafereelIssues($first: Int!, $after: String, $filter:
   issues(first: $first, after: $after, filter: $filter, orderBy: updatedAt) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      id identifier title description url updatedAt completedAt
+      id identifier title description url updatedAt createdAt completedAt
       state { type name } stateHistory(last: 1) { nodes { startedAt } } team { key } project { id name description targetDate projectMilestones(first: 25) { nodes { name targetDate } } } projectMilestone { name }
       creator { id name } assignee { id name email } delegate { id name } cycle { id number } parent { id identifier } estimate priority dueDate
       relations(first: 50) { nodes { type relatedIssue { identifier } } }

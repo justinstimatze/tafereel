@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A task filed and started before its Linear issue exists gets its status there.** Linear puts a new issue in the team's default state, such as Triage. The push read that as a coworker's move newer than the agent's In Progress and left it, so the import then copied Triage back into tafereel and the task could not be claimed. A state the issue was created in no longer counts as an edit.
 - **Finished work released before a push no longer lands in Linear's Todo.** An agent that set Merged and released before the next `linear push -delegate` had the release mirrored as a move to Todo, and the Merged move was skipped. After that, Linear's Todo was newer than tafereel's Merged, so every later push read it as a coworker's edit and left it. A release now leaves an issue whose task is past started to the state push.
 - **A done-when edit reaches Linear after Linear rewrote the last push.** Linear stores a pushed line escaped (`config/\*\*` for `config/**`) and with `[X]` for `[x]`. The next edit to that section looked for the line as tafereel wrote it, failed to find it and posted the change as a comment, so the description kept the old box unticked. The push now finds lines as the import reads them.
 - **A commit missing from every code checkout names the other citation.** Verify's refusal now says that a commit merged in another repository is cited as `commit:<owner>/<repo>@<sha>` once the objective lists that repository.

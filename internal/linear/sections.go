@@ -153,7 +153,7 @@ func place(title, desc, name, was, now string) (string, bool) {
 		at := make([]int, len(o))
 		j := 0
 		for i, l := range o {
-			for j < len(d) && strings.TrimSpace(d[j]) != strings.TrimSpace(l) {
+			for j < len(d) && !sameLine(d[j], l) {
 				j++
 			}
 			if j == len(d) {
@@ -199,10 +199,22 @@ func place(title, desc, name, was, now string) (string, bool) {
 	}
 	delete(got, "source") // its hash is of the description, which changed
 	delete(want, "source")
-	if !maps.EqualFunc(got, want, func(a, b string) bool { return normalize(a) == normalize(b) }) {
+	if len(got) != len(want) {
 		return "", false
 	}
+	for k, w := range want {
+		if g, ok := got[k]; !ok || !same(k, g, w) {
+			return "", false
+		}
+	}
 	return nd, true
+}
+
+// sameLine says a description line is l as the import reads it: Linear
+// stores a pushed line with its punctuation escaped and its ticks in
+// capitals, and that line is still the one to patch.
+func sameLine(d, l string) bool {
+	return unmark(ticks.Replace(strings.TrimSpace(d))) == unmark(ticks.Replace(strings.TrimSpace(l)))
 }
 
 // specBody is a spec's text after its title line, which must be title.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A done-when edit reaches Linear after Linear rewrote the last push.** Linear stores a pushed line escaped (`config/\*\*` for `config/**`) and with `[X]` for `[x]`. The next edit to that section looked for the line as tafereel wrote it, failed to find it and posted the change as a comment, so the description kept the old box unticked. The push now finds lines as the import reads them.
+- **A commit missing from every code checkout names the other citation.** Verify's refusal now says that a commit merged in another repository is cited as `commit:<owner>/<repo>@<sha>` once the objective lists that repository.
 - **A task released for a person stays out of `next` until someone answers.** `next` passed over a released task only until anyone else wrote to it, and the Linear import's echo of the release itself counted, so the releasing agent was handed it straight back. Now only a comment, question, answer, evidence, handoff or section edit by someone else counts, and a release with reason `needs-person` or `needs-access` never comes back on the 12-hour rest alone.
 - **Linear storing `__x__` as `**x**` is no longer read as an edit.** The import took that rewrite for a change and filed Linear's copy as a contested patch on the agent's section, which blocked verify until a judge resolved it.
 - **Releasing finished work no longer sends it back to Todo.** A release undoes the claim's move to In Progress only while work is left; with every done-when line ticked and cited the task keeps its status and waits for a check. Before, a worker that finished and released saw its task offered again as new work, and Linear showed it back in Todo.

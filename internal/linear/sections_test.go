@@ -229,6 +229,26 @@ func TestASectionChangeIsPlacedWhereTheLinesAre(t *testing.T) {
 	}
 }
 
+// A section pushed before is found in the description as Linear stored it,
+// escaped and with its ticks in capitals, so a later edit to it is placed
+// and not posted as a comment.
+func TestASectionIsPlacedOverLinearsRewriteOfItsLastPush(t *testing.T) {
+	facts := "\n\n<!-- facts:begin -->\nleave me\n<!-- facts:end -->"
+	pushed := "- [x] lints config/**\n- [ ] a fork gets its identity" + facts
+	d := "Intro.\n\n## Done when\n\n- [X] lints config/\\*\\*\n- [ ] a fork gets its identity\n\n<!-- facts:begin -->\nleave me\n<!-- facts:end -->"
+	now := "- [x] lints config/**\n- [x] a fork gets its identity · run:42" + facts
+	got, ok := place("T", d, "done-when", pushed, now)
+	want := "Intro.\n\n## Done when\n\n- [X] lints config/\\*\\*\n- [x] a fork gets its identity · run:42\n\n<!-- facts:begin -->\nleave me\n<!-- facts:end -->"
+	if !ok || got != want {
+		t.Fatalf("not placed over Linear's rewrite (%v):\n%s", ok, got)
+	}
+	// A line that would start a section of its own reads back as another
+	// section, so it is not placed.
+	if got, ok := place("T", d, "done-when", pushed, "- [x] lints config/**\n## Cause\nit was slow"+facts); ok {
+		t.Fatalf("placed a line that starts a new section:\n%s", got)
+	}
+}
+
 // A line the section shares with another part of the description is never
 // edited in the wrong place: the change lands in its own section or not at
 // all.

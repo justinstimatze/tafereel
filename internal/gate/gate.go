@@ -35,6 +35,11 @@ type Gate struct {
 	// nil asks the forge's CLI from CodeRoot. An error means the check is
 	// unavailable.
 	PRMerged func(ref string) (bool, error)
+	// Adding puts a patch's text after the section's text at its base,
+	// rather than in place of it.
+	Adding bool
+	// Shrink lets a patch cut a long section to a small part of its length.
+	Shrink bool
 	// releasing lets a release undo its claim's status move on a held task:
 	// a hold stops the work, never the hand-back.
 	releasing bool
@@ -147,9 +152,21 @@ func (g Gate) Append(s kernel.Signer, e kernel.Event) (Written, error) {
 		if err != nil {
 			return Written{}, err
 		}
+		if e.Kind == kernel.KindPatch && g.Adding {
+			if e.Text, err = added(st, e); err != nil {
+				return Written{}, err
+			}
+		}
 		titled, mirror := titleSection(e), mirrorSection(st, s.Agent, e)
-		if why := append(append(titled, mirror...), overlong(st, e)...); len(why) > 0 {
+		var short []string
+		if !g.Shrink {
+			short = cut(st, e)
+		}
+		if why := append(append(append(titled, mirror...), overlong(st, e)...), short...); len(why) > 0 {
 			kind := ErrTooLong
+			if len(short) > 0 {
+				kind = ErrCut
+			}
 			if len(mirror) > 0 {
 				kind = ErrMirrorSection
 			}

@@ -400,6 +400,7 @@ type patchIn struct {
 	Section string `json:"section" jsonschema:"section to replace, e.g. spec or done-when"`
 	Text    string `json:"text" jsonschema:"the section's full new text"`
 	Base    string `json:"base" jsonschema:"the section's version id from the brief; empty for a new section"`
+	Mode    string `json:"mode,omitempty" jsonschema:"append: add after base's text; shrink: mean a cut"`
 }
 
 type evidenceIn struct {
@@ -623,7 +624,7 @@ func (s *Server) addTools(names []string) {
 	})
 	add("tafereel_patch", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_patch", Meta: loadFirst, Annotations: additive,
-			Description: "Replace one section's text. Pass the version id you read as base; if it changed since, your patch is kept as contested. " + sizeLimits + ", unless it was already longer."}, wrap(s, s.patch))
+			Description: "Replace one section's whole text. Pass the version id you read as base; if it changed since, your patch is kept as contested. " + sizeLimits + ", unless it was already longer."}, wrap(s, s.patch))
 	})
 	add("tafereel_evidence", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_evidence", Meta: loadFirst, Annotations: additive,
@@ -1608,6 +1609,11 @@ func (s *Server) appendEvent(e kernel.Event) (*mcp.CallToolResult, WriteOut, err
 	if err != nil {
 		return nil, WriteOut{}, err
 	}
+	return s.appendWith(g, e)
+}
+
+// appendWith is appendEvent through a gate the caller has set up.
+func (s *Server) appendWith(g gate.Gate, e kernel.Event) (*mcp.CallToolResult, WriteOut, error) {
 	e.Fence = s.fenceFor(e.Task)
 	w, err := g.Append(s.cfg.Signer, e)
 	if err != nil {
@@ -1636,7 +1642,20 @@ func (s *Server) patch(in patchIn) (*mcp.CallToolResult, WriteOut, error) {
 	if err != nil {
 		return nil, WriteOut{}, err
 	}
-	return s.appendEvent(kernel.Event{Kind: kernel.KindPatch, Task: id, Section: in.Section, Text: in.Text, Base: in.Base})
+	g, err := s.gate()
+	if err != nil {
+		return nil, WriteOut{}, err
+	}
+	switch in.Mode {
+	case "", "replace":
+	case "append":
+		g.Adding = true
+	case "shrink":
+		g.Shrink = true
+	default:
+		return nil, WriteOut{}, fmt.Errorf("mode is append or shrink, not %q", in.Mode)
+	}
+	return s.appendWith(g, kernel.Event{Kind: kernel.KindPatch, Task: id, Section: in.Section, Text: in.Text, Base: in.Base})
 }
 
 func (s *Server) evidence(in evidenceIn) (*mcp.CallToolResult, WriteOut, error) {

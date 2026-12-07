@@ -121,6 +121,8 @@ func main() {
 	objective := fs.String("objective", "", "file, objective, ready, next, backlog, open, export: objective id")
 	text := fs.String("text", "", "evidence, handoff, comment, ask, answer, release, close, reopen, status, objective: the text; search: the words to look for")
 	base := fs.String("base", "", "patch: version id the patch was written against")
+	appendText := fs.Bool("append", false, "patch: add the text after the section at -base instead of replacing it")
+	shrink := fs.Bool("shrink", false, "patch: you mean to cut a long section to a small part of it")
 	winner := fs.String("winner", "", "resolve: version id that stands")
 	section := fs.String("section-name", "", "resolve: the contested section")
 	forAgent := fs.String("for", "", "show: also list this agent's contested patches; export: only tasks this agent may claim; linear push: write only this agent's work, with that agent's own Linear key")
@@ -404,7 +406,9 @@ func main() {
 			}
 			e.Add, e.Remove = listArgs(adds, "-add"), listArgs(removes, "-remove")
 		}
-		w, err := gateFor(r, *as, *keysPath, *rootsPath, *codeRoot, *repo).Append(s, e)
+		g := gateFor(r, *as, *keysPath, *rootsPath, *codeRoot, *repo)
+		g.Adding, g.Shrink = *appendText, *shrink
+		w, err := g.Append(s, e)
 		check(err)
 		if !jsonOut {
 			for _, n := range w.Notes {

@@ -144,3 +144,106 @@ func TestATitleSectionIsRefusedAndToldWhereTheTitleGoes(t *testing.T) {
 		t.Fatal("a refused title section was written")
 	}
 }
+
+// A patch that cuts a section of CutLines or more lines to under
+// 1/CutFraction of its bytes is refused with both sizes named and nothing
+// written, unless the gate is told the writer means it (Shrink). A short
+// section, or a rewrite that keeps a fair part of the text, is no cut.
+func TestAPatchThatCutsALongSectionShortIsRefusedUnlessItMeansTo(t *testing.T) {
+	g, w, read := sizeGate(t)
+	lines := func(n int) string {
+		var b []string
+		for i := range n {
+			b = append(b, "a line of the imported description, number "+strings.Repeat("i", i+1))
+		}
+		return strings.Join(b, "\n")
+	}
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindFile, Task: "t1", Sections: map[string]string{"spec": lines(CutLines + 2), "notes": lines(CutLines - 1)}}); err != nil {
+		t.Fatal(err)
+	}
+	cur := func(sec string) kernel.Version {
+		st, err := read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Tasks["t1"].Sections[sec].Current
+	}
+	patch := func(g Gate, sec, text string) error {
+		_, err := g.Append(w, kernel.Event{Kind: kernel.KindPatch, Task: "t1", Section: sec, Base: cur(sec).ID, Text: text})
+		return err
+	}
+	was := cur("spec")
+	err := patch(g, "spec", "- one line meant to be added")
+	var ref *kernel.Refusal
+	if !errors.As(err, &ref) || !errors.Is(err, ErrCut) || !strings.Contains(err.Error(), "from 10 lines (") || !strings.Contains(err.Error(), "to 1 lines (28 bytes)") || !strings.Contains(err.Error(), "shrink") {
+		t.Fatalf("a patch cutting a long section to a stub: %v", err)
+	}
+	if cur("spec").ID != was.ID {
+		t.Fatal("a refused cut was written")
+	}
+	if err := patch(g, "spec", lines(4)); err != nil {
+		t.Fatalf("a rewrite keeping a fair part of the text: %v", err)
+	}
+	if err := patch(g, "notes", "short now"); err != nil {
+		t.Fatalf("cutting a section under CutLines lines: %v", err)
+	}
+	if err := patch(g, "spec", lines(CutLines+2)); err != nil {
+		t.Fatal(err)
+	}
+	g.Shrink = true
+	if err := patch(g, "spec", "short on purpose"); err != nil {
+		t.Fatalf("a cut the writer means: %v", err)
+	}
+}
+
+// A patch through a gate set to add puts its text after the section as it
+// stood at the patch's base: the agent sends one line, not the whole
+// section, and a long section takes it without tripping the cut check. A
+// base that is no version of the section is refused; a new section takes
+// the text as it is.
+func TestAPatchCanAddLinesWithoutResendingTheSection(t *testing.T) {
+	g, w, read := sizeGate(t)
+	long := strings.TrimSpace(strings.Repeat("a line of a long imported description\n", CutLines+4))
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindFile, Task: "t1", Sections: map[string]string{"spec": long + "\n"}}); err != nil {
+		t.Fatal(err)
+	}
+	sec := func(name string) *kernel.Section {
+		st, err := read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st.Tasks["t1"].Sections[name]
+	}
+	g.Adding = true
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindPatch, Task: "t1", Section: "spec", Base: sec("spec").Current.ID, Text: "- the added line"}); err != nil {
+		t.Fatalf("adding a line: %v", err)
+	}
+	if got := sec("spec").Current.Text; got != long+"\n- the added line" {
+		t.Fatalf("the section after adding a line:\n%s", got)
+	}
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindPatch, Task: "t1", Section: "spec", Base: "nope", Text: "x"}); !errors.Is(err, ErrNoBase) {
+		t.Fatalf("adding on a base that is no version: %v", err)
+	}
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindPatch, Task: "t1", Section: "notes", Text: "first note"}); err != nil || sec("notes").Current.Text != "first note" {
+		t.Fatalf("adding to a new section: %v", err)
+	}
+}
+
+func sizeGate(t *testing.T) (Gate, kernel.Signer, func() (*kernel.State, error)) {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", "--bare", dir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	_, k, _ := ed25519.GenerateKey(rand.Reader)
+	w := kernel.Signer{Agent: "w1@casey", Key: k}
+	keys := kernel.Keys{w.Agent: k.Public().(ed25519.PublicKey)}
+	r := kernel.OpenRepo(dir)
+	rd := kernel.NewReader(r, keys)
+	store, err := view.OpenStore(dir, w.Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() (*kernel.State, error) { st, _, err := rd.Read(); return st, err }
+	return Gate{Repo: r, Auth: keys, Store: store, Read: read}, w, read
+}

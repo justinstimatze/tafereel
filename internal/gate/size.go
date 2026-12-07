@@ -102,3 +102,55 @@ func overlong(st *kernel.State, e kernel.Event) []string {
 	}
 	return why
 }
+
+// ErrNoBase: a patch that adds lines names no version of its section.
+var ErrNoBase = errors.New("no such base")
+
+// ErrCut: a patch cuts a long section to a small part of its length without
+// saying it means to.
+var ErrCut = errors.New("cuts the section short")
+
+// CutLines and CutFraction bound a patch that shrinks a section: one of at
+// least CutLines lines cut to under 1/CutFraction of its bytes is refused
+// unless the writer passes shrink. A patch replaces the whole section, and an
+// agent that sent only the line it meant to add has cut the rest.
+const (
+	CutLines    = 8
+	CutFraction = 4
+)
+
+// cut names a patch that cuts its section short, with the sizes.
+func cut(st *kernel.State, e kernel.Event) []string {
+	t := st.Tasks[e.Task]
+	if e.Kind != kernel.KindPatch || t == nil || t.Sections[e.Section] == nil {
+		return nil
+	}
+	was := t.Sections[e.Section].Current.Text
+	n := len(strings.Split(strings.TrimSpace(was), "\n"))
+	if n < CutLines || len(e.Text)*CutFraction >= len(was) {
+		return nil
+	}
+	return []string{fmt.Sprintf("patch cuts section %s from %d lines (%d bytes) to %d lines (%d bytes); a patch replaces the whole section: send its full text, add lines with append, or pass shrink to mean the cut",
+		e.Section, n, len(was), len(strings.Split(strings.TrimSpace(e.Text), "\n")), len(e.Text))}
+}
+
+// added is a patch's text put after the section's text at the patch's base,
+// for a patch that adds lines: the base check stays the patch's own, so a
+// base that is no longer current lands contested as any patch would.
+func added(st *kernel.State, e kernel.Event) (string, error) {
+	var sec *kernel.Section
+	if t := st.Tasks[e.Task]; t != nil {
+		sec = t.Sections[e.Section]
+	}
+	if sec == nil && e.Base == "" {
+		return e.Text, nil
+	}
+	if sec != nil {
+		for _, v := range append([]kernel.Version{sec.Current}, sec.History...) {
+			if v.ID == e.Base {
+				return strings.TrimRight(v.Text, "\n") + "\n" + e.Text, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("%w: append adds to the version you read; %q is no version of section %s, so read the brief and pass its version id as base", ErrNoBase, e.Base, e.Section)
+}

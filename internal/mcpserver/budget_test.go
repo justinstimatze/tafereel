@@ -8,10 +8,10 @@ import (
 // Byte budgets for the tool list as the model receives it (ModelTools): a
 // host that loads it whole pays for it on every turn. make tokens counts
 // the same lists in tokens; they run about 2.5 bytes a token, so these are
-// about 5,200 and 3,600 tokens.
+// about 5,300 and 3,550 tokens.
 const (
-	fullMenuBudget = 13100 // bytes, the menu of an agent holding no lease, tafereel_health included
-	heldMenuBudget = 8750  // bytes, the menu while it holds one
+	fullMenuBudget = 13200 // bytes, the menu of an agent holding no lease, tafereel_health included
+	heldMenuBudget = 8850  // bytes, the menu while it holds one
 )
 
 // The tool list an agent's host loads stays inside its byte budget, with a

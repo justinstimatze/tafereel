@@ -368,16 +368,15 @@ func TestAPlannerSetsObjectivesButNeverTheirBudget(t *testing.T) {
 	}
 }
 
-// A planner edits its own person's objectives but never their repos, whose
-// commits may prove work done, and on another person's objective it posts
-// a status update and nothing more: on write and, for a forged version,
-// on read.
-func TestAPlannerLeavesReposAndOtherPeoplesObjectivesAlone(t *testing.T) {
+// A planner edits its own person's objectives, their repos included, and on
+// another person's objective it posts a status update and nothing more: on
+// write and, for a forged version, on read.
+func TestAPlannerSetsItsPersonsReposButLeavesOtherPeoplesObjectivesAlone(t *testing.T) {
 	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}})
 	pol := f.policy(t)
 	planner := f.agents["p1@casey"]
-	if _, err := f.r.WriteObjective(planner, "wide", Objective{V: 1, Title: "reaches out", Repos: []string{"evil/mine"}}, pol, 10); err == nil {
-		t.Fatal("a planner created an objective with repos")
+	if _, err := f.r.WriteObjective(planner, "wide", Objective{V: 1, Title: "reaches out", Repos: []string{"acme/lib"}}, pol, 10); err != nil {
+		t.Fatalf("a planner could not create an objective with repos: %v", err)
 	}
 	ours := Objective{V: 1, Title: "ours", Repos: []string{"acme/app"}}
 	theirs := Objective{V: 1, Title: "theirs"}
@@ -394,8 +393,8 @@ func TestAPlannerLeavesReposAndOtherPeoplesObjectivesAlone(t *testing.T) {
 	}
 	more := ranked
 	more.Repos = []string{"acme/app", "evil/mine"}
-	if _, err := f.r.WriteObjective(planner, "ours", more, pol, 13); err == nil {
-		t.Fatal("a planner added a repo")
+	if _, err := f.r.WriteObjective(planner, "ours", more, pol, 13); err != nil {
+		t.Fatalf("a planner could not add a repo to its person's objective: %v", err)
 	}
 	retitled := theirs
 	retitled.Title = "now casey's priority"
@@ -422,11 +421,11 @@ func TestAPlannerLeavesReposAndOtherPeoplesObjectivesAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	forge("ours", `{"v":1,"title":"ours","rank":1,"repos":["acme/app","evil/mine"]}`, 15)
+	forge("ours", `{"v":1,"title":"ours","rank":1,"repos":["acme/app","evil/mine"],"budget":9}`, 15)
 	forge("theirs", `{"v":1,"title":"theirs","rank":1,"update":{"health":"at-risk","text":"blocked on casey's work"}}`, 15)
 	got, _ := f.r.Objectives(pol)
-	if len(got["ours"].Repos) != 1 || got["ours"].Rank != 1 {
-		t.Fatalf("a planner's forged repo counted, or its rank did not: %+v", got["ours"])
+	if got["ours"].Budget != 0 || len(got["ours"].Repos) != 2 || got["ours"].Rank != 1 {
+		t.Fatalf("a planner's forged budget counted, or its repos and rank did not: %+v", got["ours"])
 	}
 	if got["theirs"].Rank != 0 || got["theirs"].Owner != "alex" || got["theirs"].Update == nil {
 		t.Fatalf("a planner's forged edit of another person's objective counted: %+v", got["theirs"])

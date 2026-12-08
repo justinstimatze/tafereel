@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A planner can list its person's objective's repos.** `tafereel objective -repos`, and the MCP objective tools, now take a planner's write on its own person's objectives, so an orchestrating agent no longer hands every new repository to a person. Only the budget stays a person's to set. A reader older than this release skips such a version until it is rebuilt.
 - **A commit merged in one code checkout passes verify even when another checkout only fetched it.** With several checkouts given to `-code`, verify judged a commit in the first one that held it, so a checkout that had fetched another repository's history called that repository's merged commit "not on main". Now a commit counts as merged when any checkout that has it reaches it from its default branch. The refusal lists each checkout instead of one colon-joined path.
 
 ## v0.2.7 (2026-12-07)

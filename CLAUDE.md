@@ -6,7 +6,7 @@
 
 tafereel is a work tracker for fleets of coding agents, built for the agents.
 Agents hold every role at the task level: planner, worker, verifier, judge,
-gardener, reconciler and auditor. People and their planners set objectives (only a person sets budget and repos); people set policy, answer
+gardener, reconciler and auditor. People and their planners set objectives (only a person sets a budget); people set policy, answer
 decisions and read a dashboard. All state lives in git refs:
 
 - **Per-agent lanes** hold signed events.

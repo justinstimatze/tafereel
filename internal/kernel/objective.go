@@ -65,7 +65,7 @@ type Objective struct {
 	Open bool `json:"open,omitempty"`
 	// Repos are the repositories, as <owner>/<repo>, its tasks' evidence
 	// may cite a commit in by name (commit:<owner>/<repo>@<sha>) when no
-	// code checkout has them. A person lists them; none are by default.
+	// code checkout has them. A person or their planner lists them; none are by default.
 	Repos []string `json:"repos,omitempty"`
 	// Update is the newest status update: a health from Healths and a
 	// short text for a person, written by a person or their own agent. Its
@@ -387,14 +387,14 @@ func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, 
 	body, _ := json.Marshal(o)
 	if planner {
 		// A planner sets its own person's objectives the way a project lead
-		// does in a tracker, but leaves budget and repos where they stood;
+		// does in a tracker, but leaves the budget where it stood;
 		// on another person's objective it posts a status update and no
 		// more. Readers hold its version to the same rule (versionsOf).
 		if !plannerMay(owner, person.Agent, prev, body) {
 			if prev != nil && owner != PersonOf(person.Agent) {
 				return "", fmt.Errorf("objective: %s is a planner and %s is %s's: it may post a status update there and change nothing else", person.Agent, id, owner)
 			}
-			return "", fmt.Errorf("objective: %s is a planner: it may set everything on its person's objectives but budget and repos, which only a person sets", person.Agent)
+			return "", fmt.Errorf("objective: %s is a planner: it may set everything on its person's objectives but the budget, which only a person sets", person.Agent)
 		}
 	}
 	blob, err := r.git(string(body), "hash-object", "-w", "--stdin")
@@ -608,23 +608,20 @@ func plannerVersion(id string, c, blob object, a Auth, owner string, prev []byte
 
 // plannerMay says planner may write next over prev on an objective owner
 // owns. A new objective (prev nil) and its own person's objectives take
-// any edit that leaves budget and repos as they stood, none on a new one:
-// spend, and the repositories whose commits may prove work done, are a
-// person's to set. Another person's objective takes a
-// status update and nothing else.
+// any edit that leaves the budget as it stood, none on a new one: spend
+// is a person's to set. Another person's objective takes a status update
+// and nothing else.
 func plannerMay(owner, planner string, prev, next []byte) bool {
 	if prev != nil && owner != PersonOf(planner) {
 		return onlyUpdateDiffers(prev, next)
 	}
-	type held struct {
-		Budget int      `json:"budget"`
-		Repos  []string `json:"repos"`
+	var n, p struct {
+		Budget int `json:"budget"`
 	}
-	var n, p held
 	if json.Unmarshal(next, &n) != nil || prev != nil && json.Unmarshal(prev, &p) != nil {
 		return false
 	}
-	return n.Budget == p.Budget && slices.Equal(n.Repos, p.Repos)
+	return n.Budget == p.Budget
 }
 
 // onlyUpdateDiffers says two version bodies are equal but for "update",

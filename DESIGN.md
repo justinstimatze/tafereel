@@ -7,7 +7,7 @@ got here lives in git and `CHANGELOG.md`.
 ## Premises
 
 1. **Agents are the only readers and writers below the objective level,** and a
-   planner agent may write its own person's objectives too, all but budget and repos. Every
+   planner agent may write its own person's objectives too, all but the budget. Every
    format, read path and write path is shaped for an agent's tokens and round
    trips. Markdown exists only in exports.
 2. **People act in exactly three places:** objectives, policy and decisions.
@@ -25,7 +25,7 @@ got here lives in git and `CHANGELOG.md`.
 
 | Input | What it holds | Who writes it |
 | --- | --- | --- |
-| **Objective** | outcome; Done-when as runnable checks or a falsifiable bet; budget (tokens, dollars); priority; target day and milestones; constraints | a person, or their planner for all but budget and repos |
+| **Objective** | outcome; Done-when as runnable checks or a falsifiable bet; budget (tokens, dollars); priority; target day and milestones; constraints | a person, or their planner for all but the budget |
 | **Policy** | fleet rules, each with its enforcement and a test that goes red without it | a person |
 | **Decision** | an answer to an objective-level either/or the agents compiled: two objectives conflict, a budget is spent, a target day passed, a value call | a person, when asked |
 
@@ -538,7 +538,7 @@ comments edited or deleted in place, any person-facing task UI.
   evidence without one as the agent's own account.
 - A cited commit is refused at write time unless the code checkout has it, so a made-up oid cannot look more checkable than honest evidence with no ref. On a miss the check fetches each checkout's origin once (10 s at most), the one network call on a write path.
 - Done waits until every cited commit is on the checkout's default branch (origin's HEAD, else origin/main, else main). With no checkout the check cannot run, so Done passes and says so in a note. A fleet spanning repositories gives several checkouts, separated as PATH is.
-- A commit in a repository with no checkout here is cited as `commit:<owner>/<repo>@<sha>`, and only when the task's objective lists that repository in `repos`, which a person sets (`tafereel objective -repos`). Any repository would let an agent prove work with a commit on the main branch of one it controls. Such a commit is checked in a mirror under the user's cache: a bare clone of the repository's commits alone (`--filter=tree:0`), fetched from GitHub on an evidence write, a verify or `landed`, never on the hook or an in-line read. It is on main when that repository's default branch reaches it.
+- A commit in a repository with no checkout here is cited as `commit:<owner>/<repo>@<sha>`, and only when the task's objective lists that repository in `repos`, which a person or their planner sets (`tafereel objective -repos`). Any repository would let an agent prove work with a commit on the main branch of one it controls. A planner may list one too: granting the planner role trusts that agent this far, as the person who grants it already trusts it to rank and scope their objectives. Such a commit is checked in a mirror under the user's cache: a bare clone of the repository's commits alone (`--filter=tree:0`), fetched from GitHub on an evidence write, a verify or `landed`, never on the hook or an in-line read. It is on main when that repository's default branch reaches it.
 - A verifier re-runs the done-when; it does not grade a worker's description of
   having run it.
 

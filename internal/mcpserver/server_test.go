@@ -79,6 +79,10 @@ func connect(t *testing.T, f fixture) (*mcp.ClientSession, *atomic.Int32) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The first fold runs in the background and writes into the repo; a
+	// test that never waits on it (a resource read) must not end with it
+	// still writing, or removing the temp dir races it.
+	t.Cleanup(func() { srv.mu.Lock(); srv.mu.Unlock() })
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	st, ct := mcp.NewInMemoryTransports()

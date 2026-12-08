@@ -297,3 +297,28 @@ func TestEvidenceCitingRewrittenHistoryStopsCountingOnceTheDoneWhenRestatesItsPr
 		}
 	}
 }
+
+// A checkout can hold another repository's commits without having merged
+// them, after fetching that history. A commit counts as on main when any
+// checkout that has it reaches it from its default branch, whichever
+// checkout comes first; one off main in every checkout that has it is
+// still off, and not missing.
+func TestACommitOnMainInOneCheckoutIsNotOffForAnotherThatOnlyFetchedIt(t *testing.T) {
+	a, _, _ := codeRepo(t, "a.go")
+	b, bMain, bSide := codeRepo(t, "b.go")
+	if out, err := exec.Command("git", "-C", a, "fetch", "-q", b, "+refs/heads/*:refs/remotes/b/*").CombinedOutput(); err != nil {
+		t.Fatalf("fetch: %v %s", err, out)
+	}
+	roots := a + string(filepath.ListSeparator) + b
+	tk := &Task{ID: "t", Evidence: []Entry{{Ref: "commit:" + bMain}, {Ref: "commit:" + bSide}}}
+	branch, off, missing := offBranch(roots, []string{bMain, bSide})
+	if branch == "" || off[bMain] {
+		t.Fatalf("a commit on the second checkout's main reads as off because the first fetched it: %q %v", branch, off)
+	}
+	if !off[bSide] || missing[bSide] {
+		t.Fatalf("a commit off main in both checkouts: off %v missing %v", off, missing)
+	}
+	if _, offs, _ := OffMain(tk, roots, nil); len(offs) != 1 || offs[0] != bSide {
+		t.Fatalf("OffMain names %v, want only the side commit", offs)
+	}
+}

@@ -343,36 +343,42 @@ func citedCommits(t *Task) []string {
 	return cited
 }
 
-// offBranch says which of oids the default branch of the checkout that has
-// each does not contain, and the first checkout's branch. A commit no
+// offBranch says which of oids no checkout reaches on its default branch,
+// and the first checkout's branch. A checkout can hold a commit it never
+// merged (a fetch of another repository's history), so a commit one
+// checkout has off its branch is looked for in the next. A commit no
 // checkout has is off, and missing too. With no checkout, or none with a
 // branch, branch is "" and nothing is off: the check is unavailable.
 func offBranch(codeRoot string, oids []string) (branch string, off, missing map[string]bool) {
 	left := oids
+	seen := map[string]bool{}
 	for _, root := range Roots(codeRoot) {
 		b, found, offHere := offBranchIn(root, left)
 		if b == "" {
 			continue
 		}
 		if branch == "" {
-			branch, off = b, map[string]bool{}
+			branch = b
 		}
 		var rest []string
 		for _, oid := range left {
-			switch {
-			case !found[oid]:
+			if found[oid] {
+				seen[oid] = true
+			}
+			if !found[oid] || offHere[oid] {
 				rest = append(rest, oid)
-			case offHere[oid]:
-				off[oid] = true
 			}
 		}
 		left = rest
 	}
-	missing = map[string]bool{}
+	if branch == "" {
+		return "", nil, map[string]bool{}
+	}
+	off, missing = map[string]bool{}, map[string]bool{}
 	for _, oid := range left {
-		if branch != "" {
-			off[oid] = true // in no checkout: not on any main
-			missing[oid] = true
+		off[oid] = true
+		if !seen[oid] {
+			missing[oid] = true // in no checkout: not on any main
 		}
 	}
 	return branch, off, missing

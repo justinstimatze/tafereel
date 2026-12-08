@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A commit merged in one code checkout passes verify even when another checkout only fetched it.** With several checkouts given to `-code`, verify judged a commit in the first one that held it, so a checkout that had fetched another repository's history called that repository's merged commit "not on main". Now a commit counts as merged when any checkout that has it reaches it from its default branch. The refusal lists each checkout instead of one colon-joined path.
+
 ## v0.2.7 (2026-12-07)
 
 ### Breaking

@@ -81,5 +81,9 @@ GITHUB_CLIENT_ID=... GITHUB_CLIENT_SECRET=... TAFEREEL_GITHUB_TOKEN=... \
 `https://your.host/mcp` (the `-issuer` URL with `/mcp`) as a custom connector
 in their chat app. The chat registers itself: by its client metadata
 document, or by dynamic registration. `deploy/connector/` holds the hardened
-systemd unit, a Caddyfile and `deploy.sh`, which builds, swaps the binary in
-(keeping the previous one) and checks `/mcp`.
+systemd unit, a Caddyfile and `deploy.sh`, which builds the binary and hands
+it to the host's `receive-connector`, which swaps it in (keeping the previous
+one); `deploy.sh` then checks `/mcp`. Give a deploy key a forced command
+(`restrict,command="sudo /opt/tafereel/receive-connector"`) and it can deploy
+and do nothing else; tafereel's own release workflow deploys
+mcp.tafereel.dev that way on every tag.

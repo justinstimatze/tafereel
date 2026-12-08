@@ -32,3 +32,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" dist/*.tar.gz dist/checksums.txt --verify-tag --title "$TAG" --notes "See CHANGELOG.md. Verify a download with sha256sum -c checksums.txt, or gh attestation verify <file> -R ${{ github.repository }}."
+  connector:
+    # Redeploy the hosted connector (mcp.tafereel.dev) from the tag, once its
+    # tests have passed. The key may only run receive-connector on the host
+    # (deploy/connector/receive-connector); a fork has no such secret.
+    needs: release
+    if: ${{ github.repository == 'justinstimatze/tafereel' }}
+    runs-on: ubuntu-latest
+    concurrency: connector-deploy
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: connector/go.mod
+      - name: Deploy the connector
+        env:
+          DEPLOY_KEY: ${{ secrets.CONNECTOR_DEPLOY_KEY }}
+          HOST: ubuntu@52.47.89.36
+          ISSUER: https://mcp.tafereel.dev
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "52.47.89.36 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN62RbJr21PaHgLlfu86LmkuHmQ4lXiJbB99BFV/inxY" > ~/.ssh/known_hosts
+          KEY="$RUNNER_TEMP/deploy-key"
+          (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$KEY")
+          KEY="$KEY" deploy/connector/deploy.sh

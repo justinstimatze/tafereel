@@ -1,0 +1,21 @@
+#!/bin/bash
+# The host's half of deploy.sh, installed as /opt/tafereel/receive-connector
+# (root, 755) and run through sudo. It reads a connector binary on stdin,
+# swaps it in keeping the previous one as connector.prev, restarts the
+# service and prints whether it came up. The deploy key's authorized_keys
+# line forces this command, so that key can do nothing else:
+#
+#   restrict,command="sudo /opt/tafereel/receive-connector" ssh-ed25519 AAAA... connector deploy
+set -eu
+dir=/opt/tafereel
+install -m 755 /dev/stdin "$dir/connector.new"
+if [ "$(head -c 4 "$dir/connector.new" | od -An -c | tr -d ' ')" != '177ELF' ]; then
+  rm -f "$dir/connector.new"
+  echo "receive-connector: stdin was not a Linux binary" >&2
+  exit 1
+fi
+cp -p "$dir/connector" "$dir/connector.prev" 2>/dev/null || true
+mv "$dir/connector.new" "$dir/connector"
+systemctl restart tafereel-connector
+sleep 5
+systemctl is-active tafereel-connector

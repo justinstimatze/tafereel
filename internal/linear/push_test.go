@@ -792,3 +792,58 @@ func TestALinkOnAFiledTaskIsAttachedToItsIssueOnce(t *testing.T) {
 		t.Fatalf("a refused link: %v", err)
 	}
 }
+
+// An assignee an agent sets on an imported task, to someone in the
+// directory with a Linear user, reaches the issue through that agent's
+// push, once. Another agent's push leaves it, so does a push once the
+// issue already has that assignee, and an assignee with no Linear user is
+// named and left.
+func TestAnAssigneeAnAgentSetsReachesTheIssueThroughItsPush(t *testing.T) {
+	f, start := pushFixture(t)
+	task := TaskID(doneID)
+	dir := &kernel.Directory{Entries: []kernel.DirectoryEntry{{ID: "rin", LinearID: "lu-rin"}, {ID: "zed"}}}
+	set := func(who kernel.Signer, v string, at int64) {
+		t.Helper()
+		if _, err := f.r.Append(who, 0, kernel.Event{V: 1, Kind: kernel.KindFields, Task: task, Set: map[string]string{"assignee": v}, TakeOver: true}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assigns := func() []string {
+		var out []string
+		for _, w := range f.srv.writes {
+			if strings.HasPrefix(w, "assign ") {
+				out = append(out, w)
+			}
+		}
+		return out
+	}
+	set(f.plan, "rin", start+100)
+	if _, err := f.push(t, PushOptions{Org: "acme", Since: start, For: f.ver.Agent, Directory: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if a := assigns(); len(a) != 0 {
+		t.Fatalf("another agent's push assigned %v", a)
+	}
+	rep, err := f.push(t, PushOptions{Org: "acme", Since: start, For: f.plan.Agent, Directory: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ident := f.srv.byID(doneID)["identifier"].(string)
+	if a := assigns(); !slices.Equal(a, []string{"assign " + ident + " lu-rin"}) || !slices.Equal(rep.Assigned, []string{task}) {
+		t.Fatalf("assigned %v, report %v", a, rep.Assigned)
+	}
+	if _, err := f.push(t, PushOptions{Org: "acme", Since: start, For: f.plan.Agent, Directory: dir}); err != nil {
+		t.Fatal(err)
+	}
+	if a := assigns(); len(a) != 1 {
+		t.Fatalf("a second push assigned again: %v", a)
+	}
+	set(f.plan, "zed", start+200)
+	rep, err = f.push(t, PushOptions{Org: "acme", Since: start, For: f.plan.Agent, Directory: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := assigns(); len(a) != 1 || !slices.Equal(rep.NoUser, []string{task}) {
+		t.Fatalf("an assignee with no Linear user: writes %v, no user %v", a, rep.NoUser)
+	}
+}

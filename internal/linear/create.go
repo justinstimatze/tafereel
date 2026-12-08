@@ -135,6 +135,13 @@ func assigneeOf(t *kernel.Task, o PushOptions) string {
 	case person == "":
 		person = kernel.PersonOf(t.FiledBy)
 	}
+	return linearUser(person, o)
+}
+
+// linearUser is the Linear user person is: the directory entry with that
+// id, else the entry that shares an alias with that person's policy
+// member; "" when neither has a Linear user.
+func linearUser(person string, o PushOptions) string {
 	if person == "" || o.Directory == nil {
 		return ""
 	}

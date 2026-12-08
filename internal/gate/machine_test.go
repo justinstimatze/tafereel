@@ -36,6 +36,12 @@ func TestASkippedStepIsRefusedBeforeWriting(t *testing.T) {
 // Todo → In Progress → Verify → Done machine.
 func machineGate(t *testing.T) (Gate, kernel.Signer) {
 	t.Helper()
+	return machineGateWith(t)
+}
+
+// machineGateWith is machineGate with more roles for w1@casey.
+func machineGateWith(t *testing.T, roles ...string) (Gate, kernel.Signer) {
+	t.Helper()
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", "--bare", dir).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
@@ -47,7 +53,7 @@ func machineGate(t *testing.T) (Gate, kernel.Signer) {
 	w := kernel.Signer{Agent: "w1@casey", Key: wk}
 	root := pk.Public().(ed25519.PublicKey)
 	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)},
-		Agents:  map[string]kernel.Delegation{"w1@casey": {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: []string{kernel.RolePlanner, kernel.RoleWorker}}},
+		Agents:  map[string]kernel.Delegation{"w1@casey": {Key: sshsig.AuthorizedKey(wk.Public().(ed25519.PublicKey)), Roles: append([]string{kernel.RolePlanner, kernel.RoleWorker}, roles...)}},
 		Members: map[string]kernel.Member{"ana": {Name: "Ana"}},
 		Statuses: []kernel.StatusDef{
 			{Name: "Todo", Stage: kernel.StageOpen, On: map[string]kernel.Transition{"CLAIM": {Target: "In Progress"}}},
@@ -119,5 +125,31 @@ func TestAnAssigneeIsSomeoneInThePolicy(t *testing.T) {
 		if _, err := g.Append(w, ok); err != nil {
 			t.Errorf("%v: %v", ok.Set, err)
 		}
+	}
+}
+
+// Someone the workspace directory lists, such as a coworker synced from
+// Linear who runs no agent, may be assigned without a policy change, but
+// never be a delegate; a name in neither is refused with the directory's
+// nearest ids.
+func TestAnAssigneeMayBeSomeoneTheDirectoryLists(t *testing.T) {
+	g, w := machineGateWith(t, kernel.RoleDirectory)
+	if _, err := g.Repo.WriteDirectory(w, kernel.Directory{SyncedAt: 20, Entries: []kernel.DirectoryEntry{{ID: "robinexample", LinearName: "robin", LinearID: "lu-m"}}}, g.Auth, 20); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Append(w, file("t1", "")); err != nil {
+		t.Fatal(err)
+	}
+	set := func(f, v string) kernel.Event {
+		return kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{f: v}, TakeOver: true}
+	}
+	if _, err := g.Append(w, set("assignee", "robinexample")); err != nil {
+		t.Fatalf("a directory entry could not be assigned: %v", err)
+	}
+	if _, err := g.Append(w, set("delegate", "robinexample")); err == nil {
+		t.Fatal("a directory entry was made a delegate")
+	}
+	if _, err := g.Append(w, set("assignee", "robin")); err == nil || !strings.Contains(err.Error(), "nearest: robinexample") {
+		t.Fatalf("a near miss does not name the directory id: %v", err)
 	}
 }

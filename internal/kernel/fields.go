@@ -237,18 +237,24 @@ func contains(xs []string, x string) bool {
 const Outsider = "@outside"
 
 // CheckWho refuses an assignee that is not a person, a member or an agent
-// in the workspace's policy, or a delegate that is not an agent there: the policy
-// is the workspace's list of who exists. Without a policy (Keys) any name
-// passes. It runs when a field is written; a name set before a person left
-// the policy still stands.
-func CheckWho(a Auth, e Event) error {
+// in the workspace's policy, nor an entry of its directory (dir; nil when
+// there is none), or a delegate that is not an agent in the policy. A
+// directory entry can be assigned and is mirrored to Linear, but no agent
+// works for it: only an agent may be a delegate. Without a policy (Keys)
+// any name passes. It runs when a field is written; a name set before a
+// person left the policy still stands.
+func CheckWho(a Auth, e Event, dir func() (*Directory, error)) error {
 	p, ok := a.(*Policy)
 	if !ok {
 		return nil
 	}
 	var bad []string
-	if v := e.Set["assignee"]; v != "" && v != Outsider && !p.Doc.Known(v) {
-		bad = append(bad, fmt.Sprintf("assignee %q is not a person, member or agent in this workspace's policy", v))
+	if v := e.Set["assignee"]; v != "" && v != Outsider && !p.Doc.Known(v) && !inDirectory(dir, v) {
+		why := fmt.Sprintf("assignee %q is not a person, member or agent in this workspace's policy, nor in its directory", v)
+		if near := nearDirectory(dir, v); len(near) > 0 {
+			why += "; nearest: " + strings.Join(near, ", ")
+		}
+		bad = append(bad, why)
 	}
 	if v := e.Set["delegate"]; v != "" && v != Outsider {
 		if _, agent := p.Doc.Agents[v]; !agent {
@@ -256,9 +262,40 @@ func CheckWho(a Auth, e Event) error {
 		}
 	}
 	if len(bad) > 0 {
-		return fmt.Errorf("%s; tafereel invite adds a member", strings.Join(bad, "; "))
+		return fmt.Errorf("%s; tafereel directory sync adds the people a GitHub org or Linear workspace lists, and tafereel invite adds a member", strings.Join(bad, "; "))
 	}
 	return nil
+}
+
+// inDirectory says id names an entry of the directory dir reads.
+func inDirectory(dir func() (*Directory, error), id string) bool {
+	if dir == nil {
+		return false
+	}
+	d, err := dir()
+	if err != nil || d == nil {
+		return false
+	}
+	_, ok := d.Entry(id)
+	return ok
+}
+
+// nearDirectory is up to three directory ids close to want, for a refusal.
+func nearDirectory(dir func() (*Directory, error), want string) []string {
+	if dir == nil {
+		return nil
+	}
+	d, err := dir()
+	if err != nil || d == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(d.Entries))
+	names := map[string][]string{}
+	for _, e := range d.Entries {
+		ids = append(ids, e.ID)
+		names[e.ID] = []string{e.Name, e.LinearName}
+	}
+	return NearestIDs(want, ids, names, 3)
 }
 
 // ValidField says what is wrong with one value of a field, as a fields

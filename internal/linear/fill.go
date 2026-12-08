@@ -20,6 +20,10 @@ type Fill struct {
 	// (kernel.PolicyDoc.ByAlias); "" leaves the field unset, counted. Nil
 	// finds no one.
 	Who func(names ...string) string
+	// Directory is the workspace's directory: an assignee Who does not
+	// find is found here by Linear user id, so an assignee a push wrote
+	// reads back as the same entry. Nil finds no one.
+	Directory *kernel.Directory
 	// Statuses is the workspace's workflow.
 	Statuses []kernel.StatusDef
 	// Can answers whether the importer holds a role, for exits that name
@@ -48,6 +52,19 @@ func (f Fill) who(r *Ref) string {
 	return f.Who(r.Email, r.Name)
 }
 
+// listed is the directory entry whose Linear user r is, or "".
+func (f Fill) listed(r *Ref) string {
+	if r == nil || r.ID == "" || f.Directory == nil {
+		return ""
+	}
+	for _, e := range f.Directory.Entries {
+		if e.LinearID == r.ID {
+			return e.ID
+		}
+	}
+	return ""
+}
+
 var priorityNames = [...]string{"", "urgent", "high", "medium", "low"}
 
 // issueFields is what an issue says of each field tafereel models, and the
@@ -59,6 +76,8 @@ func (f Fill) issueFields(is Issue) (set map[string]string, add map[string][]str
 	}
 	if is.Assignee != nil {
 		if v := f.who(is.Assignee); v != "" {
+			set["assignee"] = v
+		} else if v := f.listed(is.Assignee); v != "" {
 			set["assignee"] = v
 		} else {
 			set["assignee"] = kernel.Outsider // still held: no agent may take it

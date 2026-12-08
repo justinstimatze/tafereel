@@ -661,7 +661,7 @@ func (g Gate) checkOn(t *kernel.Task, e *kernel.Event, agent string, now int64) 
 	if e.Kind == kernel.KindReopen {
 		return kernel.CheckReopen(t, e, agent)
 	}
-	return errors.Join(kernel.CheckFields(t, *e, agent), kernel.CheckWho(g.Auth, *e))
+	return errors.Join(kernel.CheckFields(t, *e, agent), kernel.CheckWho(g.Auth, *e, func() (*kernel.Directory, error) { return g.Repo.ReadDirectory(g.Auth) }))
 }
 
 // Redact deletes the free text of the event named id. Only a person's own

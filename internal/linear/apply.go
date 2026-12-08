@@ -182,6 +182,9 @@ func Import(ctx context.Context, c *Client, g gate.Gate, s kernel.Signer, o Opti
 	if pol, ok := g.Auth.(*kernel.Policy); ok {
 		fill.Who = pol.Doc.ByAlias
 	}
+	if fill.Directory, err = g.Repo.ReadDirectory(g.Auth); err != nil {
+		return rep, err
+	}
 	fill.Imported = map[string]Imported{}
 	for _, is := range issues {
 		if is.Project == nil {

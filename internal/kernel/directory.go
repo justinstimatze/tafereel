@@ -15,8 +15,8 @@ import (
 // whole list of people a comment may mention, synced from where they
 // already are (a GitHub org, a Linear workspace). A version counts only when
 // its signer holds RoleDirectory; the newest that counts is the directory.
-// Being in it makes someone referenceable, never a signer, claimant or
-// assignee: those stay the policy's.
+// Being in it makes someone mentionable and assignable, never a signer,
+// claimant or delegate: those stay the policy's.
 const DirectoryRef = "refs/tafereel/directory"
 
 // MaxDirectory is how many entries one version may hold.

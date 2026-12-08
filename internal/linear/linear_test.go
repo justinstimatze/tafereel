@@ -172,6 +172,13 @@ func (f *fakeLinear) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		is["updatedAt"] = edited
 		f.writes = append(f.writes, "delegate "+is["identifier"].(string)+" "+to)
 		writeData(w, map[string]any{"issueUpdate": map[string]any{"success": true}})
+	case strings.Contains(body.Query, "mutation TafereelAssign"):
+		is := f.byID(v["id"].(string))
+		to := v["to"].(string)
+		is["assignee"] = map[string]any{"id": to, "name": to}
+		is["updatedAt"] = edited
+		f.writes = append(f.writes, "assign "+is["identifier"].(string)+" "+to)
+		writeData(w, map[string]any{"issueUpdate": map[string]any{"success": true}})
 	case strings.Contains(body.Query, "query TafereelTeam"):
 		writeData(w, map[string]any{"teams": map[string]any{"nodes": []any{map[string]any{"id": "team-eng"}}}})
 	case strings.Contains(body.Query, "mutation TafereelCreate"):

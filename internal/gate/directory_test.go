@@ -44,8 +44,9 @@ func directoryGate(t *testing.T, now int64) (Gate, kernel.Signer, kernel.Signer)
 	return g, kernel.Signer{Agent: "w1@casey", Key: wk}, kernel.Signer{Agent: "bridge@casey", Key: bk}
 }
 
-// Someone in the directory may be mentioned with no change to the policy;
-// being in it does not make them an assignee, which stays the policy's.
+// Someone in the directory may be mentioned, and assigned, with no change
+// to the policy; being in it does not make them a delegate, which stays an
+// agent of the policy's.
 func TestAMentionOfADirectoryEntryIsAcceptedWithNoPolicyChange(t *testing.T) {
 	g, w, bridge := directoryGate(t, 10_000)
 	if _, err := g.Append(w, file("t1", "")); err != nil {
@@ -68,9 +69,11 @@ func TestAMentionOfADirectoryEntryIsAcceptedWithNoPolicyChange(t *testing.T) {
 	if c := st.Tasks["t1"].Comments; len(c) != 2 || c[0].Mentions[0] != "robin" {
 		t.Fatalf("comments %+v", c)
 	}
-	_, err := g.Append(w, kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{"assignee": "robin"}})
-	if err == nil {
-		t.Fatal("a directory entry was made an assignee")
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{"assignee": "robin"}}); err != nil {
+		t.Fatalf("a directory entry could not be assigned: %v", err)
+	}
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindFields, Task: "t1", Set: map[string]string{"delegate": "robin"}}); err == nil {
+		t.Fatal("a directory entry was made a delegate")
 	}
 }
 

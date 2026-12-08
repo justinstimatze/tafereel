@@ -94,6 +94,11 @@ type PushReport struct {
 	// Unassigned is the created issues no Linear user could be found to
 	// assign: their task's person has no directory entry with a Linear user.
 	Unassigned []string `json:"unassigned,omitempty"`
+	// Assigned is the issues this push assigned to the Linear user an
+	// agent's assignee is; NoUser, the tasks whose assignee an agent set
+	// has no Linear user in the directory, so their issue was left.
+	Assigned []string `json:"assigned,omitempty"`
+	NoUser   []string `json:"no_user,omitempty"`
 	// Linked is each issue and link a push attached to it.
 	Linked   []string          `json:"linked,omitempty"`
 	Sections []string          `json:"sections"`
@@ -158,6 +163,10 @@ const releaseMutation = `mutation TafereelRelease($id: String!, $state: String!)
 
 const descriptionMutation = `mutation TafereelDescription($id: String!, $d: String!) {
   issueUpdate(id: $id, input: { description: $d }) { success }
+}`
+
+const assigneeMutation = `mutation TafereelAssign($id: String!, $to: String!) {
+  issueUpdate(id: $id, input: { assigneeId: $to }) { success }
 }`
 
 const commentMutation = `mutation TafereelComment($id: String!, $body: String!) {
@@ -283,6 +292,9 @@ func Push(ctx context.Context, c *Client, st *kernel.State, o PushOptions) (Push
 				rep.Requests = c.Requests
 				return rep, err
 			}
+		}
+		if err := pushAssignee(ctx, c, t, is, o, &rep); err != nil {
+			return rep, err
 		}
 		if err := pushLinks(ctx, c, t, is, o, &rep); err != nil {
 			rep.Requests = c.Requests
@@ -499,6 +511,9 @@ func owed(t *kernel.Task, o PushOptions) bool {
 			return true
 		}
 	}
+	if assigned(t, o) {
+		return true
+	}
 	if len(linksOwed(t, o)) > 0 {
 		return true
 	}
@@ -508,6 +523,37 @@ func owed(t *kernel.Task, o PushOptions) bool {
 		}
 	}
 	return false
+}
+
+// assigned says the push owes t's assignee: an agent it writes for set
+// it, at or after the push's start, to someone, not to an outsider.
+func assigned(t *kernel.Task, o PushOptions) bool {
+	a := t.Assigned
+	v := t.Fields["assignee"]
+	return a != nil && a.By != o.Importer && a.At >= o.Since && (o.For == "" || a.By == o.For) && v != "" && v != kernel.Outsider
+}
+
+// pushAssignee assigns is to the Linear user t's assignee is, when an
+// agent this push writes for set it and is is assigned to someone else.
+// An assignee with no Linear user is named in the report and left; a
+// cleared assignee is not mirrored, so tafereel never unassigns an issue.
+func pushAssignee(ctx context.Context, c *Client, t *kernel.Task, is Issue, o PushOptions, rep *PushReport) error {
+	if !assigned(t, o) {
+		return nil
+	}
+	to := linearUser(t.Fields["assignee"], o)
+	switch {
+	case to == "":
+		rep.NoUser = append(rep.NoUser, t.ID)
+		return nil
+	case is.Assignee != nil && is.Assignee.ID == to:
+		return nil
+	}
+	rep.Assigned = append(rep.Assigned, t.ID)
+	if o.DryRun {
+		return nil
+	}
+	return c.mutate(ctx, assigneeMutation, "issueUpdate", map[string]any{"id": is.ID, "to": to})
 }
 
 // commentsFor is what an agent wrote on t at or after since that is not on

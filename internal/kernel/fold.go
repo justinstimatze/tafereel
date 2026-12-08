@@ -75,13 +75,16 @@ type Task struct {
 	Comments  []Comment  `json:"comments,omitempty"`  // plain discussion, in fold order
 	// Redactions say whose text was deleted from which of this task's
 	// events, by whom and when; the text itself reads as RedactedText.
-	Redactions []Redaction         `json:"redactions,omitempty"`
-	Fields     map[string]string   `json:"fields,omitempty"`    // scalar fields: assignee, priority, ...
-	Lists      map[string][]string `json:"lists,omitempty"`     // list fields, each sorted: labels, links, ...
-	Closed     *Entry              `json:"closed,omitempty"`    // ended without Done, and why
-	ClosedAs   string              `json:"closed_as,omitempty"` // the close's outcome
-	Holds      []Entry             `json:"holds,omitempty"`     // persons' holds and lifts in fold order; a lift has no text (Hold)
-	Done       *Verdict            `json:"done,omitempty"`
+	Redactions []Redaction       `json:"redactions,omitempty"`
+	Fields     map[string]string `json:"fields,omitempty"` // scalar fields: assignee, priority, ...
+	// Assigned is who last set or cleared the assignee field, and when: a
+	// push mirrors an assignee only its own agent set.
+	Assigned *Entry              `json:"assigned,omitempty"`
+	Lists    map[string][]string `json:"lists,omitempty"`     // list fields, each sorted: labels, links, ...
+	Closed   *Entry              `json:"closed,omitempty"`    // ended without Done, and why
+	ClosedAs string              `json:"closed_as,omitempty"` // the close's outcome
+	Holds    []Entry             `json:"holds,omitempty"`     // persons' holds and lifts in fold order; a lift has no text (Hold)
+	Done     *Verdict            `json:"done,omitempty"`
 	// ClaimsRewritten is the done-when patch by an agent that has held the
 	// task, under a lease or after one, that last changed its claims rather
 	// than only ticking them: a worker changed what it will be judged by.
@@ -426,6 +429,9 @@ func foldInto(st *State, in []Recorded, o Opts) {
 				continue
 			}
 			applyFields(t, e.Event)
+			if _, ok := e.Set["assignee"]; ok {
+				t.Assigned = &Entry{ID: e.ID, By: e.Agent, At: e.At}
+			}
 			giveKey(st, t, e)
 		case KindHold, KindUnhold:
 			t.Holds = append(t.Holds, Entry{ID: e.ID, By: e.Agent, At: e.At, Text: e.Text})

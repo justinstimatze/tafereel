@@ -243,3 +243,16 @@ func TestANewcomersImportLeavesTheirOwnDelegatedTicketsTakeable(t *testing.T) {
 		t.Errorf("a stranger's delegated ticket is takeable: %v", theirs.Fields)
 	}
 }
+
+// A Linear assignee no member's alias names is read as the directory entry
+// with that Linear user, so an assignee a push wrote comes back as the same
+// person; one in neither is still held as an outsider.
+func TestAnImportedAssigneeIsFoundInTheDirectoryByLinearUser(t *testing.T) {
+	f := Fill{Directory: &kernel.Directory{Entries: []kernel.DirectoryEntry{{ID: "robinexample", LinearID: "lu-m"}}}}
+	if set, _, _ := f.issueFields(Issue{Assignee: &Ref{ID: "lu-m", Name: "robin"}}); set["assignee"] != "robinexample" {
+		t.Fatalf("a directory person assigned in Linear reads as %q", set["assignee"])
+	}
+	if set, _, _ := f.issueFields(Issue{Assignee: &Ref{ID: "lu-x", Name: "stranger"}}); set["assignee"] != kernel.Outsider {
+		t.Fatalf("someone in neither reads as %q", set["assignee"])
+	}
+}

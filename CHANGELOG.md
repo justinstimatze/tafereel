@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A task can be assigned to anyone the workspace directory lists, and the assignee reaches Linear.** Before, an assignee had to be in the policy, so naming a coworker who runs no agent took a member grant signed by a person. Now `fields assignee:<id>` takes a directory id (a GitHub login, or `linear-<name>`; a near miss names the nearest ids), and the next `linear push` of the agent that set it assigns the Linear issue to that person. Clearing an assignee is not mirrored.
 - **A planner can list its person's objective's repos.** `tafereel objective -repos`, and the MCP objective tools, now take a planner's write on its own person's objectives, so an orchestrating agent no longer hands every new repository to a person. Only the budget stays a person's to set. A reader older than this release skips such a version until it is rebuilt.
 - **A commit merged in one code checkout passes verify even when another checkout only fetched it.** With several checkouts given to `-code`, verify judged a commit in the first one that held it, so a checkout that had fetched another repository's history called that repository's merged commit "not on main". Now a commit counts as merged when any checkout that has it reaches it from its default branch. The refusal lists each checkout instead of one colon-joined path.
 

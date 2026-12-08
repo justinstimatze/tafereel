@@ -348,6 +348,24 @@ func TestAPlannerSetsObjectivesButNeverTheirBudget(t *testing.T) {
 	if got, _ = f.r.Objectives(pol); got["ship"].Update.Text != "one task still stalled" {
 		t.Fatalf("a worker's forged update counted: %+v", got["ship"].Update)
 	}
+	// A write is judged against the newest valid version, as a reader judges
+	// it, not against the forged one on the tip: keeping budget 5 passes.
+	parent = f.r.resolve(ref)
+	blob, _ = f.r.git(`{"v":1,"title":"ship it","budget":999}`, "hash-object", "-w", "--stdin")
+	tree, _ = f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+	if forged, err = f.r.signedCommit(planner, strings.TrimSpace(tree), parent, "x\n", 27); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.git("", "update-ref", ref, forged, parent); err != nil {
+		t.Fatal(err)
+	}
+	up.Update = &Update{Health: "on-track", Text: "unstalled"}
+	if _, err := f.r.WriteObjective(planner, "ship", up, pol, 28); err != nil {
+		t.Fatalf("a planner's write over a skipped version was refused: %v", err)
+	}
+	if got, _ := f.r.Objectives(pol); got["ship"].Update.Text != "unstalled" || got["ship"].Budget != 5 {
+		t.Fatalf("a planner's write over a skipped version did not count: %+v", got["ship"])
+	}
 }
 
 // A planner edits its own person's objectives but never their repos, whose

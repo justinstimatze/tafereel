@@ -164,7 +164,7 @@ func ObjectiveRef(objs map[string]Objective, ref string) (string, error) {
 	case 1:
 		return hits[0], nil
 	case 0:
-		msg := fmt.Sprintf("objective %s has not been written by a person, and no objective's title has those words", ref)
+		msg := fmt.Sprintf("objective %s has not been written, and no objective's title has those words", ref)
 		if near := nearestObjectives(objs, want, 3); len(near) > 0 {
 			msg += "; nearest: " + strings.Join(near, ", ")
 		}
@@ -370,12 +370,16 @@ func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, 
 	ref := ObjectivePrefix + id
 	parent := r.resolve(ref)
 	owner := ""
+	var prev []byte // the newest valid version, which readers judge a planner's against
 	if parent != "" {
 		cur, err := r.objectivesAt(map[string]string{ref: parent}, a)
 		if err != nil {
 			return "", err
 		}
-		owner = cur[id].Owner
+		if c, ok := cur[id]; ok {
+			owner = c.Owner
+			prev, _ = json.Marshal(c)
+		}
 		if u := cur[id].Unknown; len(u) > 0 {
 			return "", fmt.Errorf("objective %s carries fields this build does not know (%s); upgrade tafereel before editing it, or the edit would drop them", id, strings.Join(u, ", "))
 		}
@@ -386,16 +390,8 @@ func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, 
 		// does in a tracker, but leaves budget and repos where they stood;
 		// on another person's objective it posts a status update and no
 		// more. Readers hold its version to the same rule (versionsOf).
-		var cur []byte
-		if parent != "" {
-			b, err := r.git("", "cat-file", "blob", parent+":objective.json")
-			if err != nil {
-				return "", err
-			}
-			cur = []byte(b)
-		}
-		if !plannerMay(owner, person.Agent, cur, body) {
-			if cur != nil && owner != PersonOf(person.Agent) {
+		if !plannerMay(owner, person.Agent, prev, body) {
+			if prev != nil && owner != PersonOf(person.Agent) {
 				return "", fmt.Errorf("objective: %s is a planner and %s is %s's: it may post a status update there and change nothing else", person.Agent, id, owner)
 			}
 			return "", fmt.Errorf("objective: %s is a planner: it may set everything on its person's objectives but budget and repos, which only a person sets", person.Agent)

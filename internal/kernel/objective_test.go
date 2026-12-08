@@ -272,16 +272,22 @@ func TestAnObjectiveUpdateHasAHealthFromAFixedListAndKeepsItsAuthorAcrossOtherEd
 	}
 }
 
-// A planner posts a status update on an existing objective and changes
-// nothing else: a write that moves anything but the update is refused,
-// a forged version that does is skipped on read, and a worker posts none.
-func TestAPlannerPostsAnObjectivesStatusUpdateAndNothingElse(t *testing.T) {
+// A planner sets objectives and posts their status updates but never moves
+// a budget: a write that does is refused, a forged version that does is
+// skipped on read, and a worker writes none.
+func TestAPlannerSetsObjectivesButNeverTheirBudget(t *testing.T) {
 	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}, "w1@casey": {RoleWorker}})
 	pol := f.policy(t)
 	planner := f.agents["p1@casey"]
 	base := Objective{V: 1, Title: "ship it", Budget: 5}
-	if _, err := f.r.WriteObjective(planner, "ship", Objective{V: 1, Title: "ship it", Update: &Update{Health: "on-track", Text: "fine"}}, pol, 20); err == nil {
-		t.Fatal("a planner created an objective")
+	if _, err := f.r.WriteObjective(planner, "funded", Objective{V: 1, Title: "with a budget", Budget: 5}, pol, 20); err == nil {
+		t.Fatal("a planner created an objective with a budget")
+	}
+	if _, err := f.r.WriteObjective(planner, "draft", Objective{V: 1, Title: "drafted by a planner", Rank: 2}, pol, 20); err != nil {
+		t.Fatalf("a planner could not create an objective without a budget: %v", err)
+	}
+	if got, _ := f.r.Objectives(pol); got["draft"].Rank != 2 || got["draft"].Owner != "casey" {
+		t.Fatalf("the planner's objective did not count, or its owner is not its person: %+v", got["draft"])
 	}
 	if _, err := f.r.WriteObjective(f.people["casey"], "ship", base, pol, 21); err != nil {
 		t.Fatal(err)
@@ -341,5 +347,70 @@ func TestAPlannerPostsAnObjectivesStatusUpdateAndNothingElse(t *testing.T) {
 	}
 	if got, _ = f.r.Objectives(pol); got["ship"].Update.Text != "one task still stalled" {
 		t.Fatalf("a worker's forged update counted: %+v", got["ship"].Update)
+	}
+}
+
+// A planner edits its own person's objectives but never their repos, whose
+// commits may prove work done, and on another person's objective it posts
+// a status update and nothing more: on write and, for a forged version,
+// on read.
+func TestAPlannerLeavesReposAndOtherPeoplesObjectivesAlone(t *testing.T) {
+	f := newFleet(t, map[string][]string{"p1@casey": {RolePlanner}})
+	pol := f.policy(t)
+	planner := f.agents["p1@casey"]
+	if _, err := f.r.WriteObjective(planner, "wide", Objective{V: 1, Title: "reaches out", Repos: []string{"evil/mine"}}, pol, 10); err == nil {
+		t.Fatal("a planner created an objective with repos")
+	}
+	ours := Objective{V: 1, Title: "ours", Repos: []string{"acme/app"}}
+	theirs := Objective{V: 1, Title: "theirs"}
+	if _, err := f.r.WriteObjective(f.people["casey"], "ours", ours, pol, 11); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.WriteObjective(f.people["alex"], "theirs", theirs, pol, 11); err != nil {
+		t.Fatal(err)
+	}
+	ranked := ours
+	ranked.Rank = 1
+	if _, err := f.r.WriteObjective(planner, "ours", ranked, pol, 12); err != nil {
+		t.Fatalf("a planner could not rank its person's objective: %v", err)
+	}
+	more := ranked
+	more.Repos = []string{"acme/app", "evil/mine"}
+	if _, err := f.r.WriteObjective(planner, "ours", more, pol, 13); err == nil {
+		t.Fatal("a planner added a repo")
+	}
+	retitled := theirs
+	retitled.Title = "now casey's priority"
+	retitled.Rank = 1
+	if _, err := f.r.WriteObjective(planner, "theirs", retitled, pol, 13); err == nil {
+		t.Fatal("a planner edited another person's objective")
+	}
+	up := theirs
+	up.Update = &Update{Health: "at-risk", Text: "blocked on casey's work"}
+	if _, err := f.r.WriteObjective(planner, "theirs", up, pol, 14); err != nil {
+		t.Fatalf("a planner could not post an update on another person's objective: %v", err)
+	}
+	forge := func(id, body string, at int64) {
+		t.Helper()
+		ref := ObjectivePrefix + id
+		parent := f.r.resolve(ref)
+		blob, _ := f.r.git(body, "hash-object", "-w", "--stdin")
+		tree, _ := f.r.git("100644 blob "+strings.TrimSpace(blob)+"\tobjective.json\n", "mktree")
+		c, err := f.r.signedCommit(planner, strings.TrimSpace(tree), parent, "x\n", at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.r.git("", "update-ref", ref, c, parent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	forge("ours", `{"v":1,"title":"ours","rank":1,"repos":["acme/app","evil/mine"]}`, 15)
+	forge("theirs", `{"v":1,"title":"theirs","rank":1,"update":{"health":"at-risk","text":"blocked on casey's work"}}`, 15)
+	got, _ := f.r.Objectives(pol)
+	if len(got["ours"].Repos) != 1 || got["ours"].Rank != 1 {
+		t.Fatalf("a planner's forged repo counted, or its rank did not: %+v", got["ours"])
+	}
+	if got["theirs"].Rank != 0 || got["theirs"].Owner != "alex" || got["theirs"].Update == nil {
+		t.Fatalf("a planner's forged edit of another person's objective counted: %+v", got["theirs"])
 	}
 }

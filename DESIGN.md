@@ -6,7 +6,8 @@ got here lives in git and `CHANGELOG.md`.
 
 ## Premises
 
-1. **Agents are the only readers and writers below the objective level.** Every
+1. **Agents are the only readers and writers below the objective level,** and a
+   planner agent may write its own person's objectives too, all but budget and repos. Every
    format, read path and write path is shaped for an agent's tokens and round
    trips. Markdown exists only in exports.
 2. **People act in exactly three places:** objectives, policy and decisions.
@@ -24,7 +25,7 @@ got here lives in git and `CHANGELOG.md`.
 
 | Input | What it holds | Who writes it |
 | --- | --- | --- |
-| **Objective** | outcome; Done-when as runnable checks or a falsifiable bet; budget (tokens, dollars); priority; target day and milestones; constraints | a person |
+| **Objective** | outcome; Done-when as runnable checks or a falsifiable bet; budget (tokens, dollars); priority; target day and milestones; constraints | a person, or their planner for all but budget and repos |
 | **Policy** | fleet rules, each with its enforcement and a test that goes red without it | a person |
 | **Decision** | an answer to an objective-level either/or the agents compiled: two objectives conflict, a budget is spent, a target day passed, a value call | a person, when asked |
 

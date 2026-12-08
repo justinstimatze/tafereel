@@ -41,7 +41,7 @@ type Objective struct {
 	// a person's own view to draw.
 	Target     string      `json:"target,omitempty"`
 	Milestones []Milestone `json:"milestones,omitempty"`
-	// Rank is where a person puts this objective in the fleet's focus: next
+	// Rank is where a person or planner puts this objective in the fleet's focus: next
 	// offers rank 1's ready tasks before rank 2's, and every ranked
 	// objective's before an unranked one's (0), after the agent's own
 	// delegated and assigned work and ahead of task priority, which then
@@ -307,8 +307,8 @@ func personKey(a Auth, id string) (ed25519.PublicKey, bool) {
 
 // objectiveKey is the key that may sign objectives as id at time at: a
 // person's own, or a personal agent's (DESIGN.md "Participating from a
-// personal agent"), whose delegation is current. Its versions read "<agent>@<person>", which is the via line. No
-// other agent qualifies, whatever roles it holds.
+// personal agent"), whose delegation is current. Its versions read "<agent>@<person>", which is the via line. A
+// planner's versions are checked apart, by plannerVersion.
 func objectiveKey(a Auth, id string, at int64) (ed25519.PublicKey, bool) {
 	if k, ok := personKey(a, id); ok {
 		return k, true
@@ -329,10 +329,10 @@ func objectiveKey(a Auth, id string, at int64) (ed25519.PublicKey, bool) {
 	return p.Key(id)
 }
 
-// WriteObjective appends a version of objective id, signed by a person or
-// by a person's personal agent. Task agents cannot write objectives,
-// whatever roles they hold: setting what the fleet works toward, and what it
-// may spend, is a person's call.
+// WriteObjective appends a version of objective id, signed by a person, a
+// person's personal agent or a planner. A planner leaves the budget as it
+// stands: what the fleet may spend is a person's call. Other task agents
+// cannot write objectives.
 func (r Repo) WriteObjective(person Signer, id string, o Objective, a Auth, now int64) (string, error) {
 	return r.WriteObjectiveFrom(person, id, o, a, now, "", nil)
 }
@@ -362,29 +362,43 @@ func (r Repo) WriteObjectiveFrom(person Signer, id string, o Objective, a Auth, 
 		planner = true
 	}
 	if !ok || !k.Equal(person.Key.Public()) {
-		return "", fmt.Errorf("objective: %s is not a person in the policy, nor a person's personal agent; only people write objectives, and planners their status updates", person.Agent)
+		return "", fmt.Errorf("objective: %s is not a person in the policy, a person's personal agent or a planner; only they write objectives", person.Agent)
 	}
 	if why := OutOfScope(a, person.Agent, nil, Event{Objective: id}); why != "" {
 		return "", fmt.Errorf("objective: %s", why)
 	}
 	ref := ObjectivePrefix + id
 	parent := r.resolve(ref)
+	owner := ""
 	if parent != "" {
 		cur, err := r.objectivesAt(map[string]string{ref: parent}, a)
 		if err != nil {
 			return "", err
 		}
+		owner = cur[id].Owner
 		if u := cur[id].Unknown; len(u) > 0 {
 			return "", fmt.Errorf("objective %s carries fields this build does not know (%s); upgrade tafereel before editing it, or the edit would drop them", id, strings.Join(u, ", "))
 		}
 	}
 	body, _ := json.Marshal(o)
 	if planner {
-		// A planner posts a status update and changes nothing else; readers
-		// hold its version to the same rule (versionsOf).
-		cur, err := r.git("", "cat-file", "blob", parent+":objective.json")
-		if parent == "" || err != nil || o.Update == nil || !onlyUpdateDiffers([]byte(cur), body) {
-			return "", fmt.Errorf("objective: %s is a planner: it may post a status update (health and text) on an existing objective and change nothing else; only people set objectives", person.Agent)
+		// A planner sets its own person's objectives the way a project lead
+		// does in a tracker, but leaves budget and repos where they stood;
+		// on another person's objective it posts a status update and no
+		// more. Readers hold its version to the same rule (versionsOf).
+		var cur []byte
+		if parent != "" {
+			b, err := r.git("", "cat-file", "blob", parent+":objective.json")
+			if err != nil {
+				return "", err
+			}
+			cur = []byte(b)
+		}
+		if !plannerMay(owner, person.Agent, cur, body) {
+			if cur != nil && owner != PersonOf(person.Agent) {
+				return "", fmt.Errorf("objective: %s is a planner and %s is %s's: it may post a status update there and change nothing else", person.Agent, id, owner)
+			}
+			return "", fmt.Errorf("objective: %s is a planner: it may set everything on its person's objectives but budget and repos, which only a person sets", person.Agent)
 		}
 	}
 	blob, err := r.git(string(body), "hash-object", "-w", "--stdin")
@@ -552,8 +566,8 @@ type version struct {
 // versionsOf is objective id's valid versions, oldest first, from objs as
 // rev-list reads them (newest first, commit then blob). A person's or
 // their personal agent's version is valid on its own; a planner's only
-// when it changes nothing but the update of the valid version before it,
-// so a planner reports health and never moves budget, rank or target.
+// when plannerMay allows it against the valid version before it, so a
+// planner sets its person's objectives but never moves spend or repos.
 func versionsOf(id string, objs []object, a Auth) []version {
 	var vs []version
 	for i := len(objs) - 2; i >= 0; i -= 2 {
@@ -563,19 +577,21 @@ func versionsOf(id string, objs []object, a Auth) []version {
 			vs = append(vs, version{o, signer, at, objs[i+1].body})
 			continue
 		}
-		if len(vs) == 0 {
-			continue
+		var prev []byte
+		owner := ""
+		if len(vs) > 0 {
+			prev, owner = vs[len(vs)-1].blob, PersonOf(vs[0].signer)
 		}
-		if o, signer, at, ok := plannerUpdate(id, objs[i], objs[i+1], a, vs[len(vs)-1].blob); ok {
+		if o, signer, at, ok := plannerVersion(id, objs[i], objs[i+1], a, owner, prev); ok {
 			vs = append(vs, version{o, signer, at, objs[i+1].body})
 		}
 	}
 	return vs
 }
 
-// plannerUpdate checks a version signed by a planner: valid when it
-// carries an update and its body equals prev's but for the update.
-func plannerUpdate(id string, c, blob object, a Auth, prev []byte) (Objective, string, int64, bool) {
+// plannerVersion checks a version signed by a planner against prev, the
+// valid version before it, and owner, the objective's owner.
+func plannerVersion(id string, c, blob object, a Auth, owner string, prev []byte) (Objective, string, int64, bool) {
 	payload, sig, committer, _ := sshsig.SplitCommit(c.body)
 	signer, at := parseIdent(committer)
 	if !a.Can(signer, RolePlanner, at) || OutOfScope(a, signer, nil, Event{Objective: id}) != "" {
@@ -587,11 +603,32 @@ func plannerUpdate(id string, c, blob object, a Auth, prev []byte) (Objective, s
 		return Objective{}, "", 0, false
 	}
 	var o Objective
-	if json.Unmarshal(blob.body, &o) != nil || o.validate() != nil || o.Update == nil || !onlyUpdateDiffers(prev, blob.body) {
+	if json.Unmarshal(blob.body, &o) != nil || o.validate() != nil || !plannerMay(owner, signer, prev, blob.body) {
 		return Objective{}, "", 0, false
 	}
 	o.Unknown = unknownFields(blob.body)
 	return o, signer, at, true
+}
+
+// plannerMay says planner may write next over prev on an objective owner
+// owns. A new objective (prev nil) and its own person's objectives take
+// any edit that leaves budget and repos as they stood, none on a new one:
+// spend, and the repositories whose commits may prove work done, are a
+// person's to set. Another person's objective takes a
+// status update and nothing else.
+func plannerMay(owner, planner string, prev, next []byte) bool {
+	if prev != nil && owner != PersonOf(planner) {
+		return onlyUpdateDiffers(prev, next)
+	}
+	type held struct {
+		Budget int      `json:"budget"`
+		Repos  []string `json:"repos"`
+	}
+	var n, p held
+	if json.Unmarshal(next, &n) != nil || prev != nil && json.Unmarshal(prev, &p) != nil {
+		return false
+	}
+	return n.Budget == p.Budget && slices.Equal(n.Repos, p.Repos)
 }
 
 // onlyUpdateDiffers says two version bodies are equal but for "update",

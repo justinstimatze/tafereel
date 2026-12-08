@@ -12,7 +12,8 @@ person's agents.
 
 ## The mindset shift
 
-**Agents own tasks. People own objectives, policy and decisions.** In Linear a
+**Agents own tasks. People own objectives, policy and decisions,** and a
+planner agent may set its own person's objectives too, all but budget and repos. In Linear a
 person files, triages, assigns, refines and closes issues. Here no person
 touches a task. A person does three things:
 
@@ -71,7 +72,7 @@ that says what each key may do. A teammate is added with
 | Linear | tafereel | Notes |
 | --- | --- | --- |
 | Issue | **Task** | Sections `spec` and `done-when`, plus evidence, handoffs, comments and fields. You choose the id (`-task t1`). An imported issue is `lin-<uuid>` and keeps its short name, so `-task ENG-12` works. |
-| Project | **Objective** | An id, title, intent, budget, optional target date and milestones. Only a person's key, or their personal agent, writes one. The import makes an objective from each project and leaves existing ones alone. A task also has a plain `project` field. |
+| Project | **Objective** | An id, title, intent, budget, optional target date and milestones. A person, their personal agent or their planner writes one; only a person sets its budget and repos, as in Linear where a member can create a project but a guest cannot. The import makes an objective from each project and leaves existing ones alone. A task also has a plain `project` field. |
 | Initiative | None | Nothing groups objectives. `tafereel drift -initiative <id>` reads a Linear initiative and reports where its projects and the objectives disagree; it writes nothing. |
 | Cycle | `cycle` field | A plain value. Nothing rolls tasks over or closes a cycle. "What ships this week" is `tafereel pulse` and `tafereel export -since 7d`. |
 | Roadmap, milestone, target date | Objective `target` and `milestones`; task `milestone` field | `tafereel objective -target 2027-02-01 -milestones "Beta=2027-01-15; GA"`. Export carries the dates. Your own view draws the timeline. |

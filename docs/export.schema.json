@@ -467,7 +467,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Its title, set by a person."
+          "description": "Its title, set by a person or their planner."
         },
         "intent": {
           "type": "string",
@@ -477,8 +477,8 @@
         "owner": {"type": "string", "description": "The person who set it: the signer of its oldest version, or the person whose personal agent signed it. In a workspace several people share, next offers its unassigned tasks only to this person's agents, and its budget decision asks this person alone."},
         "target": {"type": "string", "format": "date", "description": "The day, YYYY-MM-DD, it aims to land by."},
         "update": {"type": "object", "required": ["health", "text", "by", "at"], "description": "Its newest status update, posted by a person, their own agent or a planner. Absent when it has none.", "properties": {"health": {"enum": ["on-track", "at-risk", "off-track"], "description": "How it stands: on-track, at-risk or off-track."}, "text": {"type": "string", "description": "How it is going, for people; the first line is its summary."}, "by": {"type": "string", "description": "Who posted it."}, "at": {"type": "integer", "description": "When it was posted, unix seconds."}}},
-        "rank": {"type": "integer", "minimum": 1, "description": "Its place in the fleet's focus, set by a person: next offers rank 1's tasks first, then 2's; absent means unranked, after every ranked objective."},
-        "wip": {"type": "integer", "minimum": 1, "description": "How many of its tasks may be claimed at once before next offers no more of them, set by a person; absent means no limit."},
+        "rank": {"type": "integer", "minimum": 1, "description": "Its place in the fleet's focus, set by a person or their planner: next offers rank 1's tasks first, then 2's; absent means unranked, after every ranked objective."},
+        "wip": {"type": "integer", "minimum": 1, "description": "How many of its tasks may be claimed at once before next offers no more of them, set by a person or their planner; absent means no limit."},
         "milestones": {"type": "array", "description": "Its dated stops, in date order; tasks name one in their milestone field.", "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "description": "The milestone's name, as a task's milestone field holds it."}, "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD; absent when undated."}}}},
         "budget": {
           "type": "integer",

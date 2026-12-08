@@ -453,7 +453,7 @@ func TestPersonalAgentWritesObjectivesForItsPerson(t *testing.T) {
 		t.Fatalf("the personal agent's objective did not count: %+v", objs)
 	}
 	if _, err := f.r.WriteObjective(f.agents["plan@casey"], "ship", Objective{V: 1, Title: "Planner's"}, pol, 101); err == nil {
-		t.Fatal("a planner wrote an objective")
+		t.Fatal("a planner moved an objective's budget")
 	}
 	if _, err := f.r.WriteObjective(desk, "late", Objective{V: 1, Title: "After expiry"}, pol, 2000); err == nil {
 		t.Fatal("an expired personal delegation wrote an objective")

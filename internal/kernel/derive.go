@@ -185,6 +185,14 @@ func (r Repo) close(s Signer, task, outcome, why string, now int64) error {
 	if _, err := r.Append(s, 0, Event{V: 1, Kind: KindClose, Task: task, Outcome: outcome, Text: why}, now); err != nil {
 		return err
 	}
+	return r.Unready(s, task, now)
+}
+
+// Unready withdraws the ready marker of a closed task, if it has one. A
+// close while someone holds the task leaves the claim, and that holder's
+// release or a reap puts a ready marker back; this takes it off again.
+// The caller has read that the task is closed.
+func (r Repo) Unready(s Signer, task string, now int64) error {
 	head := r.headOf(task)
 	ready := r.resolve(ReadyPrefix + task)
 	if ready == "" {

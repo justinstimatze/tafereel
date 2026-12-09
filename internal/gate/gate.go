@@ -709,6 +709,10 @@ func (g Gate) Claim(s kernel.Signer, task string, ttl, now int64, scopes ...stri
 		return kernel.Lease{}, err
 	}
 	t := st.Tasks[task]
+	if t != nil && t.Closed != nil {
+		// Closed while held, a release can leave it queued: still not work.
+		return kernel.Lease{}, notReady(task + " is closed as " + t.ClosedAs)
+	}
 	if err := kernel.MayTake(t, s.Agent); err != nil {
 		return kernel.Lease{}, fmt.Errorf("not claimed: %w", err)
 	}
@@ -987,6 +991,14 @@ func (g Gate) ReleaseWhy(s kernel.Signer, task, handoff, reason string, now int6
 		time.Sleep(releaseRetry)
 		if err := g.release(s, task, handoff, reason, now); err != nil {
 			return err
+		}
+	}
+	// A task closed while this agent held it goes back to no queue.
+	if st, err := g.Read(); err == nil {
+		if t := st.Tasks[task]; t != nil && t.Closed != nil {
+			if err := g.Repo.Unready(s, task, now); err != nil {
+				return err
+			}
 		}
 	}
 	return g.ownRelease(s.Agent, task, handoff, before)

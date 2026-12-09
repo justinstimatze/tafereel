@@ -197,6 +197,10 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 	for _, l := range ready {
 		t := task(l.Task)
 		switch {
+		case t != nil && t.Closed != nil:
+			// Closed while held, then handed back: not work. Take its
+			// marker off the queue so nobody else meets it.
+			_ = r.Unready(s, l.Task, now)
 		case t != nil && t.Untriaged:
 			untriaged++ // waits to be sorted: a planner or person moves it out of triage
 		case MayTake(t, s.Agent) != nil, othersWork(st, t, l.Objective, s.Agent):

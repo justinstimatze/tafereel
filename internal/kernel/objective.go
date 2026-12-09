@@ -563,7 +563,7 @@ type version struct {
 // rev-list reads them (newest first, commit then blob). A person's or
 // their personal agent's version is valid on its own; a planner's only
 // when plannerMay allows it against the valid version before it, so a
-// planner sets its person's objectives but never moves spend or repos.
+// planner sets its person's objectives repos included, but never moves spend.
 func versionsOf(id string, objs []object, a Auth) []version {
 	var vs []version
 	for i := len(objs) - 2; i >= 0; i -= 2 {

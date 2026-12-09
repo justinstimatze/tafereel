@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`tafereel export -cache <window>` shares one fold among views that poll the same clone.** The output is saved in the clone and reused, by any process passing the same flags, until the workspace's refs move or the window passes. On the pilot's 6,200-task clone a reused poll takes 0.03 s and 19 MB, where a fold took seconds and up to hundreds of MB. The Claude Code view mod (0.1.3) passes `-cache 120s`, so the sessions open on one machine no longer each fold the workspace every 30 seconds.
 ## v0.2.8 (2026-12-08)
 
 ### New

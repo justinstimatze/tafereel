@@ -44,7 +44,7 @@
 package main
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -189,6 +189,7 @@ func main() {
 	assignee := fs.String("assignee", "", "export: only tasks assigned or delegated to this person or agent; none for neither")
 	mine := fs.Bool("mine", false, "next: only tasks delegated to you or assigned to you or your person")
 	detail := fs.String("detail", "full", "export: summary (titles, status, dates, counts) or full")
+	cacheFor := fs.Duration("cache", 0, "export: reuse this clone's output of the same export, for up to this long while the workspace's refs stand (for a view that polls)")
 	reason := fs.String("reason", "", "release: why unfinished work goes back, one of "+kernel.StallReasonList())
 	limited := fs.Bool("limited", false, "grant -agent -personal: only file, ask, answer and comment, for a key held off the person's machine such as the connector's")
 	personalMode := fs.Bool("personal", false, "mcp: serve a person's own agent (read, set objectives, nothing else); grant: delegate -agent as personal")
@@ -637,6 +638,18 @@ func main() {
 	case "export":
 		// The workspace as JSON (docs/export.schema.json), for an agent
 		// building a view for a person.
+		var cache exportCache
+		caching := *cacheFor > 0
+		if caching {
+			var err error
+			if cache, err = openExportCache(r, args); err != nil {
+				caching = false
+			} else if out, ok := cache.get(*cacheFor, time.Now()); ok {
+				_, err := os.Stdout.Write(out)
+				check(err)
+				break
+			}
+		}
 		auth := authFor(r, *keysPath, *rootsPath)
 		rd := kernel.NewReader(r, auth)
 		// A filter on unfinished work never shows a finished task, so the
@@ -658,11 +671,15 @@ func main() {
 		if *task != "" {
 			f.Tasks = strings.Split(*task, ",")
 		}
-		out := bufio.NewWriter(os.Stdout)
 		ex := view.ExportOf(st, objs, leases, f)
 		ex.WaitingOnMain = kernel.WaitingOnMain(st, codeRootFor(*codeRoot, *repo))
-		check(ex.WriteLines(out))
-		check(out.Flush())
+		var lines bytes.Buffer
+		check(ex.WriteLines(&lines))
+		if caching {
+			cache.put(lines.Bytes(), time.Now())
+		}
+		_, err = os.Stdout.Write(lines.Bytes())
+		check(err)
 	case "expire":
 		s := signer(*as, *keyPath)
 		gone, err := r.Expire(s, authFor(r, *keysPath, *rootsPath), time.Now().Unix())

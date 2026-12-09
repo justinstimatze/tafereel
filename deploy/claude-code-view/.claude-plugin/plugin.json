@@ -1,6 +1,6 @@
 {
   "name": "tafereel-view",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "tafereel in Claude Code's interface: a dim line above the prompt of what the fleet is doing and what waits on you, and a /tafereel pane of decisions waiting and what shipped. Reads the workspace named by TAFEREEL_CLONE or TAFEREEL_REPO, with TAFEREEL_ROOTS_FILE.",
   "types": "./types/index.d.ts",
   "author": {

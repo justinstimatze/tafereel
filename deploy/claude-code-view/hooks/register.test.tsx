@@ -60,6 +60,8 @@ test('the band above the prompt counts work in flight and what waits on you, dim
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   expect(argv.slice(0, 2).join(' ')).toBe('tafereel export')
   expect(argv.slice(argv.indexOf('-limit'), argv.indexOf('-limit') + 2).join(' ')).toBe('-limit 1')
+  // Every session shares one fold per change of the workspace's refs.
+  expect(argv.slice(argv.indexOf('-cache'), argv.indexOf('-cache') + 2).join(' ')).toBe('-cache 120s')
   expect(await band($)).toBe('tafereel · 2 working · 3 ready · 2 for you')
   expect(statuses.every(s => s === undefined)).toBe(true)
 })

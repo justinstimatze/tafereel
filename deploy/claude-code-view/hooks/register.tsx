@@ -19,9 +19,15 @@ const OBJECTIVES = 5
 // The poll reads open work only: totals and decisions come from the open
 // tasks, and the finished ones are most of a workspace (on a 5.9k-task copy
 // a warm poll of done work peaked at 150 MB, of claimed work at 78 MB).
-export const POLL = ['tafereel', 'export', '-local', '-detail', 'summary', '-status', 'claimed', '-limit', '1']
+// -cache: every open session polls the same clone, and the fold behind one
+// poll takes seconds and tens of MB on a fleet's workspace; with it the
+// sessions share one fold for each change of the workspace's refs, and a poll
+// that finds them unchanged reads a saved answer in a few ms. CACHE_S bounds
+// how long a lease that lapsed with no write still counts as working.
+export const CACHE_S = 120
+export const POLL = ['tafereel', 'export', '-local', '-detail', 'summary', '-status', 'claimed', '-limit', '1', '-cache', `${CACHE_S}s`]
 // What shipped is read when the pane opens, at most every SHIPPED_EVERY_S.
-export const SHIPPED = ['tafereel', 'export', '-local', '-detail', 'summary', '-status', 'done', '-since', '14d', '-limit', '1']
+export const SHIPPED = ['tafereel', 'export', '-local', '-detail', 'summary', '-status', 'done', '-since', '14d', '-limit', '1', '-cache', `${CACHE_S}s`]
 const SHIPPED_EVERY_S = 600
 // A cold fold, the first after a rebuild, took 8 s on that copy with the
 // host idle and longer under memory pressure. Cut short, it leaves no

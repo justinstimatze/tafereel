@@ -174,4 +174,9 @@ shows every time: totals and decisions come from open work (`-status claimed
 -limit 1`), and finished tasks are most of a workspace. The first export
 after tafereel is rebuilt folds the whole workspace and saves a snapshot, so
 give it a generous timeout. An export killed partway leaves the next one cold
-too. `deploy/claude-code-view` does all of this.
+too. When several views poll one clone, as every open Claude Code session
+does, pass `-cache <window>`: the first export after the workspace's refs
+move folds and saves its output in the clone, and every export with the same
+flags reads that output in a few ms until the refs move again or the window
+passes. The window bounds how long a lease that lapsed with no write still
+shows as held. `deploy/claude-code-view` does all of this.

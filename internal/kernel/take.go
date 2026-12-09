@@ -398,7 +398,7 @@ func WaitingOn(t *Task) string {
 	}
 	also := ""
 	if h.Reason == "needs-review" {
-		also = ", or when " + h.By + " adds evidence that the review is done"
+		also = ", or when " + h.By + " adds evidence citing the merge as commit:<sha>"
 	}
 	return fmt.Sprintf("%s gave it back %s (%s), and nobody else has added to it since; it comes back when someone answers, comments, adds evidence or edits a section%s",
 		h.By, time.Unix(h.At, 0).UTC().Format("2006-01-02 15:04 UTC"), h.Reason, also)
@@ -406,8 +406,10 @@ func WaitingOn(t *Task) string {
 
 // waitEnded says the wait t was given back for, at at by releaser, is
 // over: someone else has added to it since, or, for a review, the
-// releaser added evidence after the release. A review or a merge is
-// something the releaser sees and can cite; an answer or access is not.
+// releaser added evidence citing a commit after the release. A merge is
+// something the releaser sees and can cite; an answer or access is not,
+// and neither is a review: a run or its own account proves no one looked,
+// so only someone else's comment or verify ends that.
 func waitEnded(t *Task, at int64, releaser string) bool {
 	if changedSince(t, at, releaser) {
 		return true
@@ -415,7 +417,9 @@ func waitEnded(t *Task, at int64, releaser string) bool {
 	if r := t.Handoffs[len(t.Handoffs)-1].Reason; r != "needs-review" {
 		return false
 	}
-	return slices.ContainsFunc(t.Evidence, func(e Entry) bool { return e.By == releaser && e.At > at })
+	return slices.ContainsFunc(t.Evidence, func(e Entry) bool {
+		return e.By == releaser && e.At > at && strings.HasPrefix(e.Ref, "commit:")
+	})
 }
 
 // blockedTasks is every unfinished task an unfinished task blocks: one

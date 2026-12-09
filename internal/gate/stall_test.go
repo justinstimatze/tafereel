@@ -121,8 +121,16 @@ func TestAClaimByNameMeetsTheWallNextPassesOver(t *testing.T) {
 // finish and cite (a merge, an approval), but not a wait for a person's
 // answer or for access, which only someone else can give: next offers the
 // task again, and a claim by name is refused only while it still waits.
-func TestTheReleasersEvidenceEndsAReviewWaitOnly(t *testing.T) {
-	for reason, ends := range map[string]bool{"needs-review": true, "needs-person": false, "needs-access": false} {
+func TestTheReleasersEvidenceEndsAReviewWaitOnlyWhenItCitesACommit(t *testing.T) {
+	type c struct{ reason, ref string }
+	for k, ends := range map[c]bool{
+		{"needs-review", "commit:abc1234"}:  true,
+		{"needs-review", "run:48274254493"}: false, // a CI run is no review
+		{"needs-review", ""}:                false, // nor is the agent's own account
+		{"needs-person", "commit:abc1234"}:  false,
+		{"needs-access", "commit:abc1234"}:  false,
+	} {
+		reason := k.reason + " " + k.ref
 		ga, _, a, b := twoClones(t)
 		now := time.Now().Unix()
 		if _, err := ga.Append(a, file("wait", "")); err != nil {
@@ -134,10 +142,10 @@ func TestTheReleasersEvidenceEndsAReviewWaitOnly(t *testing.T) {
 		if _, err := ga.Claim(a, "wait", 600, now); err != nil {
 			t.Fatal(err)
 		}
-		if err := ga.ReleaseWhy(a, "wait", "waiting", reason, now); err != nil {
+		if err := ga.ReleaseWhy(a, "wait", "waiting", k.reason, now); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := ga.Repo.Append(a, 0, kernel.Event{V: 1, Kind: kernel.KindEvidence, Task: "wait", Text: "the PR merged", Ref: "commit:abc1234"}, now+2); err != nil {
+		if _, err := ga.Repo.Append(a, 0, kernel.Event{V: 1, Kind: kernel.KindEvidence, Task: "wait", Text: "the PR merged", Ref: k.ref}, now+2); err != nil {
 			t.Fatal(err)
 		}
 		st, err := ga.Read()

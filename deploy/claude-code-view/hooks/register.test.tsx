@@ -201,8 +201,8 @@ test('task text from the export reaches the pane as one printable line', async (
     { decision: { objective: 'o', kind: 'budget', why: 'spent\r\nfake line\u0085' } },
   ].map(l => JSON.stringify(l)).join('\n')
   const p = parse(out, 0)
-  const shown = p.byObjective[0].title + p.decisions[0].why
+  const shown = p.byObjective[0]!.title + p.decisions[0]!.why
   expect(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e]/.test(shown)).toBe(false)
-  expect(p.decisions[0].why).toBe('spent fake line')
+  expect(p.decisions[0]!.why).toBe('spent fake line')
   expect(clean(undefined)).toBe('')
 })

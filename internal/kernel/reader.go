@@ -29,8 +29,11 @@ func (r Repo) Tips(prefixes ...string) (map[string]string, string, error) {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	sort.Strings(lines)
 	for _, l := range lines {
+		// Copies: a substring keeps the whole listing alive, and a reader
+		// keeps the tips of refs that did not move from listing to listing,
+		// so each write would pin another listing of every ref.
 		if ref, oid, ok := strings.Cut(l, " "); ok {
-			tips[ref] = oid
+			tips[strings.Clone(ref)] = strings.Clone(oid)
 		}
 	}
 	h := sha256.Sum256([]byte(strings.Join(lines, "\n")))

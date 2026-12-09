@@ -116,3 +116,45 @@ func TestAClaimByNameMeetsTheWallNextPassesOver(t *testing.T) {
 		t.Fatalf("after someone else answered: %v", err)
 	}
 }
+
+// The releaser's own evidence ends a wait for a review, which it can see
+// finish and cite (a merge, an approval), but not a wait for a person's
+// answer or for access, which only someone else can give: next offers the
+// task again, and a claim by name is refused only while it still waits.
+func TestTheReleasersEvidenceEndsAReviewWaitOnly(t *testing.T) {
+	for reason, ends := range map[string]bool{"needs-review": true, "needs-person": false, "needs-access": false} {
+		ga, _, a, b := twoClones(t)
+		now := time.Now().Unix()
+		if _, err := ga.Append(a, file("wait", "")); err != nil {
+			t.Fatal(err)
+		}
+		if err := ga.Ready(a, "wait", "", 2, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ga.Claim(a, "wait", 600, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := ga.ReleaseWhy(a, "wait", "waiting", reason, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ga.Repo.Append(a, 0, kernel.Event{V: 1, Kind: kernel.KindEvidence, Task: "wait", Text: "the PR merged", Ref: "commit:abc1234"}, now+2); err != nil {
+			t.Fatal(err)
+		}
+		st, err := ga.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if why := kernel.WaitingOn(st.Tasks["wait"]); ends != (why == "") {
+			t.Errorf("%s: a claim by name after the releaser's evidence meets: %q", reason, why)
+		}
+		if l, err := ga.Next(b, kernel.Pick{}, 600, now+3); ends != (err == nil && l.Task == "wait") {
+			t.Errorf("%s: next after the releaser's evidence: %+v %v", reason, l, err)
+		}
+		if ends {
+			continue
+		}
+		if _, err := ga.Claim(a, "wait", 600, now+3); err == nil {
+			t.Errorf("%s: the releaser's own evidence ended a wait on someone else", reason)
+		}
+	}
+}

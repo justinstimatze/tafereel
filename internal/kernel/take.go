@@ -274,7 +274,7 @@ func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) 
 				return Lease{}, err
 			}
 			ten := h[c.Epoch]
-			if waitsOnPerson(t) && !changedSince(t, c.At, ten.Holder) {
+			if waitsOnPerson(t) && !waitEnded(t, c.At, ten.Holder) {
 				onPerson++ // every agent would meet the same wall until a person answers
 				continue
 			}
@@ -393,11 +393,29 @@ func WaitingOn(t *Task) string {
 		return ""
 	}
 	h := t.Handoffs[len(t.Handoffs)-1]
-	if changedSince(t, h.At, h.By) {
+	if waitEnded(t, h.At, h.By) {
 		return ""
 	}
-	return fmt.Sprintf("%s gave it back %s (%s), and nobody else has added to it since; it comes back when someone answers, comments, adds evidence or edits a section",
-		h.By, time.Unix(h.At, 0).UTC().Format("2006-01-02 15:04 UTC"), h.Reason)
+	also := ""
+	if h.Reason == "needs-review" {
+		also = ", or when " + h.By + " adds evidence that the review is done"
+	}
+	return fmt.Sprintf("%s gave it back %s (%s), and nobody else has added to it since; it comes back when someone answers, comments, adds evidence or edits a section%s",
+		h.By, time.Unix(h.At, 0).UTC().Format("2006-01-02 15:04 UTC"), h.Reason, also)
+}
+
+// waitEnded says the wait t was given back for, at at by releaser, is
+// over: someone else has added to it since, or, for a review, the
+// releaser added evidence after the release. A review or a merge is
+// something the releaser sees and can cite; an answer or access is not.
+func waitEnded(t *Task, at int64, releaser string) bool {
+	if changedSince(t, at, releaser) {
+		return true
+	}
+	if r := t.Handoffs[len(t.Handoffs)-1].Reason; r != "needs-review" {
+		return false
+	}
+	return slices.ContainsFunc(t.Evidence, func(e Entry) bool { return e.By == releaser && e.At > at })
 }
 
 // blockedTasks is every unfinished task an unfinished task blocks: one

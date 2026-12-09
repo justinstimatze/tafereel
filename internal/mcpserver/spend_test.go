@@ -94,7 +94,7 @@ func TestARetriedReleaseCountsItsSpendOnce(t *testing.T) {
 		if stint == 2 {
 			ws, _ = connect(t, f) // the retry comes from a restarted server
 		}
-		if !release("needs-person") {
+		if !release("tooling-failed") {
 			t.Fatal("the retried release was refused")
 		}
 		st, _, err := kernel.NewReader(f.repo, f.keys).Read()

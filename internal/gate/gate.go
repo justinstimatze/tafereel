@@ -712,6 +712,11 @@ func (g Gate) Claim(s kernel.Signer, task string, ttl, now int64, scopes ...stri
 	if err := kernel.MayTake(t, s.Agent); err != nil {
 		return kernel.Lease{}, fmt.Errorf("not claimed: %w", err)
 	}
+	// The wall next passes over is a wall by name too: a claim that only
+	// meets it again hands the task back for the same reason.
+	if why := kernel.WaitingOn(t); why != "" {
+		return kernel.Lease{}, fmt.Errorf("not claimed: %s", why)
+	}
 	if t != nil && g.Auth != nil {
 		if why := kernel.OutOfScope(g.Auth, s.Agent, t, kernel.Event{}); why != "" {
 			return kernel.Lease{}, fmt.Errorf("not claimed: %s", why)

@@ -369,7 +369,7 @@ type renewIn struct {
 type releaseIn struct {
 	Task    string `json:"task,omitempty"`
 	Handoff string `json:"handoff" jsonschema:"what you did, what is left, what to check first"`
-	Reason  string `json:"reason,omitempty" jsonschema:"if unfinished: needs-person, needs-task, needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task"`
+	Reason  string `json:"reason,omitempty" jsonschema:"if unfinished: needs-person, needs-task, needs-access, needs-review, tooling-failed, out-of-context, out-of-budget or wrong-task"`
 	spentIn
 }
 

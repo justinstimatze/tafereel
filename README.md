@@ -202,7 +202,7 @@ tafereel release -task t1 -text "what is done, what is left"
 ```
 
 Unfinished work goes back with `-reason`, one of needs-person, needs-task,
-needs-access, tooling-failed, out-of-context, out-of-budget or wrong-task, so
+needs-access, needs-review, tooling-failed, out-of-context, out-of-budget or wrong-task, so
 `tafereel stats` can count what stops the fleet.
 
 A `commit:<sha>` ref must name a commit in the code checkout. That is the

@@ -76,3 +76,43 @@ func TestAReasonWithNoNoteOfItsOwnIsRefused(t *testing.T) {
 		t.Fatalf("a refused release gave the lease up: %v %v", l, err)
 	}
 }
+
+// A task given back to wait on someone (needs-person, needs-access or
+// needs-review) is refused by name as next passes it over: to the agent that
+// released it and to every other, through the releaser's own notes, until
+// someone else adds to it. Then it may be taken again.
+func TestAClaimByNameMeetsTheWallNextPassesOver(t *testing.T) {
+	ga, _, a, b := twoClones(t)
+	now := time.Now().Unix()
+	if _, err := ga.Append(a, file("ask", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ga.Ready(a, "ask", "", 2, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ga.Claim(a, "ask", 600, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := ga.ReleaseWhy(a, "ask", "waits on the mayor's review", "needs-review", now); err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []kernel.Signer{a, b} {
+		if _, err := ga.Claim(who, "ask", 600, now+1); err == nil || !strings.Contains(err.Error(), "needs-review") || !strings.Contains(err.Error(), "nobody else") {
+			t.Fatalf("%s took a task waiting on a review: %v", who.Agent, err)
+		}
+	}
+	note := func(who kernel.Signer, text string, at int64) {
+		t.Helper()
+		if _, err := ga.Repo.Append(who, 0, kernel.Event{V: 1, Kind: kernel.KindComment, Task: "ask", Text: text}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note(a, "still waiting", now+2)
+	if _, err := ga.Claim(b, "ask", 600, now+3); err == nil {
+		t.Fatal("the releaser's own note brought the task back")
+	}
+	note(b, "reviewed: go ahead", now+4)
+	if _, err := ga.Claim(a, "ask", 600, now+5); err != nil {
+		t.Fatalf("after someone else answered: %v", err)
+	}
+}

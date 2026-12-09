@@ -95,6 +95,7 @@ var StallReasons = map[string]string{
 	"needs-person":   "waits on a person's answer or action",
 	"needs-task":     "waits on another task",
 	"needs-access":   "lacks a key, permission or account",
+	"needs-review":   "waits on a review by a person or another agent",
 	"tooling-failed": "a tool, build or service it relies on failed",
 	"out-of-context": "the agent ran out of context",
 	"out-of-budget":  "the work's budget ran out",

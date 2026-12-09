@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A task given back to wait on someone can't be claimed by name until someone else adds to it.** `next` already passed over a task released `needs-person` or `needs-access` for every agent. A claim by name went around that, and pilot agents that pick tasks from their own lists took such tasks again and handed them back, up to four times each. Now the claim is refused, naming who gave the task back, when and why. A comment, answer, evidence or section edit by anyone but that agent brings it back.
+- **Release reason `needs-review`** for work that waits on a review by a person or another agent, so it is counted apart from needs-person. It gets the same pass-over rule.
 - **A long-running MCP server no longer grows with every write.** Each evidence, comment or other event write kept one more copy of the whole ref listing alive (about 0.6 MB on an 8,000-ref workspace), so pilot servers reached 420 MB in a day. Memory now holds flat across writes. Restart a server to drop what an older one holds.
 - **`tafereel export -cache <window>` shares one fold among views that poll the same clone.** The output is saved in the clone and reused, by any process passing the same flags, until the workspace's refs move or the window passes. On the pilot's 6,200-task clone a reused poll takes 0.03 s and 19 MB, where a fold took seconds and up to hundreds of MB. The Claude Code view mod (0.1.3) passes `-cache 120s`, so the sessions open on one machine no longer each fold the workspace every 30 seconds.
 ## v0.2.8 (2026-12-08)

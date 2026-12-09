@@ -370,14 +370,30 @@ func changedSince(t *Task, at int64, agent string) bool {
 }
 
 // waitsOnPerson says t's last handoff gave it back for a person's answer,
-// action or access: no rest brings it back to the agent that released it,
-// only someone else adding to it.
+// action or access, or for a review: no rest brings it back to the agent
+// that released it, only someone else adding to it.
 func waitsOnPerson(t *Task) bool {
 	if t == nil || len(t.Handoffs) == 0 {
 		return false
 	}
 	r := t.Handoffs[len(t.Handoffs)-1].Reason
-	return r == "needs-person" || r == "needs-access"
+	return r == "needs-person" || r == "needs-access" || r == "needs-review"
+}
+
+// WaitingOn says why t is not to be taken, by name or by next: its last
+// handoff gave it back to wait on someone (waitsOnPerson), and nobody but
+// the agent that released it has added to it since, so any agent would
+// meet the same wall. "" when it may be taken.
+func WaitingOn(t *Task) string {
+	if !waitsOnPerson(t) {
+		return ""
+	}
+	h := t.Handoffs[len(t.Handoffs)-1]
+	if changedSince(t, h.At, h.By) {
+		return ""
+	}
+	return fmt.Sprintf("%s gave it back %s (%s), and nobody else has added to it since; it comes back when someone answers, comments, adds evidence or edits a section",
+		h.By, time.Unix(h.At, 0).UTC().Format("2006-01-02 15:04 UTC"), h.Reason)
 }
 
 // blockedTasks is every unfinished task an unfinished task blocks: one

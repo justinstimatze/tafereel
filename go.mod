@@ -7,7 +7,7 @@ toolchain go1.26.11
 // v0.1.0 was published before the public history was squashed; use v0.2.0.
 retract v0.1.0
 
-require github.com/modelcontextprotocol/go-sdk v1.8.0
+require github.com/modelcontextprotocol/go-sdk v1.9.1
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect

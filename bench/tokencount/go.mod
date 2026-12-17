@@ -4,7 +4,7 @@ go 1.25.0
 
 toolchain go1.26.12
 
-require github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
+require github.com/anthropics/anthropic-sdk-go/v2 v2.21.0
 
 require (
 	github.com/bahlo/generic-list-go v0.2.0 // indirect

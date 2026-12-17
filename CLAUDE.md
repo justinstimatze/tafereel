@@ -35,7 +35,7 @@ internal/kernel/   members and their hashed aliases (members.go); events and lan
                    MCP server (slim.go), the README a workspace's main branch shows (readme.go), policy and roles
                    (policy.go), Done and who may mark it (done.go), task fields
                    (fields.go), named statuses (status.go), open
-                   questions (questions.go), comments (comments.go), who a comment may mention beyond the policy (directory.go), a person's hold on a task's work (hold.go), reopening Done after a failed re-check (reopen.go), free
+                   questions (questions.go), comments (comments.go), who a comment may mention beyond the policy (directory.go), a person's hold on a task's work (hold.go), reopening Done after a failed re-check and taking back a close (reopen.go), free
                    text kept apart from signed events and its redaction
                    (text.go, redact.go), the workspace as JSON lines
                    (dump.go), git plumbing

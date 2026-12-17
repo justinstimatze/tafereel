@@ -87,6 +87,10 @@ func newWorkspace(t *testing.T, name string, doc kernel.PolicyDoc, to, question 
 	pub, k, _ := ed25519.GenerateKey(rand.Reader)
 	planner := kernel.Signer{Agent: "planner", Key: k}
 	f := &fixture{label: name, repo: kernel.Repo{Dir: dir}, keys: kernel.Keys{"planner": pub}, doc: doc}
+	// Runs before dir is removed and after the servers close: a server's
+	// first fold saves its snapshot into dir in the background, unawaited
+	// by a session that only connects.
+	t.Cleanup(f.sh.Settle)
 	e := kernel.Event{V: 1, Kind: kernel.KindFile, Task: "t1", Sections: map[string]string{"spec": "do t1 in " + name, "done-when": "- [ ] t1 works"}}
 	if _, err := f.repo.Append(planner, 0, e, 0); err != nil {
 		t.Fatal(err)

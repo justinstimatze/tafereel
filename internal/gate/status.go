@@ -47,7 +47,22 @@ func (g Gate) checkStatus(t *kernel.Task, e *kernel.Event, agent string, now int
 	if t == nil {
 		return fmt.Errorf("no task %s", e.Task)
 	}
+	if err := ended(t); err != nil {
+		return err
+	}
 	return kernel.CheckMove(defs, kernel.CurrentStatus(defs, t), kernel.Named(d.Name), func(r string) bool { return g.Auth == nil || g.Auth.Can(agent, r, now) })
+}
+
+// ended refuses a move on a task that has ended: the move would change
+// nothing a reader sees, so it is refused naming the way back.
+func ended(t *kernel.Task) error {
+	switch {
+	case t.Closed != nil:
+		return fmt.Errorf("%s is closed as %s: reopen it first (reopen, with why), then move it", t.ID, t.ClosedAs)
+	case t.Done != nil:
+		return fmt.Errorf("%s is Done: reopen it first (a failed re-check, with why), then move it", t.ID)
+	}
+	return nil
 }
 
 // Unclaimed undoes the claim's move when the agent hands the task back: a
@@ -64,7 +79,7 @@ func (g Gate) Unclaimed(s kernel.Signer, task string) error {
 		return err
 	}
 	t := st.Tasks[task]
-	if t == nil || t.StatusBy != s.Agent || kernel.Checking(t) {
+	if t == nil || t.StatusBy != s.Agent || kernel.Checking(t) || t.Closed != nil || t.Done != nil {
 		return nil
 	}
 	cur, ok := kernel.FindStatus(defs, t.Status)
@@ -92,7 +107,7 @@ func (g Gate) Claimed(s kernel.Signer, l kernel.Lease, now int64) (string, error
 		return "", err
 	}
 	t := st.Tasks[l.Task]
-	if t == nil {
+	if t == nil || t.Closed != nil || t.Done != nil {
 		return "", nil
 	}
 	cur, ok := kernel.FindStatus(defs, kernel.CurrentStatus(defs, t))
@@ -112,4 +127,34 @@ func (g Gate) Claimed(s kernel.Signer, l kernel.Lease, now int64) (string, error
 	}
 	_, err = g.Append(s, kernel.Event{Kind: kernel.KindStatus, Task: l.Task, Status: to, Fence: l.Epoch})
 	return to, err
+}
+
+// Reopen takes a task that ended back into work, with why. A task closed
+// without Done has its close taken back (kernel.KindUnclose): it returns
+// to the status it had when closed, nobody is charged, and whoever may
+// close it may do it. A Done task has its verdict revoked
+// (kernel.KindReopen), charging its verifier, as a failed re-check does.
+// Either way the task comes back unqueued, for a planner to ready again.
+// A task both Done and closed (a verify that raced a close) has its verdict
+// revoked first, as any Done task does; it is then closed without Done, and
+// a second reopen takes the close back.
+func (g Gate) Reopen(s kernel.Signer, task, why string, now int64) (Written, error) {
+	st, err := g.Read()
+	if err != nil {
+		return Written{}, err
+	}
+	t := st.Tasks[task]
+	if t == nil || t.Closed == nil || t.Done != nil {
+		return g.Append(s, kernel.Event{Kind: kernel.KindReopen, Task: task, Text: why})
+	}
+	if g.Auth == nil || kernel.MayWrite(g.Auth, s.Agent, kernel.KindUnclose, now) {
+		return g.Append(s, kernel.Event{Kind: kernel.KindUnclose, Task: task, Text: why, Base: t.Closed.ID})
+	}
+	// The worker that filed it, which the gate's role check would refuse:
+	// the kernel checks it may, as Close does.
+	if err := keyShaped(map[string]string{"text": why}); err != nil {
+		return Written{}, err
+	}
+	oid, err := g.Repo.Unclose(s, task, why, g.Auth, now)
+	return Written{ID: oid}, err
 }

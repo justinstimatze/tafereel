@@ -522,7 +522,7 @@ func ptr[T any](v T) *T { return &v }
 // personal is the menu a person's own agent gets: read anything, set
 // objectives. The kernel refuses its task writes anyway; this keeps them off
 // the menu so a chat never offers them.
-var personal = []string{"tafereel_whoami", "tafereel_pulse", "tafereel_brief", "tafereel_log", "tafereel_backlog", "tafereel_search", "tafereel_export", "tafereel_question", "tafereel_comment", "tafereel_status", "tafereel_fields", "tafereel_file", "tafereel_objective_draft", "tafereel_objective_commit", "tafereel_redact", "tafereel_hold", "tafereel_unhold"}
+var personal = []string{"tafereel_whoami", "tafereel_pulse", "tafereel_brief", "tafereel_log", "tafereel_backlog", "tafereel_search", "tafereel_export", "tafereel_question", "tafereel_comment", "tafereel_status", "tafereel_reopen", "tafereel_fields", "tafereel_file", "tafereel_objective_draft", "tafereel_objective_commit", "tafereel_redact", "tafereel_hold", "tafereel_unhold"}
 
 var narrow = append([]string{"tafereel_patch", "tafereel_evidence", "tafereel_fields", "tafereel_status", "tafereel_question", "tafereel_comment", "tafereel_verify", "tafereel_renew", "tafereel_release"}, surveys...)
 
@@ -582,7 +582,7 @@ func (s *Server) addTools(names []string) {
 	})
 	add("tafereel_reopen", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_reopen", Annotations: additive,
-			Description: "Revoke a Done task's verdict after your re-check found it short, with why; its verifier is charged the miss, and verify then wants new evidence. Not for the task's own verifier."}, wrap(s, s.reopen))
+			Description: "Reopen a task that ended, with why. Done: revokes a verdict your re-check found short (not your own); its verifier is charged. Closed: takes the close back to its prior status, charging nobody."}, wrap(s, s.reopen))
 	})
 	add("tafereel_export", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_export", Annotations: readOnly, Meta: boardMeta,
@@ -680,6 +680,15 @@ var full = []string{"tafereel_pulse", "tafereel_brief", "tafereel_diff", "tafere
 type Shared struct {
 	mu sync.Mutex
 	rs readState
+}
+
+// Settle returns once no server built with sh is reading: New takes the
+// lock before it returns and holds it for the first fold, which saves the
+// snapshot into the repository's git dir in the background, so a caller
+// about to remove that directory waits here for the save to finish.
+func (sh *Shared) Settle() {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
 }
 
 type readState struct {
@@ -1412,8 +1421,8 @@ func (s *Server) audit(in auditIn) (*mcp.CallToolResult, auditOut, error) {
 }
 
 type reopenIn struct {
-	Task string `json:"task" jsonschema:"the Done task whose re-check failed"`
-	Text string `json:"text" jsonschema:"why it fails its done-when or the objective's intent"`
+	Task string `json:"task" jsonschema:"the Done or closed task"`
+	Text string `json:"text" jsonschema:"why it fails its done-when, or why the close no longer holds"`
 }
 
 func (s *Server) reopen(in reopenIn) (*mcp.CallToolResult, WriteOut, error) {
@@ -1421,7 +1430,16 @@ func (s *Server) reopen(in reopenIn) (*mcp.CallToolResult, WriteOut, error) {
 	if err != nil {
 		return nil, WriteOut{}, err
 	}
-	return s.appendEvent(kernel.Event{Kind: kernel.KindReopen, Task: id, Text: in.Text})
+	g, err := s.gate()
+	if err != nil {
+		return nil, WriteOut{}, err
+	}
+	w, err := g.Reopen(s.cfg.Signer, id, in.Text, s.cfg.Now())
+	if err != nil {
+		return nil, WriteOut{}, err
+	}
+	s.scheduleFlush()
+	return nil, writeOut(w), nil
 }
 
 // ids turns ref tips under prefix into a set of task ids.
@@ -1641,7 +1659,13 @@ func (s *Server) appendWith(g gate.Gate, e kernel.Event) (*mcp.CallToolResult, W
 		return nil, WriteOut{}, err
 	}
 	s.scheduleFlush()
-	return nil, WriteOut{ID: w.ID, Key: w.Key, Fence: w.Fence, Note: strings.Join(w.Notes, "; "), Missed: w.Missed}, nil
+	return nil, writeOut(w), nil
+}
+
+// writeOut is what an agent is told of a gate write: every write tool
+// answers through it, so none drops a field another reports.
+func writeOut(w gate.Written) WriteOut {
+	return WriteOut{ID: w.ID, Key: w.Key, Fence: w.Fence, Note: strings.Join(w.Notes, "; "), Missed: w.Missed}
 }
 
 // gate is this agent's checked access to the workspace: the same checks the

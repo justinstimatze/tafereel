@@ -106,6 +106,41 @@ A workspace names its workflow in policy (`grant -statuses`), each name mapped t
 by a status event: moving to one runs verify, with every check, or close, with a
 reason and that status's outcome (`Gate.SetStatus`).
 
+**An ended task is moved only by reopening it.** A status event on a closed or
+Done task is refused when written, naming `reopen`, because the fold shows a
+task that has ended by how it ended and the move would change nothing a reader
+sees. `reopen` (CLI and `tafereel_reopen`) takes either kind back, as two events:
+on a Done task it is the failed re-check below (`reopen`, charging the
+verifier); on a closed task it writes an `unclose` naming the close it takes
+back (its `base`), with a reason. The fold clears the close, keeps it in the
+task's `uncloses`, and puts the task back in the status it had when closed
+(else the workflow's first open status), dated to the unclose; that status is
+chosen when the unclose is written. Nobody is charged: a close is a planner's
+call, not a check that missed. A planner, gardener or personal agent may
+unclose; the worker that filed a task may take back only its own close, and
+only while nobody holds the task, both when written and in the fold, so a
+filer never undoes a planner's, gardener's or expiry's close. The task comes
+back unqueued, for a planner to ready again. An unclose naming a close that no
+longer stands is dropped, so a stale one never undoes a later close. A close or
+status move written on a task that has been unclosed names the latest unclose
+as its `base` (`kernel.AfterUnclose`; `base` means nothing else on those
+kinds), so the fold orders it after the unclose whatever the clocks say: a
+writer whose clock is behind, or a tie in the same second, never has its close
+dropped as "already closed" or its move overwritten by the restored status. A
+task both Done and closed (a verify that raced a close) is reopened as Done
+first, revoking the verdict; it is then closed without Done, and a second
+reopen takes the close back. A reader older than this change drops unclose
+events, so update every reader, the hosted connector included, before anyone
+writes one.
+
+Two limits of the Linear mirror are kept, not fixed. A push already in flight
+when a task is unclosed, writing Canceled for the close, lands after the
+unclose; the next import then reads Canceled as newer than the unclose and
+closes the task again. And a restored status that names no Linear workflow
+state is not pushed (the push counts it as having no state), so the issue
+keeps showing Canceled while the task is open; the import still does not
+close it again, since that Canceled predates the unclose.
+
 A workflow can be a state machine in XState's shape: each status lists exits, `on: {EVENT: {target, roles, owner, trigger, sla_hours}}`, set with `grant -workflow file.json`. Once any status has exits, a task moves only along an exit of its current status, a status with none is final, and `roles` on an exit is enforced. A status's `wait_hours` (else its shortest `sla_hours`) marks a task overdue, and the backlog lists overdue tasks first.
 
 **Moves are judged once, when written.** The gate refuses a move and lists the open exits. The fold never re-judges moves against today's workflow, so tightening a machine never undoes a Done. Closes no status names (a gap closing, a TTL expiring) pass.
@@ -375,7 +410,7 @@ Teams that would try tafereel already live in Linear. Linear stays a projection:
 - Comments become evidence marked as from Linear and unverified, never state. A Linear
   "completed" state becomes evidence ("Linear says completed"), never Done.
 - Labels become one `labels` section. An issue with a hands-off label (default `no-agents`) is never filed, and no agent may claim a task labelled `no-agents`.
-- An issue finished in Linear when first imported is filed and closed (`done-elsewhere` if completed; `-finished skip` and `-finished open` change that). An issue imported while open is followed: completing it in Linear adds evidence and leaves it for a verifier. A canceled issue closes its task.
+- An issue finished in Linear when first imported is filed and closed (`done-elsewhere` if completed; `-finished skip` and `-finished open` change that). An issue imported while open is followed: completing it in Linear adds evidence and leaves it for a verifier. A canceled issue closes its task, unless the task's close was taken back in tafereel after the issue entered that state: Linear's Canceled is then the stale word, and the push moves the issue to the restored status. Canceling it in Linear again after the unclose closes the task again.
 - Fields the task lacks are filled from the issue; assignee and delegate are found through hashed aliases by email then name, and one no alias names is left unset. A field or status tafereel already has is never overwritten.
 - A re-import bases each patch on the version the importer last wrote in that section, so an edit made in tafereel since is kept and Linear's text waits beside it as a contest. An issue Linear has started and delegated to one of the workspace's agents is queued whatever the queue states say.
 - The importer is its own agent (`linear@<person>`) with planner and auditor roles. Projects become objectives only when a person or their personal agent signs them (`-objectives-as`). A fetch that stops short fails the import and does not advance its cursor.
@@ -384,7 +419,7 @@ Teams that would try tafereel already live in Linear. Linear stays a projection:
 
 - **Links.** Each link an agent gives a task it filed is attached to the task's issue by that agent's push: a GitHub pull request as one, anything else as a plain link, and never one the issue already has. The push records each link it attached, so a link never makes an issue owed twice.
 - **Descriptions.** A section the import read from the description goes back as a line patch, only while Linear's description still hashes to what the import last read. Linear has no compare-and-set, so an edit made between the read and the write is overwritten (it stays in Linear's history). A section the description lacks is added under its heading; a body given to a spec that was only a title leads the description. A spec whose title Linear cut short has its whole first line at the head of the description, and is patched there line by line. The lines a patch replaces are found as the import reads them, so a line Linear stored escaped (`\*\*` for `**`) or with a capital tick (`[X]`) is still the line to patch.
-- **State.** An issue's state follows a status, Done or close made in tafereel. A move older than the issue's last state change in Linear is left alone and counted, so a coworker's edit is never reverted. The state an issue was created in is nobody's edit: a task an agent filed and started before the push created its issue still gets its status.
+- **State.** An issue's state follows a status, Done, close or unclose made in tafereel (an unclose as the status it restored). A move older than the issue's last state change in Linear is left alone and counted, so a coworker's edit is never reverted. The state an issue was created in is nobody's edit: a task an agent filed and started before the push created its issue still gets its status.
 - **Comments.** Comments, handoffs, evidence, questions and answers go out as one Linear comment under a `🤖 <agent> · <kinds>` header, only the newest handoff. Each event's marker is an empty link, `[](tafereel:event:<id>)`, which prevents a repeat post and keeps the import from reading it back as evidence.
 - **Mentions.** In Linear any `@word` mentions a user, so `@` in pushed text gets a word joiner (U+2060) after it, except a declared mention of a directory entry with a Linear name. A comment that declares such a mention but names the person only in prose ("Hi Rin") ends with a "cc @name" line, so declaring the mention is what notifies, whatever the text says.
 - **Nothing old is written.** The first push records when it started; later pushes write only what agents did since.

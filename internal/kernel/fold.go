@@ -95,10 +95,11 @@ type Task struct {
 	// an agent that has held the task: what was asked, before whoever did
 	// the work reworded it. An edit by an agent that never held the task
 	// resets each. DroppedClaims compares against AgreedClaims.
-	AgreedClaims string   `json:"agreed_claims,omitempty"`
-	AgreedSpec   *Version `json:"agreed_spec,omitempty"`
-	NotDone      string   `json:"not_done,omitempty"` // why a recorded verdict does not count
-	Reopens      []Reopen `json:"reopens,omitempty"`  // re-checks that revoked Done, oldest first
+	AgreedClaims string    `json:"agreed_claims,omitempty"`
+	AgreedSpec   *Version  `json:"agreed_spec,omitempty"`
+	NotDone      string    `json:"not_done,omitempty"` // why a recorded verdict does not count
+	Reopens      []Reopen  `json:"reopens,omitempty"`  // re-checks that revoked Done, oldest first
+	Uncloses     []Unclose `json:"uncloses,omitempty"` // closes taken back, oldest first
 	// Fenced are this task's events the fold dropped for their lease epoch,
 	// in fold order; Text is the event's kind (and section) and the reason.
 	Fenced []Entry `json:"fenced,omitempty"`
@@ -290,7 +291,8 @@ func foldInto(st *State, in []Recorded, o Opts) {
 			}
 		}
 		if o.Auth != nil && !canAny(o.Auth, e.Agent, RolesFor[e.Kind], e.At) &&
-			!(e.Kind == KindClose && FilerMayClose(o.Auth, e.Agent, st.Tasks[e.Task], e.At)) {
+			!(e.Kind == KindClose && FilerMayClose(o.Auth, e.Agent, st.Tasks[e.Task], e.At)) &&
+			!(e.Kind == KindUnclose && FilerMayUnclose(o.Auth, e.Agent, st.Tasks[e.Task], e.At)) {
 			orphan(e, fmt.Sprintf("not authorized: %s holds none of %v for %s", e.Agent, RolesFor[e.Kind], e.Kind))
 			continue
 		}
@@ -444,6 +446,11 @@ func foldInto(st *State, in []Recorded, o Opts) {
 			}
 			t.Closed = &Entry{ID: e.ID, By: e.Agent, At: e.At, Text: e.Text}
 			t.ClosedAs = e.Outcome
+		case KindUnclose:
+			if why := unclose(t, e, StatusesOf(o.Auth)); why != "" {
+				orphan(e, why)
+				continue
+			}
 		}
 		if e.At > t.LastAt {
 			t.LastAt, t.LastBy = e.At, e.Agent

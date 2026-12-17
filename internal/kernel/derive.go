@@ -97,7 +97,7 @@ func (r Repo) Derive(s Signer, adapter string, gaps []Gap, a Auth, now int64) (D
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		if err := r.close(s, id, "gap-closed", "gap closed: "+st.Tasks[id].Source+" is no longer reported", now); err != nil {
+		if err := r.close(s, st.Tasks[id], "gap-closed", "gap closed: "+st.Tasks[id].Source+" is no longer reported", now); err != nil {
 			return rep, err
 		}
 		rep.Closed = append(rep.Closed, id)
@@ -125,7 +125,7 @@ func (r Repo) Expire(s Signer, a Auth, now int64) ([]string, error) {
 	sort.Strings(gone)
 	for _, id := range gone {
 		why := fmt.Sprintf("expired: no lease, source or activity for %ds", now-st.Tasks[id].LastAt)
-		if err := r.close(s, id, "expired", why, now); err != nil {
+		if err := r.close(s, st.Tasks[id], "expired", why, now); err != nil {
 			return nil, err
 		}
 	}
@@ -167,7 +167,7 @@ func (r Repo) Close(s Signer, task, outcome, why string, a Auth, now int64) erro
 	if err := CheckClose(StatusesOf(a), t, outcome, canFor(a, s.Agent, now)); err != nil {
 		return err
 	}
-	return r.close(s, task, outcome, why, now)
+	return r.close(s, t, outcome, why, now)
 }
 
 // FilerMayClose says agent, a worker, filed t, and so may close it without
@@ -177,15 +177,18 @@ func FilerMayClose(a Auth, agent string, t *Task, at int64) bool {
 	return t != nil && t.FiledBy == agent && a.Can(agent, RoleWorker, at)
 }
 
-// close appends a close event, then withdraws the task's ready marker if it
-// has one. The event is the record; the withdrawal keeps agents from claiming
-// what is closed. A withdrawal that loses to a claim leaves the claim: the
-// holder will find the task closed when it reads.
-func (r Repo) close(s Signer, task, outcome, why string, now int64) error {
-	if _, err := r.Append(s, 0, Event{V: 1, Kind: KindClose, Task: task, Outcome: outcome, Text: why}, now); err != nil {
+// close appends a close event on t, then withdraws the task's ready marker
+// if it has one. The event is the record; the withdrawal keeps agents from
+// claiming what is closed. A withdrawal that loses to a claim leaves the
+// claim: the holder will find the task closed when it reads. The close
+// names t's latest unclose (AfterUnclose), so it folds after it.
+func (r Repo) close(s Signer, t *Task, outcome, why string, now int64) error {
+	e := Event{V: 1, Kind: KindClose, Task: t.ID, Outcome: outcome, Text: why}
+	AfterUnclose(t, &e)
+	if _, err := r.Append(s, 0, e, now); err != nil {
 		return err
 	}
-	return r.Unready(s, task, now)
+	return r.Unready(s, t.ID, now)
 }
 
 // Unready withdraws the ready marker of a closed task, if it has one. A

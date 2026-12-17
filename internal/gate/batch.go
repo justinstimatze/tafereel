@@ -68,7 +68,7 @@ func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]
 		}
 		t := ov.Tasks[e.Task]
 		switch {
-		case e.Kind == kernel.KindFields || e.Kind == kernel.KindAnswer || e.Kind == kernel.KindComment || e.Kind == kernel.KindStatus || e.Kind == kernel.KindAsk && e.Check != 0:
+		case e.Kind == kernel.KindFields || e.Kind == kernel.KindAnswer || e.Kind == kernel.KindComment || e.Kind == kernel.KindStatus || e.Kind == kernel.KindUnclose || e.Kind == kernel.KindAsk && e.Check != 0:
 			if err := g.checkOn(t, &e, s.Agent, now); err != nil {
 				refuse(err)
 				continue
@@ -97,6 +97,7 @@ func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]
 				refuse(fmt.Errorf("%s is queued; close it alone, which releases its ready ref", e.Task))
 				continue
 			}
+			kernel.AfterUnclose(t, &e)
 		}
 		if kernel.Debits(e.Kind) {
 			if err := kernel.CheckBudget(&ov, e); err != nil {
@@ -115,6 +116,10 @@ func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]
 		case kernel.KindClose:
 			c := *t
 			c.Closed, c.ClosedAs = &kernel.Entry{By: s.Agent, Text: e.Text}, e.Outcome
+			ov.Tasks[e.Task] = &c
+		case kernel.KindUnclose:
+			c := *t
+			c.Closed, c.ClosedAs, c.Status = nil, "", e.Status
 			ov.Tasks[e.Task] = &c
 		}
 		if kernel.Debits(e.Kind) {

@@ -71,6 +71,7 @@ var RolesFor = map[string][]string{
 	KindHold:     {RolePersonal},
 	KindUnhold:   {RolePersonal},
 	KindReopen:   {RoleVerifier, RoleAuditor, RolePlanner},
+	KindUnclose:  {RolePlanner, RoleGardener, RolePersonal},
 }
 
 // PolicyRef holds the policy: a chain of versions, each signed by a person.

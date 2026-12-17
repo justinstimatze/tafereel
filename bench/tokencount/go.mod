@@ -2,7 +2,7 @@ module github.com/justinstimatze/tafereel/bench/tokencount
 
 go 1.25.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
 

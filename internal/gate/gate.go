@@ -231,7 +231,7 @@ func (g Gate) Append(s kernel.Signer, e kernel.Event) (Written, error) {
 			return Written{}, err
 		}
 	}
-	if e.Kind == kernel.KindFields || e.Kind == kernel.KindAnswer || e.Kind == kernel.KindComment || e.Kind == kernel.KindStatus || e.Kind == kernel.KindReopen || e.Kind == kernel.KindAsk && e.Check != 0 {
+	if e.Kind == kernel.KindFields || e.Kind == kernel.KindAnswer || e.Kind == kernel.KindComment || e.Kind == kernel.KindStatus || e.Kind == kernel.KindReopen || e.Kind == kernel.KindUnclose || e.Kind == kernel.KindAsk && e.Check != 0 {
 		st, err := g.Read()
 		if err != nil {
 			return Written{}, err
@@ -626,11 +626,15 @@ func (w *Written) addNote(n string) {
 	}
 }
 
-// checkOn runs the checks a fields, answer, comment or status event meets against
+// checkOn runs the checks a fields, answer, comment, status, reopen or unclose event meets against
 // the task as it stands, for Append and AppendBatch alike.
 func (g Gate) checkOn(t *kernel.Task, e *kernel.Event, agent string, now int64) error {
 	if e.Kind == kernel.KindStatus {
-		return g.checkStatus(t, e, agent, now)
+		if err := g.checkStatus(t, e, agent, now); err != nil {
+			return err
+		}
+		kernel.AfterUnclose(t, e)
+		return nil
 	}
 	if t == nil {
 		return fmt.Errorf("no task %s", e.Task)
@@ -660,6 +664,9 @@ func (g Gate) checkOn(t *kernel.Task, e *kernel.Event, agent string, now int64) 
 	}
 	if e.Kind == kernel.KindReopen {
 		return kernel.CheckReopen(t, e, agent)
+	}
+	if e.Kind == kernel.KindUnclose {
+		return kernel.CheckUnclose(kernel.StatusesOf(g.Auth), t, e)
 	}
 	return errors.Join(kernel.CheckFields(t, *e, agent), kernel.CheckWho(g.Auth, *e, func() (*kernel.Directory, error) { return g.Repo.ReadDirectory(g.Auth) }))
 }

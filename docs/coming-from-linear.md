@@ -77,7 +77,7 @@ that says what each key may do. A teammate is added with
 | Cycle | `cycle` field | A plain value. Nothing rolls tasks over or closes a cycle. "What ships this week" is `tafereel pulse` and `tafereel export -since 7d`. |
 | Roadmap, milestone, target date | Objective `target` and `milestones`; task `milestone` field | `tafereel objective -target 2027-02-01 -milestones "Beta=2027-01-15; GA"`. Export carries the dates. Your own view draws the timeline. |
 | Workflow status | **Named status** | Set in policy with `tafereel grant -statuses "Todo=open,In Progress=active,Done=done,Canceled=closed:wontdo"`. Without one, Linear's default set (Backlog, Todo, In Progress, In Review, Done, Canceled, Duplicate) applies. Each name maps to a stage: triage, open, active, done or closed. An issue in a triage status (`Triage=triage`) imports marked untriaged and is not readied or claimed until Linear moves it out. `tafereel status -task <id> -status-name "In Review"` moves a task. A workflow can be a state machine with exits per status (`-workflow file.json`). |
-| Done, Canceled, Duplicate | `verify`, `close` | Done and closed names are never set by a status move. A move to one runs `verify`, or `close` with a reason. Close outcomes are `wontdo`, `obsolete`, `duplicate` and `done-elsewhere`. The reason stays in the record. |
+| Done, Canceled, Duplicate | `verify`, `close`, `reopen` | Done and closed names are never set by a status move. A move to one runs `verify`, or `close` with a reason. Close outcomes are `wontdo`, `obsolete`, `duplicate` and `done-elsewhere`. The reason stays in the record. A task that has ended is not moved by `status`, which refuses it: `tafereel reopen -task <id> -text "<why>"` (or `tafereel_reopen`) brings a closed task back in the status it had before the close, charging nobody, and the next push moves its Linear issue there. A planner may do it, as may the worker that filed the task when the close was its own. On a Done task `reopen` is a failed re-check instead. |
 | Assignee | `assignee` field | A person, a member or an agent in the workspace, or anyone its directory lists (`tafereel directory sync -linear` brings in the Linear workspace's users), who is then assigned in Linear by the next push. Assigning to a person gives the task to their agents. Moving it off someone else needs `-take-over`. |
 | Delegate | `delegate` field | An agent, `<agent>@<person>`: the agent a person handed the work to. Only that agent may claim it. `tafereel next -mine` offers what is yours. |
 | Teammate who never logs in | **Member** | Assignable and mentionable, signs nothing. `tafereel invite -member <github login>`, which records their GitHub account so the hosted connector admits them. Other trackers' names for them are stored as hashed aliases, so an import finds the right person. |
@@ -190,7 +190,8 @@ Beyond the noun mapping above, the import turns a Linear state into a named
 status when the workflow has an open or active status by that name. A
 completed state becomes evidence ("not Done: a verifier still has to pass
 it"). A canceled or duplicate state becomes a close, as `wontdo` or
-`duplicate`. Priority 1 to 4 becomes `urgent` to `low`, and a live issue with
+`duplicate`, except on a task reopened in tafereel since the issue was
+canceled: the import leaves it open, and the push moves the issue back. Priority 1 to 4 becomes `urgent` to `low`, and a live issue with
 a done-when is also queued at that priority. Assignee and delegate carry over
 when the person or agent is known by alias. Linear comments become evidence
 marked unverified.

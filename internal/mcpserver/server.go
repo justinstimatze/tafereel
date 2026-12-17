@@ -1439,7 +1439,7 @@ func (s *Server) reopen(in reopenIn) (*mcp.CallToolResult, WriteOut, error) {
 		return nil, WriteOut{}, err
 	}
 	s.scheduleFlush()
-	return nil, WriteOut{ID: w.ID, Fence: w.Fence, Missed: w.Missed}, nil
+	return nil, writeOut(w), nil
 }
 
 // ids turns ref tips under prefix into a set of task ids.
@@ -1659,7 +1659,13 @@ func (s *Server) appendWith(g gate.Gate, e kernel.Event) (*mcp.CallToolResult, W
 		return nil, WriteOut{}, err
 	}
 	s.scheduleFlush()
-	return nil, WriteOut{ID: w.ID, Key: w.Key, Fence: w.Fence, Note: strings.Join(w.Notes, "; "), Missed: w.Missed}, nil
+	return nil, writeOut(w), nil
+}
+
+// writeOut is what an agent is told of a gate write: every write tool
+// answers through it, so none drops a field another reports.
+func writeOut(w gate.Written) WriteOut {
+	return WriteOut{ID: w.ID, Key: w.Key, Fence: w.Fence, Note: strings.Join(w.Notes, "; "), Missed: w.Missed}
 }
 
 // gate is this agent's checked access to the workspace: the same checks the

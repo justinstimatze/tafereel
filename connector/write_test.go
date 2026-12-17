@@ -53,6 +53,7 @@ func newSampleSide(t *testing.T) *sampleSide {
 		t.Fatal(err)
 	}
 	ws := &workspace{label: "sample", repo: r, roots: roots, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	t.Cleanup(ws.sh.Settle) // before root is removed: a server's first fold saves into the clone in the background
 	ws.record(nil, time.Now())
 	if err := ws.reload(); err != nil {
 		t.Fatal(err)

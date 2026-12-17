@@ -682,6 +682,15 @@ type Shared struct {
 	rs readState
 }
 
+// Settle returns once no server built with sh is reading: New takes the
+// lock before it returns and holds it for the first fold, which saves the
+// snapshot into the repository's git dir in the background, so a caller
+// about to remove that directory waits here for the save to finish.
+func (sh *Shared) Settle() {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+}
+
 type readState struct {
 	reader    *kernel.Reader
 	policyTip string

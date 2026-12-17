@@ -41,6 +41,7 @@ jobs:
       pull-requests: write # the findings comment
     steps:
       - name: Is a review key available
+        id: key
         env:
           KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -95,7 +96,8 @@ jobs:
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string","description":"Two or three sentences on what the change does and whether it is sound."},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["severity","file","title","detail"],"properties":{"severity":{"type":"string","enum":["blocking","note"]},"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
 
       - name: Post the findings and decide the check
-        if: ${{ !cancelled() }}
+        # Not after a missing key: that step already failed the check and said why.
+        if: ${{ !cancelled() && steps.key.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}

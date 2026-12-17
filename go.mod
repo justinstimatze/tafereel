@@ -2,7 +2,7 @@ module github.com/justinstimatze/tafereel
 
 go 1.25.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 // v0.1.0 was published before the public history was squashed; use v0.2.0.
 retract v0.1.0

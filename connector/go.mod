@@ -2,7 +2,7 @@ module github.com/justinstimatze/tafereel/connector
 
 go 1.25.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 replace github.com/justinstimatze/tafereel => ../
 

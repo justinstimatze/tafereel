@@ -135,13 +135,16 @@ func (g Gate) Claimed(s kernel.Signer, l kernel.Lease, now int64) (string, error
 // close it may do it. A Done task has its verdict revoked
 // (kernel.KindReopen), charging its verifier, as a failed re-check does.
 // Either way the task comes back unqueued, for a planner to ready again.
+// A task both Done and closed (a verify that raced a close) has its verdict
+// revoked first, as any Done task does; it is then closed without Done, and
+// a second reopen takes the close back.
 func (g Gate) Reopen(s kernel.Signer, task, why string, now int64) (Written, error) {
 	st, err := g.Read()
 	if err != nil {
 		return Written{}, err
 	}
 	t := st.Tasks[task]
-	if t == nil || t.Closed == nil {
+	if t == nil || t.Closed == nil || t.Done != nil {
 		return g.Append(s, kernel.Event{Kind: kernel.KindReopen, Task: task, Text: why})
 	}
 	if g.Auth == nil || kernel.MayWrite(g.Auth, s.Agent, kernel.KindUnclose, now) {

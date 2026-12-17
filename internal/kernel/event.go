@@ -30,7 +30,7 @@ type Event struct {
 	Sections  map[string]string `json:"sections,omitempty"` // file
 	Section   string            `json:"section,omitempty"`  // patch, resolve
 	Text      string            `json:"text,omitempty"`     // patch, evidence, handoff
-	Base      string            `json:"base,omitempty"`     // patch: the version id the writer read; unclose: the close it takes back
+	Base      string            `json:"base,omitempty"`     // patch: the version id the writer read; unclose: the close it takes back; close, status: the unclose it follows
 	Winner    string            `json:"winner,omitempty"`   // resolve: the version id that stands
 	// Rejects, on a resolve, names the contested proposals it turns down, so
 	// the fold orders it after them even when the judge's clock is behind

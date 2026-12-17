@@ -291,7 +291,8 @@ func foldInto(st *State, in []Recorded, o Opts) {
 			}
 		}
 		if o.Auth != nil && !canAny(o.Auth, e.Agent, RolesFor[e.Kind], e.At) &&
-			!((e.Kind == KindClose || e.Kind == KindUnclose) && FilerMayClose(o.Auth, e.Agent, st.Tasks[e.Task], e.At)) {
+			!(e.Kind == KindClose && FilerMayClose(o.Auth, e.Agent, st.Tasks[e.Task], e.At)) &&
+			!(e.Kind == KindUnclose && FilerMayUnclose(o.Auth, e.Agent, st.Tasks[e.Task], e.At)) {
 			orphan(e, fmt.Sprintf("not authorized: %s holds none of %v for %s", e.Agent, RolesFor[e.Kind], e.Kind))
 			continue
 		}

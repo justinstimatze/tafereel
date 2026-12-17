@@ -630,7 +630,11 @@ func (w *Written) addNote(n string) {
 // the task as it stands, for Append and AppendBatch alike.
 func (g Gate) checkOn(t *kernel.Task, e *kernel.Event, agent string, now int64) error {
 	if e.Kind == kernel.KindStatus {
-		return g.checkStatus(t, e, agent, now)
+		if err := g.checkStatus(t, e, agent, now); err != nil {
+			return err
+		}
+		kernel.AfterUnclose(t, e)
+		return nil
 	}
 	if t == nil {
 		return fmt.Errorf("no task %s", e.Task)

@@ -71,6 +71,31 @@ func (t *Task) LastUnclose() *Unclose {
 	return &t.Uncloses[len(t.Uncloses)-1]
 }
 
+// AfterUnclose names t's latest unclose as the Base of e, a close or a
+// status move written on t, so the fold orders e after that unclose
+// whatever the clocks say. Without it a close or move written once the task
+// was open again, by a writer whose clock is behind the unclose's (or in
+// the same second, losing the tie on oid), would fold before the unclose:
+// the close dropped as the task being already closed, the move overwritten
+// by the status the unclose restores. Base means nothing else on either
+// kind, and an unclose missing from a reader's events orders nothing.
+func AfterUnclose(t *Task, e *Event) {
+	if t == nil || e.Base != "" || e.Kind != KindClose && e.Kind != KindStatus {
+		return
+	}
+	if u := t.LastUnclose(); u != nil {
+		e.Base = u.ID
+	}
+}
+
+// FilerMayUnclose says agent may take back the close standing on t without
+// a planner's role: it filed t as a worker (FilerMayClose) and the close is
+// its own. A filer withdraws its own filing and may change its mind; a
+// planner's, gardener's or expiry's close is theirs to take back.
+func FilerMayUnclose(a Auth, agent string, t *Task, at int64) bool {
+	return FilerMayClose(a, agent, t, at) && t.Closed != nil && t.Closed.By == agent
+}
+
 // CheckUnclose refuses taking back a close on a task that is not closed, or
 // one that names a close other than the one standing; an unclose that
 // names none is given the standing close. It fills in the status the task
@@ -109,9 +134,9 @@ func RestoredStatus(defs []StatusDef, t *Task) string {
 	return ""
 }
 
-// Unclose takes back the close on a closed task, with why. Whoever may
-// close it may: a planner, gardener or personal agent, or the worker that
-// filed it while nobody holds it. The task comes back open and unqueued; a
+// Unclose takes back the close on a closed task, with why. A planner,
+// gardener or personal agent may, and the worker that filed it may take
+// back its own close while nobody holds it. The task comes back open and unqueued; a
 // planner readies it again.
 func (r Repo) Unclose(s Signer, task, why string, a Auth, now int64) (string, error) {
 	if strings.TrimSpace(why) == "" {
@@ -130,8 +155,8 @@ func (r Repo) Unclose(s Signer, task, why string, a Auth, now int64) (string, er
 		return "", err
 	}
 	if !MayWrite(a, s.Agent, KindUnclose, now) {
-		if !FilerMayClose(a, s.Agent, t, now) {
-			return "", fmt.Errorf("%w: %s is not a planner, gardener or personal agent, nor the worker that filed %s", ErrRole, s.Agent, task)
+		if !FilerMayUnclose(a, s.Agent, t, now) {
+			return "", fmt.Errorf("%w: %s is not a planner, gardener or personal agent, nor the worker that filed %s and closed it (closed by %s)", ErrRole, s.Agent, task, t.Closed.By)
 		}
 		if oid := r.resolve(ClaimPrefix + task); oid != "" {
 			if l, err := r.readLease(oid, a); err != nil || l.Expires > now {

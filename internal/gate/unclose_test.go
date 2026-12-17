@@ -119,3 +119,96 @@ func TestReopeningADoneTaskStillRevokesItsVerdict(t *testing.T) {
 		t.Fatalf("after the reopen: done=%v reopen=%+v uncloses=%v", t1.Done, ro, t1.Uncloses)
 	}
 }
+
+// A status move, and a close in a batch, written once a task is open again
+// fold after the unclose that opened it, though the writer's clock is behind
+// the unclose's: the move is not overwritten by the status the unclose
+// restores, and the close is not dropped as the task being already closed.
+func TestAMoveOrCloseWrittenAfterAnUncloseFoldsAfterIt(t *testing.T) {
+	g, w, _, f, clock := endedFixture(t)
+	opened := *clock + 100 // when f takes both closes back
+	for _, task := range []string{"t1", "t2"} {
+		if _, err := g.Append(f, kernel.Event{Kind: kernel.KindFile, Task: task, Sections: map[string]string{"spec": "s " + task, "done-when": "- [ ] it works"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.Repo.Close(f, task, "wontdo", "filed by mistake", g.Auth, *clock+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, task := range []string{"t1", "t2"} {
+		if _, err := g.Reopen(f, task, "wanted after all", opened); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// w reads both open and writes on a clock a few seconds behind f's.
+	*clock = opened - 5
+	if _, err := g.SetStatus(w, "t1", "Todo", "", *clock); err != nil {
+		t.Fatal(err)
+	}
+	*clock = opened - 5
+	if _, _, err := g.AppendBatch(w, []kernel.Event{{Kind: kernel.KindClose, Task: "t2", Outcome: "duplicate", Text: "same as t1"}}, *clock); err != nil {
+		t.Fatal(err)
+	}
+	st, err := g.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if t1 := st.Tasks["t1"]; t1.Status != "Todo" || t1.StatusBy != w.Agent {
+		t.Fatalf("the move after the unclose was overwritten: status=%q by %s", t1.Status, t1.StatusBy)
+	}
+	if t2 := st.Tasks["t2"]; t2.Closed == nil || t2.ClosedAs != "duplicate" {
+		t.Fatalf("the close after the unclose was lost: closed=%+v as=%q", t2.Closed, t2.ClosedAs)
+	}
+}
+
+// A task both Done and closed, as a verify that raced a close leaves it,
+// still has a way back: a reopen revokes its verdict, charging its
+// verifier, and a second takes the close back.
+func TestATaskBothDoneAndClosedCanBeReopened(t *testing.T) {
+	g, w, a, _, clock := endedFixture(t)
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindFile, Task: "t1", Sections: map[string]string{"spec": "s", "done-when": "- [x] it works · fact:seen"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Ready(w, "t1", "", 1, *clock); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Repo.Claim(w, "t1", 3600, time.Now().Unix(), g.Auth); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Append(w, kernel.Event{Kind: kernel.KindEvidence, Task: "t1", Text: "checked", Ref: "run:1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Verify(w, "t1", *clock+1, false); err != nil {
+		t.Fatal(err)
+	}
+	// A planner's close, written while it still read t1 open, lands after the verdict.
+	if _, err := g.Repo.Append(w, 0, kernel.Event{V: 1, Kind: kernel.KindClose, Task: "t1", Outcome: "wontdo", Text: "dropped"}, *clock+5); err != nil {
+		t.Fatal(err)
+	}
+	st, err := g.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if t1 := st.Tasks["t1"]; t1.Done == nil || t1.Closed == nil {
+		t.Fatalf("fixture: want t1 Done and closed, got done=%v closed=%v", t1.Done, t1.Closed)
+	}
+	*clock += 10
+	if _, err := g.Reopen(a, "t1", "the page still 500s", *clock); err != nil {
+		t.Fatalf("an auditor could not reopen a task Done and closed: %v", err)
+	}
+	if st, err = g.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if t1 := st.Tasks["t1"]; t1.Done != nil || t1.LastReopen() == nil || t1.LastReopen().Verifier != w.Agent {
+		t.Fatalf("after the reopen: done=%v reopen=%+v", t1.Done, t1.LastReopen())
+	}
+	if _, err := g.Reopen(w, "t1", "wanted after all", *clock); err != nil {
+		t.Fatalf("taking the close back once the verdict was revoked: %v", err)
+	}
+	if st, err = g.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if t1 := st.Tasks["t1"]; t1.Closed != nil || t1.Done != nil {
+		t.Fatalf("t1 not open after both reopens: closed=%+v done=%v", t1.Closed, t1.Done)
+	}
+}

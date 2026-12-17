@@ -116,12 +116,30 @@ back (its `base`), with a reason. The fold clears the close, keeps it in the
 task's `uncloses`, and puts the task back in the status it had when closed
 (else the workflow's first open status), dated to the unclose; that status is
 chosen when the unclose is written. Nobody is charged: a close is a planner's
-call, not a check that missed. Whoever may close may unclose (a planner,
-gardener or personal agent, or the filer of an unheld task); the task comes
+call, not a check that missed. A planner, gardener or personal agent may
+unclose; the worker that filed a task may take back only its own close, and
+only while nobody holds the task, both when written and in the fold, so a
+filer never undoes a planner's, gardener's or expiry's close. The task comes
 back unqueued, for a planner to ready again. An unclose naming a close that no
-longer stands is dropped, so a stale one never undoes a later close. A reader
-older than this change drops unclose events, so update every reader, the hosted
-connector included, before anyone writes one.
+longer stands is dropped, so a stale one never undoes a later close. A close or
+status move written on a task that has been unclosed names the latest unclose
+as its `base` (`kernel.AfterUnclose`; `base` means nothing else on those
+kinds), so the fold orders it after the unclose whatever the clocks say: a
+writer whose clock is behind, or a tie in the same second, never has its close
+dropped as "already closed" or its move overwritten by the restored status. A
+task both Done and closed (a verify that raced a close) is reopened as Done
+first, revoking the verdict; it is then closed without Done, and a second
+reopen takes the close back. A reader older than this change drops unclose
+events, so update every reader, the hosted connector included, before anyone
+writes one.
+
+Two limits of the Linear mirror are kept, not fixed. A push already in flight
+when a task is unclosed, writing Canceled for the close, lands after the
+unclose; the next import then reads Canceled as newer than the unclose and
+closes the task again. And a restored status that names no Linear workflow
+state is not pushed (the push counts it as having no state), so the issue
+keeps showing Canceled while the task is open; the import still does not
+close it again, since that Canceled predates the unclose.
 
 A workflow can be a state machine in XState's shape: each status lists exits, `on: {EVENT: {target, roles, owner, trigger, sla_hours}}`, set with `grant -workflow file.json`. Once any status has exits, a task moves only along an exit of its current status, a status with none is final, and `roles` on an exit is enforced. A status's `wait_hours` (else its shortest `sla_hours`) marks a task overdue, and the backlog lists overdue tasks first.
 

@@ -97,6 +97,7 @@ func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]
 				refuse(fmt.Errorf("%s is queued; close it alone, which releases its ready ref", e.Task))
 				continue
 			}
+			kernel.AfterUnclose(t, &e)
 		}
 		if kernel.Debits(e.Kind) {
 			if err := kernel.CheckBudget(&ov, e); err != nil {

@@ -82,6 +82,10 @@
       "description": "Move a task to a named status, such as Canceled with a reason."
     },
     {
+      "name": "tafereel_reopen",
+      "description": "Bring a canceled task back, in the status it had, with a reason."
+    },
+    {
       "name": "tafereel_fields",
       "description": "Set a task's priority, assignee, labels and links."
     },

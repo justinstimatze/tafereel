@@ -78,7 +78,10 @@ type Close struct {
 //     issue's short name if it has none.
 //   - A canceled issue closes its task. Linear gives duplicates their own
 //     state type, duplicate; such an issue, or a canceled one whose state is
-//     named Duplicate, closes as a duplicate.
+//     named Duplicate, closes as a duplicate. A task whose close was taken
+//     back in tafereel at or after the issue entered that state is left
+//     open: Linear's state is the stale one, and push carries the restored
+//     status back. Canceling it in Linear again afterwards closes it again.
 func MakePlan(st *kernel.State, objs map[string]kernel.Objective, issues []Issue, importer string, withObjectives bool, fill Fill) Plan {
 	p := Plan{Omitted: map[string]int{}}
 	seen := map[string]bool{}
@@ -185,7 +188,7 @@ func MakePlan(st *kernel.State, objs map[string]kernel.Objective, issues []Issue
 			p.Omitted[m]++
 		}
 		closed := is.State.Type == "canceled" || is.State.Type == "duplicate"
-		if closed && (t == nil || t.Closed == nil && t.Done == nil) {
+		if closed && (t == nil || t.Closed == nil && t.Done == nil && !unclosedSince(t, is)) {
 			outcome := "wontdo"
 			if is.State.Type == "duplicate" || strings.EqualFold(strings.TrimSpace(is.State.Name), "duplicate") {
 				outcome = "duplicate"
@@ -195,6 +198,13 @@ func MakePlan(st *kernel.State, objs map[string]kernel.Objective, issues []Issue
 		}
 	}
 	return p
+}
+
+// unclosedSince says t's close was taken back in tafereel at or after is
+// entered its current state, so that state is older than tafereel's word.
+func unclosedSince(t *kernel.Task, is Issue) bool {
+	u := t.LastUnclose()
+	return u != nil && u.At >= stateSince(is)
 }
 
 // Empty reports a plan that writes nothing.

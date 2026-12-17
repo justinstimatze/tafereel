@@ -584,10 +584,12 @@ func main() {
 		sample := view.AuditSample(st, fences, from, time.Now().Unix(), n, s, *as)
 		emit(view.AuditText(st, sample, s), result{Sample: sample})
 	case "reopen":
-		// A re-check failed: revoke Done with the reason, charged to its
-		// verifier in stats; verify then wants evidence of the fix.
-		need(*text != "", "reopen needs -text: why the re-check failed")
-		w, err := gateFor(r, *as, *keysPath, *rootsPath, *codeRoot, *repo).Append(signer(*as, *keyPath), kernel.Event{Kind: kernel.KindReopen, Task: *task, Text: *text})
+		// A Done task whose re-check failed: revoke Done with the reason,
+		// charged to its verifier in stats; verify then wants evidence of
+		// the fix. A closed task: take the close back, restoring the
+		// status it had, charging nobody.
+		need(*text != "", "reopen needs -text: why the re-check failed, or why a closed task is open again")
+		w, err := gateFor(r, *as, *keysPath, *rootsPath, *codeRoot, *repo).Reopen(signer(*as, *keyPath), *task, *text, time.Now().Unix())
 		check(err)
 		emit(*task+": reopened; a planner readies it again for a worker\n", result{ID: w.ID, Task: *task})
 	case "stats":

@@ -30,7 +30,7 @@ type Event struct {
 	Sections  map[string]string `json:"sections,omitempty"` // file
 	Section   string            `json:"section,omitempty"`  // patch, resolve
 	Text      string            `json:"text,omitempty"`     // patch, evidence, handoff
-	Base      string            `json:"base,omitempty"`     // patch: the version id the writer read
+	Base      string            `json:"base,omitempty"`     // patch: the version id the writer read; unclose: the close it takes back
 	Winner    string            `json:"winner,omitempty"`   // resolve: the version id that stands
 	// Rejects, on a resolve, names the contested proposals it turns down, so
 	// the fold orders it after them even when the judge's clock is behind
@@ -50,7 +50,7 @@ type Event struct {
 	Add      map[string][]string `json:"add,omitempty"`
 	Remove   map[string][]string `json:"remove,omitempty"`
 	TakeOver bool                `json:"take_over,omitempty"` // fields: may move an assignee or delegate off someone else
-	Status   string              `json:"status,omitempty"`    // status: the named status, from the workspace's workflow
+	Status   string              `json:"status,omitempty"`    // status: the named status, from the workspace's workflow; unclose: the one it restores
 	To       string              `json:"to,omitempty"`        // ask: who should answer
 	Check    int                 `json:"check,omitempty"`     // ask: the done-when line (1-based) it calls a defective check
 	Answers  string              `json:"answers,omitempty"`   // answer: the question it closes, Q3 or the ask's id
@@ -177,8 +177,8 @@ func (e Event) Validate() error {
 	if e.Redacts != "" && !oidRe.MatchString(e.Redacts) {
 		return fmt.Errorf("event: redacts names an event by its id, not %q", e.Redacts)
 	}
-	if e.Status != "" && e.Kind != KindStatus {
-		return fmt.Errorf("event: only a status event names a status")
+	if e.Status != "" && e.Kind != KindStatus && e.Kind != KindUnclose {
+		return fmt.Errorf("event: only a status event or an unclose names a status")
 	}
 	if e.Spent != nil && (e.Kind != KindEvidence || e.Spent.Tokens < 0 || e.Spent.MicroUSD < 0 || *e.Spent == (Cost{})) {
 		return fmt.Errorf("event: only evidence reports a spend, and it is tokens or dollars above zero, never below")
@@ -214,6 +214,16 @@ func (e Event) Validate() error {
 	case KindReopen:
 		if e.Text == "" {
 			return fmt.Errorf("event: a reopen needs the reason the re-check failed")
+		}
+	case KindUnclose:
+		if e.Status != "" && (strings.TrimSpace(e.Status) != e.Status || len(e.Status) > 32 || strings.ContainsAny(e.Status, "\n\r")) {
+			return fmt.Errorf("event: status %q is not a status name", e.Status)
+		}
+		if e.Text == "" {
+			return fmt.Errorf("event: taking back a close needs a reason")
+		}
+		if !oidRe.MatchString(e.Base) {
+			return fmt.Errorf("event: an unclose names the close it takes back by its id, not %q", e.Base)
 		}
 	case KindEvidence, KindHandoff:
 		if e.Text == "" {

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -214,7 +213,7 @@ func MergeConflict(codeRoot, a, b string) (files []string, probed bool) {
 		}
 		cmd := exec.Command("git", "merge-tree", "--write-tree", "--name-only", "--no-messages", a, b)
 		cmd.Dir = root
-		cmd.Env = append(Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		cmd.Env = localEnv()
 		var out bytes.Buffer
 		cmd.Stdout = &out
 		err := cmd.Run()

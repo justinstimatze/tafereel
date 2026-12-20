@@ -47,15 +47,30 @@ var refMoves atomic.Int64
 // read while it stood still is current but for other processes' writes.
 func RefMoves() int64 { return refMoves.Load() }
 
+// localEnv is the environment of a git call that works on the local
+// repository. tafereel's commits are signed by tafereel, so a user's global
+// signing program, hooks or aliases must not touch them. Such a call can
+// still reach the network: in a partial clone, reading a missing object
+// fetches it from the promisor remote, and with the global credential helper
+// off an HTTPS remote that asks for credentials would prompt on the terminal
+// and wait for an answer. With prompts off it fails at once instead.
+//
+// Before the terminal, git asks a program: GIT_ASKPASS, else core.askPass,
+// else SSH_ASKPASS, and a GUI one would open a dialog and wait. GIT_ASKPASS
+// set to a program that always fails stops git at the first of those, and
+// SSH_ASKPASS_REQUIRE=never keeps ssh from asking one of its own.
+func localEnv() []string {
+	return append(Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
+		"GIT_ASKPASS=false", "SSH_ASKPASS_REQUIRE=never")
+}
+
 func (r Repo) git(stdin string, args ...string) (string, error) {
 	if slices.Contains(args, "update-ref") {
 		defer refMoves.Add(1)
 	}
 	cmd := exec.Command("git", args...)
 	cmd.Dir = r.Dir
-	// tafereel's commits are signed by tafereel; a user's global signing program, hooks or
-	// aliases must not touch them.
-	cmd.Env = append(Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	cmd.Env = localEnv()
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -114,7 +129,7 @@ func (r Repo) readObjects(specs []string) ([]object, error) {
 	}
 	cmd := exec.Command("git", "cat-file", "--batch")
 	cmd.Dir = r.Dir
-	cmd.Env = append(Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+	cmd.Env = localEnv()
 	cmd.Stdin = strings.NewReader(strings.Join(specs, "\n") + "\n")
 	out, err := cmd.Output()
 	if err != nil {

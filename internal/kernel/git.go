@@ -54,8 +54,14 @@ func RefMoves() int64 { return refMoves.Load() }
 // fetches it from the promisor remote, and with the global credential helper
 // off an HTTPS remote that asks for credentials would prompt on the terminal
 // and wait for an answer. With prompts off it fails at once instead.
+//
+// Before the terminal, git asks a program: GIT_ASKPASS, else core.askPass,
+// else SSH_ASKPASS, and a GUI one would open a dialog and wait. GIT_ASKPASS
+// set to a program that always fails stops git at the first of those, and
+// SSH_ASKPASS_REQUIRE=never keeps ssh from asking one of its own.
 func localEnv() []string {
-	return append(Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0")
+	return append(Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
+		"GIT_ASKPASS=false", "SSH_ASKPASS_REQUIRE=never")
 }
 
 func (r Repo) git(stdin string, args ...string) (string, error) {

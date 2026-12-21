@@ -512,7 +512,9 @@ var (
 	// loadFirst asks a host that defers tool schemas until first use
 	// (Claude Code) to load this one up front: agents calling a write tool
 	// before its schema loaded guessed body, content or cite for text and
-	// were refused.
+	// were refused. The fleet's most-called tools (next, claim, brief,
+	// verify) carry it too: a deferred tool costs a search call before
+	// its first use in every session.
 	loadFirst = mcp.Meta{"anthropic/alwaysLoad": true}
 )
 
@@ -557,7 +559,7 @@ func (s *Server) addTools(names []string) {
 			Description: "What moved in the workspace since your last pulse, and what waits on you. Call it first when someone asks what is new, what needs them or how the work is going."}, wrap(s, s.pulse))
 	})
 	add("tafereel_brief", func() {
-		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_brief", Annotations: readOnly,
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_brief", Meta: loadFirst, Annotations: readOnly,
 			Description: "A task's sections with their version ids, lease, verdict, latest handoff, contests and evidence."}, wrap(s, s.brief))
 	})
 	add("tafereel_diff", func() {
@@ -613,11 +615,11 @@ func (s *Server) addTools(names []string) {
 			Description: "Shape the backlog (planners): ready queues a filed task that has a done-when; unready takes it back out, still open; close cancels a task with an outcome and why (a worker may close one it filed while nobody holds it); prioritize reorders a ready task; retarget moves a task to another objective."}, wrap(s, s.refine))
 	})
 	add("tafereel_next", func() {
-		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_next", Annotations: additive,
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_next", Meta: loadFirst, Annotations: additive,
 			Description: "Claim the best ready task you may take and hold its lease: delegated to you first, then assigned to you or your person, then unassigned, by priority then age. To choose by your own criteria, tafereel_export (status ready, claimable), then tafereel_claim."}, wrap(s, s.next))
 	})
 	add("tafereel_claim", func() {
-		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_claim", Annotations: additive,
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_claim", Meta: loadFirst, Annotations: additive,
 			Description: "Claim one ready task by id. Refused if it is delegated or assigned to someone else. A task you filed with a done-when needs no planner to queue it. One of any racing claimants wins."}, wrap(s, s.claim))
 	})
 	add("tafereel_renew", func() {
@@ -669,7 +671,7 @@ func (s *Server) addTools(names []string) {
 			Description: "Set a task's fields, never its sections or status. Refused whole if any value is malformed."}, wrap(s, s.fields))
 	})
 	add("tafereel_verify", func() {
-		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_verify", Annotations: additive,
+		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_verify", Meta: loadFirst, Annotations: additive,
 			Description: "Mark a task Done: the one you hold once every done-when line is ticked with a citation, or a released one you check as verifier. Refused with every reason that applies."}, wrap(s, s.verify))
 	})
 }

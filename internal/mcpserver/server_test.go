@@ -1097,7 +1097,10 @@ func TestTheHoldersTextToolsAskToBeLoadedUpFront(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := map[string]bool{"tafereel_renew": true, "tafereel_release": true, "tafereel_patch": true, "tafereel_evidence": true, "tafereel_comment": true}
+	// The holder's text tools, plus the fleet's most-called ones; next and
+	// claim are not on a holder's menu, so seen counts the other seven.
+	first := map[string]bool{"tafereel_renew": true, "tafereel_release": true, "tafereel_patch": true, "tafereel_evidence": true, "tafereel_comment": true,
+		"tafereel_brief": true, "tafereel_verify": true, "tafereel_next": true, "tafereel_claim": true}
 	seen := 0
 	for _, tl := range list.Tools {
 		got := tl.Meta["anthropic/alwaysLoad"] == true
@@ -1108,8 +1111,8 @@ func TestTheHoldersTextToolsAskToBeLoadedUpFront(t *testing.T) {
 			seen++
 		}
 	}
-	if seen != len(first) {
-		t.Fatalf("%d of %d text tools on the holder's menu ask to load first", seen, len(first))
+	if seen != len(first)-2 {
+		t.Fatalf("%d of %d tools on the holder's menu ask to load first", seen, len(first)-2)
 	}
 }
 

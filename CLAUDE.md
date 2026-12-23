@@ -29,7 +29,7 @@ internal/sshsig/   in-process OpenSSH signatures (ed25519), and the split of a
 internal/kernel/   members and their hashed aliases (members.go); events and lanes (event.go, lane.go; batch.go writes many
                    events in one pack), the fold (fold.go) and its per-task
                    order (order.go), folding only touched tasks again (refold.go),
-                   objectives and budgets (objective.go), leases (lease.go),
+                   objectives and budgets (objective.go), leases (lease.go), tasks a half-applied push lost (torn.go),
                    tangles between fleets' declared scopes (tangle.go),
                    the cached reader (reader.go) and its slim mode for the
                    MCP server (slim.go), the README a workspace's main branch shows (readme.go), policy and roles

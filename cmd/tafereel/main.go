@@ -85,7 +85,7 @@ var verbs = []string{
 	"file", "patch", "fields", "status", "evidence", "handoff", "comment", "ask", "answer", "resolve", "redact",
 	"ready", "next", "claim", "renew", "release", "reap", "landed", "verify", "reopen", "close", "expire",
 	"pulse", "brief", "diff", "log", "show", "open", "search", "backlog", "export", "stats", "fleet", "audit",
-	"objective", "derive", "drift", "sync", "dump", "restore", "mcp", "hook", "linear import", "linear push",
+	"objective", "derive", "drift", "sync", "torn", "dump", "restore", "mcp", "hook", "linear import", "linear push",
 }
 
 type multi []string
@@ -990,6 +990,17 @@ func main() {
 		emit(txt, res)
 	case "reap":
 		check(r.Reap(signer(*as, *keyPath), *task, time.Now().Unix(), authFor(r, *keysPath, *rootsPath)))
+	case "torn":
+		// Tasks a half-applied push left on no queue, or with a head behind
+		// their marker, each with the command that repairs it. Writes nothing.
+		torn, err := r.Torn(authFor(r, *keysPath, *rootsPath))
+		check(err)
+		for _, t := range torn {
+			fmt.Println(t)
+		}
+		if len(torn) == 0 {
+			fmt.Println("no torn tasks: every task's head and marker agree")
+		}
 	case "pulse":
 		// Two for-each-refs and two local file reads; leases are read only
 		// when a claim moved since the last tangle check.

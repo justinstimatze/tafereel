@@ -10,6 +10,7 @@
 //	go run ./bench appendrate -n 5 -m 20         # the same load through tafereel's own write path
 //	go run ./bench verify   -count 1000          # SSH signature verification cost
 //	go run ./bench render   -n 500 -out DIR      # what each verb shows an agent, for token counting
+//	go run ./bench todo     -k 8 -n 40           # the plain baseline: a TODO.md on one branch vs claim refs
 package main
 
 import (
@@ -34,7 +35,7 @@ var prefix = "refs/tafereel/"
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: bench race|reap|lanes|refs|pushrate|appendrate|verify|render [flags]")
+		fmt.Fprintln(os.Stderr, "usage: bench race|reap|lanes|refs|pushrate|appendrate|verify|render|todo [flags]")
 		os.Exit(2)
 	}
 	cmd, args := os.Args[1], os.Args[2:]
@@ -91,6 +92,8 @@ func main() {
 		appendrate(root, origin, *n, *m)
 	case "verify":
 		verify(root, *count)
+	case "todo":
+		todo(root, *k, *n)
 	default:
 		fmt.Fprintln(os.Stderr, "unknown test", cmd)
 		os.Exit(2)

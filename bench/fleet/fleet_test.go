@@ -134,6 +134,9 @@ func TestASessionCountsByItsResultAndNoResultIsNotZero(t *testing.T) {
 		"died in a tool":  {transcript(strings.Replace(okResult, `"success"`, `"error_during_execution"`, 1)), ok, "error"},
 		"killed":          {transcript(""), usage{}, "no result"},
 		"empty":           {"", usage{}, "no result"},
+		"no totals":       {transcript(`{"type":"result","subtype":"success","is_error":false}`), usage{}, "no token totals"},
+		"no totals, out of turns": {transcript(`{"type":"result","subtype":"error_max_turns","is_error":true,"num_turns":200}`),
+			usage{Turns: 200}, "no token totals"},
 		"two models": {transcript(strings.Replace(okResult, `"usage"`, `"modelUsage":{"big":{"inputTokens":100,"outputTokens":900,"cacheReadInputTokens":95000,"cacheCreationInputTokens":4000},"small":{"inputTokens":7,"outputTokens":3,"cacheReadInputTokens":0,"cacheCreationInputTokens":0}},"usage"`, 1)),
 			usage{Input: 107, Output: 903, CacheWrite: 4000, CacheRead: 95000, Dollars: 0.5, Turns: 12}, ""},
 	} {

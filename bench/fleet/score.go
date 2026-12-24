@@ -191,6 +191,9 @@ func readTranscript(p string) (usage, error) {
 			u.CacheRead += m.CacheRead
 		}
 	}
+	if u.tokens() == 0 {
+		return u, errors.New("the session's result has no token totals")
+	}
 	if last.Subtype != "error_max_turns" && (last.IsError || last.Subtype != "success") {
 		return u, fmt.Errorf("the session ended in an error (%s)", last.Subtype)
 	}

@@ -6,8 +6,11 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // answer is the repository with answers/<kind> over the stubs for some tasks.
@@ -430,6 +433,33 @@ func TestAVoidTrialStopsTheRun(t *testing.T) {
 	err := runTrial(t.Context(), dir, trial{Arm: armFile, Trial: 1, Model: "m", Turns: 200, Agents: agents}, runOpts{limit: defaultLimit})
 	if err == nil || !strings.Contains(err.Error(), "void") {
 		t.Errorf("four sessions with no result gave %v", err)
+	}
+}
+
+func TestWhatASessionLeavesRunningDiesWithIt(t *testing.T) {
+	fakeClaude(t, "sleep 60 &\necho $! >../pid\n")
+	dir := t.TempDir()
+	put(t, dir, "a1.prompt.md", "x")
+	if err := os.Mkdir(filepath.Join(dir, "a1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := session(t.Context(), dir, "a1", trial{}, runOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "pid"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for wait := 0; syscall.Kill(pid, 0) == nil; wait++ {
+		if wait == 50 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal("a process the session started outlived it")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

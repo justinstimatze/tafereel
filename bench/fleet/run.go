@@ -152,7 +152,8 @@ func session(ctx context.Context, dir, agent string, tr trial, o runOpts) error 
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir, cmd.Env = filepath.Join(dir, agent), env
-	// Its own process group, so what a session leaves running dies with it.
+	// Its own process group, so what a session leaves running in it dies with
+	// it, however the session ends.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
@@ -167,7 +168,11 @@ func session(ctx context.Context, dir, agent string, tr trial, o runOpts) error 
 	}
 	defer errs.Close()
 	cmd.Stdout, cmd.Stderr = out, errs
-	if err := cmd.Run(); err != nil {
+	err = cmd.Run()
+	if cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // usually nobody is left
+	}
+	if err != nil {
 		return fmt.Errorf("%s: %w", agent, err)
 	}
 	return nil

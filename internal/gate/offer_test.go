@@ -140,11 +140,21 @@ func TestATaskWhoseVerdictStopsCountingIsOfferedToAVerifierWhoNeverHeldIt(t *tes
 	if n := VerifyNote(l, func(s string) string { return "tafereel_" + s }); !strings.Contains(n, "no lease taken") {
 		t.Fatalf("the offer's note: %q", n)
 	}
+	// t2, queued with its done-when ticked, is offered the same way and never
+	// had a verdict: its note claims none.
+	must(nil, g.Ready(w, "t2", "", 1, clock))
+	must(nil, verify(g, x))
+	l2, err := g.Next(x, kernel.Pick{}, 600, clock)
+	if err != nil || l2.Task != "t2" || l2.State != kernel.StateToVerify {
+		t.Fatalf("next on a ticked task nobody verified: %+v %v", l2, err)
+	}
+	if n := VerifyNote(l2, func(s string) string { return "tafereel_" + s }); !strings.Contains(n, "t2 waits to be checked") || strings.Contains(n, "verdict") {
+		t.Fatalf("the note on a task that never had a verdict: %q", n)
+	}
 	if lease, err := r.LeaseOf("t1", g.Auth); err != nil || lease != nil && lease.State == "claimed" {
 		t.Fatalf("the offer took a lease: %+v %v", lease, err)
 	}
 
-	must(nil, verify(g, x))
 	if st, err = g.Read(); err != nil || st.Tasks["t1"].Done == nil {
 		t.Fatalf("the independent verdict did not count: %v", err)
 	}

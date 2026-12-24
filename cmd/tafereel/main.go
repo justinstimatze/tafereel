@@ -131,7 +131,7 @@ func main() {
 	hours := fs.Int("hours", 24, "fleet: the window, in hours")
 	from := fs.Int("from", 0, "log: the first entry to show, as the last page named it")
 	all := fs.Bool("all", false, "log: the whole record in one response")
-	order := fs.String("order", "newest", "log: newest, oldest, or kind (sections, rejected, contests, handoffs, evidence)")
+	order := fs.String("order", "newest", "log: newest, oldest, or kind (grouped by kind), or one kind: sections, rejected, contests, handoffs, comments, questions, reopens, evidence")
 	ref := fs.String("ref", "", "evidence: commit:<oid> or run:<id> a verifier can check")
 	outcome := fs.String("outcome", "", "close: duplicate, wontdo, obsolete or done-elsewhere")
 	codeRoot := fs.String("code", "", "the code checkout a filing's scope paths and cited commits are checked in, several separated by ':' for work across repositories; default: -repo's working tree, else the checkout you run in")

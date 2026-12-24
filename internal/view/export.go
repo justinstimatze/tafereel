@@ -66,11 +66,35 @@ type ExportTask struct {
 	Comments  []kernel.Comment `json:"comments"` // plain discussion, oldest first; empty in summary detail
 	Done      *kernel.Verdict  `json:"done,omitempty"`
 	NotDone   string           `json:"not_done,omitempty"` // why a recorded verdict does not count
+	Reopened  []ExportReopen   `json:"reopened,omitempty"` // every time it was reopened, oldest first, in either detail: a done task may carry earlier misses
 	Closed    *kernel.Entry    `json:"closed,omitempty"`
 	ClosedAs  string           `json:"closed_as,omitempty"`
 	Held      *kernel.Entry    `json:"held,omitempty"` // a person's hold standing on it: who, when and why
 
 	moved int64 // newest activity, the verdict included: orders finished work
+}
+
+// ExportReopen is one time a task was reopened: a verdict revoked by a
+// failed re-check, or a close taken back.
+type ExportReopen struct {
+	ID   string `json:"id"`
+	By   string `json:"by"`
+	At   int64  `json:"at"`
+	Text string `json:"text"` // why
+	Was  string `json:"was"`  // what it undid: done or closed
+	Of   string `json:"of"`   // whose verdict or close that was
+}
+
+func reopened(t *kernel.Task) []ExportReopen {
+	var out []ExportReopen
+	for _, r := range t.Reopens {
+		out = append(out, ExportReopen{ID: r.ID, By: r.By, At: r.At, Text: r.Text, Was: "done", Of: r.Verifier})
+	}
+	for _, u := range t.Uncloses {
+		out = append(out, ExportReopen{ID: u.ID, By: u.By, At: u.At, Text: u.Text, Was: "closed", Of: u.Closed.By})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
+	return out
 }
 
 // Counts says how much a task holds, so a summary can say "3 pieces of
@@ -383,7 +407,7 @@ func ExportOf(st *kernel.State, objs map[string]kernel.Objective, leases []kerne
 func exportTask(t *kernel.Task, leases map[string]kernel.Lease) ExportTask {
 	et := ExportTask{moved: movedAt(t), ID: t.ID, Key: t.Key, Objective: t.Objective, FiledBy: t.FiledBy, LastAt: t.LastAt, Source: t.Source,
 		Contested: nonNil(t.Contested), Evidence: nonNil(t.Evidence), Handoffs: nonNil(t.Handoffs), Comments: nonNil(t.Comments),
-		Done: t.Done, NotDone: t.NotDone, Fields: t.Fields, Lists: t.Lists, Questions: nonNil(t.Questions), Closed: t.Closed, ClosedAs: t.ClosedAs, Held: kernel.Hold(t), Sections: []ExportSection{}}
+		Done: t.Done, NotDone: t.NotDone, Fields: t.Fields, Lists: t.Lists, Questions: nonNil(t.Questions), Reopened: reopened(t), Closed: t.Closed, ClosedAs: t.ClosedAs, Held: kernel.Hold(t), Sections: []ExportSection{}}
 	l, held := leases[t.ID]
 	switch {
 	case t.Closed != nil:

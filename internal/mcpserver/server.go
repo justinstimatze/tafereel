@@ -285,7 +285,7 @@ type taskIn struct {
 
 type logIn struct {
 	Task  string `json:"task,omitempty"`
-	Order string `json:"order,omitempty" jsonschema:"newest (default), oldest, kind, or one kind: sections, rejected, contests, handoffs, comments, evidence"`
+	Order string `json:"order,omitempty" jsonschema:"newest (default), oldest, kind, or one kind: sections, rejected, contests, handoffs, comments, questions, reopens, evidence"`
 	From  int    `json:"from,omitempty" jsonschema:"first entry; a page that stops early names the next"`
 }
 
@@ -568,7 +568,7 @@ func (s *Server) addTools(names []string) {
 	})
 	add("tafereel_log", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_log", Annotations: readOnly,
-			Description: "A task's whole record, in pages: every version, rejected proposal, handoff and piece of evidence. Only when a brief is not enough."}, wrap(s, s.log))
+			Description: "A task's whole record, in pages: every version, handoff, question, reopen and evidence. Only when a brief is not enough."}, wrap(s, s.log))
 	})
 	add("tafereel_backlog", func() {
 		mcp.AddTool(s.srv, &mcp.Tool{Name: "tafereel_backlog", Annotations: readOnly,

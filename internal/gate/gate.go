@@ -843,12 +843,14 @@ const MaxLease = 3600
 func capped(ttl int64) int64 { return min(ttl, MaxLease) }
 
 // VerifyNote is what next says when it offers a task as a verify
-// (kernel.StateToVerify): no lease was taken, so the agent verifies it.
+// (kernel.StateToVerify): no lease was taken, so the agent verifies it. The
+// task may never have been verified, or have a verdict that stopped counting;
+// the brief's done line says which, so the note claims neither.
 func VerifyNote(l kernel.Lease, verb func(string) string) string {
 	if l.State != kernel.StateToVerify {
 		return ""
 	}
-	return fmt.Sprintf("no lease taken: %s has a verdict that stopped counting and you never held it; read it with %s and check it with %s", l.Task, verb("brief"), verb("verify"))
+	return fmt.Sprintf("no lease taken: %s waits to be checked and you never held it; read it with %s and check it with %s", l.Task, verb("brief"), verb("verify"))
 }
 
 // ScopeNote is what a claim that declared no scopes is told in a workspace

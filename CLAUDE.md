@@ -66,6 +66,8 @@ connector/         the remote MCP connector for hosted chats: its own
                    and pushing them with a GitHub App token (app.go)
 bench/             the git-mechanics benchmark,
                    and render, which writes what each verb shows an agent
+bench/fleet/       a fleet with a TODO.md against one with tafereel, scored
+                   without a model (bench/BASELINE.md); `run -billed` costs money
 bench/tokencount/  counts those tokens (its own module, so tafereel's go.mod stays
                    free of the Anthropic SDK)
 ```

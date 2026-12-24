@@ -107,7 +107,7 @@ func Brief(t *kernel.Task, l *kernel.Lease, max int, statuses ...kernel.StatusDe
 		if q.Check != "" {
 			kind, to = "defective check", to+", verify waits on it; on: "+q.Check
 		}
-		blocks = append(blocks, block{head: fmt.Sprintf("%s Q%d (%s by %s%s):", kind, q.N, q.ID, q.By, to), body: q.Text})
+		blocks = append(blocks, block{head: fmt.Sprintf("%s Q%d (%s by %s%s):", kind, q.N, q.ID, q.By, to), body: q.Text, name: fmt.Sprintf("question Q%d", q.N)})
 	}
 	if n := len(t.Questions) - len(t.OpenQuestions()); n > 0 {
 		blocks = append(blocks, block{head: fmt.Sprintf("answered questions: %d (tafereel export -task %s)", n, t.ID)})
@@ -121,6 +121,9 @@ func Brief(t *kernel.Task, l *kernel.Lease, max int, statuses ...kernel.StatusDe
 		})
 	}
 	blocks = append(blocks, block{head: "---"}, block{head: leaseLine(l)}, block{head: doneLine(t)})
+	if l := reopenedLine(t); l != "" {
+		blocks = append(blocks, block{head: l})
+	}
 	if d := t.DroppedClaims(); len(d) > 0 && t.Done == nil {
 		blocks = append(blocks, block{head: fmt.Sprintf("done-when lines %s removed or changed, having held the task (%s); verify needs accept_rewrite once they are judged against the spec as asked:", t.ClaimsRewritten.By, t.ClaimsRewritten.ID),
 			body: "- " + strings.Join(d, "\n- "), prio: sectionPrio("done-when"), name: "rewritten done-when"})
@@ -165,12 +168,22 @@ func Brief(t *kernel.Task, l *kernel.Lease, max int, statuses ...kernel.StatusDe
 		}
 		blocks = append(blocks, b)
 	}
-	r := assemble(blocks, max, "")
+	var notes []string
 	if n := len(t.Handoffs); n > 1 {
-		r = withNote(r, fmt.Sprintf("earlier handoffs: %d (tafereel log -task %s)", n-1, t.ID))
+		notes = append(notes, fmt.Sprintf("earlier handoffs: %d (tafereel log -task %s)", n-1, t.ID))
 	}
 	if n := len(t.Comments) - BriefComments; n > 0 {
-		r = withNote(r, fmt.Sprintf("earlier comments: %d (tafereel log -task %s)", n, t.ID))
+		notes = append(notes, fmt.Sprintf("earlier comments: %d (tafereel log -task %s)", n, t.ID))
+	}
+	r := assemble(blocks, max, "")
+	if len(r.Omitted) > 0 {
+		// The way to what was cut, and the notes beside it, are paid for from
+		// the bodies, so naming them does not take the brief past its cap.
+		notes = append(notes, "what was cut: tafereel log -task "+t.ID+" (-order "+strings.Join(LogKinds, "|")+")")
+		r = assemble(blocks, max-len(strings.Join(notes, "; "))-len("; "), "")
+	}
+	for _, n := range notes {
+		r = withNote(r, n)
 	}
 	return r
 }
@@ -293,6 +306,31 @@ func doneLine(t *kernel.Task) string {
 	}
 }
 
+// reopenedLine says a task was reopened before, by whom and why, naming the
+// read that shows each time. A later verdict or edit replaces the done
+// line's reason, and this line keeps the earlier miss in sight. Empty when
+// the done line already tells all of it, or nothing was reopened.
+func reopenedLine(t *kernel.Task) string {
+	n := len(t.Reopens) + len(t.Uncloses)
+	if n == 0 || n == 1 && t.Done == nil && strings.HasPrefix(t.NotDone, "reopened by ") {
+		return ""
+	}
+	return "reopened before: " + reopenedNote(t) + " (tafereel log -task " + t.ID + " -order reopens)"
+}
+
+// reopenedNote is how often t was reopened and the latest reason: a verdict
+// revoked, or, where none was, a close taken back.
+func reopenedNote(t *kernel.Task) string {
+	var parts []string
+	if ro := t.LastReopen(); ro != nil {
+		parts = append(parts, fmt.Sprintf("%d verdict(s) revoked, last %s's by %s: %s", len(t.Reopens), ro.Verifier, ro.By, oneLine(ro.Text)))
+	}
+	if u := t.LastUnclose(); u != nil {
+		parts = append(parts, fmt.Sprintf("%d close(s) taken back, last by %s: %s", len(t.Uncloses), u.By, oneLine(u.Text)))
+	}
+	return strings.Join(parts, "; ")
+}
+
 // LogMax caps one page of a log.
 const LogMax = 2700
 
@@ -301,12 +339,12 @@ const LogMax = 2700
 const (
 	LogNewest = "newest" // by time, newest first
 	LogOldest = "oldest" // by time, oldest first
-	LogByKind = "kind"   // sections, rejected, contests, handoffs, evidence
+	LogByKind = "kind"   // the kinds in LogKinds' order
 )
 
 // LogKinds are the kinds of entry; an order naming one reads only that
 // kind, newest first.
-var LogKinds = []string{"sections", "rejected", "contests", "handoffs", "comments", "evidence"}
+var LogKinds = []string{"sections", "rejected", "contests", "handoffs", "comments", "questions", "reopens", "evidence"}
 
 // LogOrders lists them, for flags and schemas.
 var LogOrders = append([]string{LogNewest, LogOldest, LogByKind}, LogKinds...)
@@ -322,8 +360,8 @@ func ValidLogOrder(order string) bool {
 }
 
 // Log is a task's whole record: every version of every section, rejected
-// proposals, open contests, every handoff and every piece of evidence, oldest
-// first by default. It is the read a brief points at, never pushed. It comes in pages so
+// proposals, open contests, every handoff, comment, question and answer, every
+// reopen, and every piece of evidence, newest first by default. It is the read a brief points at, never pushed. It comes in pages so
 // no one response outgrows the others: a page starts at entry from, holds as
 // many whole entries as fit in max (always at least one), and ends by naming
 // how many entries remain and the from that reads them. Read page after page
@@ -458,6 +496,31 @@ func logEntries(t *kernel.Task, order string) []string {
 	kind = "comments"
 	for _, c := range t.Comments {
 		add(c.At, c.ID, "%s\n%s\n", strings.TrimSuffix(commentHead(c, "comment"), ":")+fmt.Sprintf(" at %d:", c.At), c.Text)
+	}
+	kind = "questions"
+	for _, q := range t.Questions {
+		to := ""
+		if q.To != "" {
+			to = " to " + q.To
+		}
+		if q.Check != "" {
+			to += ", calling a check defective: " + q.Check
+		}
+		state := "open"
+		if q.Answer != nil {
+			state = "answered"
+		}
+		add(q.At, q.ID, "question Q%d (%s) %s by %s at %d%s:\n%s\n", q.N, state, q.ID, q.By, q.At, to, q.Text)
+		if a := q.Answer; a != nil {
+			add(a.At, a.ID, "answer to Q%d %s by %s at %d:\n%s\n", q.N, a.ID, a.By, a.At, a.Text)
+		}
+	}
+	kind = "reopens"
+	for _, ro := range t.Reopens {
+		add(ro.At, ro.ID, "reopened %s by %s at %d, revoking %s's verdict:\n%s\n", ro.ID, ro.By, ro.At, ro.Verifier, ro.Text)
+	}
+	for _, u := range t.Uncloses {
+		add(u.At, u.ID, "reopened %s by %s at %d, taking back the close %s by %s as %s (%s):\n%s\n", u.ID, u.By, u.At, u.Closed.ID, u.Closed.By, u.ClosedAs, oneLine(u.Closed.Text), u.Text)
 	}
 	kind = "evidence"
 	for _, e := range t.Evidence {

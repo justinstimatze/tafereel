@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A summary no longer buries what went wrong.** Once a reopened task was verified again, no view said it had been reopened, `log` included, and `log` left out questions. Now `log` holds questions, answers and reopens (`-order questions`, `-order reopens`); the brief keeps a `reopened before:` line and, when it cut anything, names the `log` that shows it; the export carries `reopened` in either detail; a person's pulse marks a shipped task that was reopened or left a question unanswered, lists a task whose verdict does not count (one line when more than three stopped counting for any reason but a reopen), and counts the open questions put to someone else or to no one; and the verifier whose verdict was revoked hears of it in its pulse.
+
 ## v0.2.9 (2026-12-16)
 
 - **Built with Go 1.26.12,** which fixes three `net/http` vulnerabilities (GO-2026-7049, GO-2026-7051, GO-2026-7052) reachable from the Notion drift check and member proposals. Rebuild from source to pick it up.

@@ -53,6 +53,9 @@ nothing from it.
   and handoffs empty; `counts` says how many each holds. Build a list from a
   summary, then ask for `-task <id>` (or `tasks` over MCP) at `full` detail
   when the person opens one. The MCP tool defaults to summary with 50 tasks.
+- **`reopened`.** Every time the task was reopened and why, in either detail.
+  A done task may carry entries: show them beside it, so a later pass does not
+  hide an earlier miss.
 - **`totals`.** Every task in the workspace by status, whatever the filter.
   Use it for a header or a status line, so a filtered list and the overall
   counts come from one call.

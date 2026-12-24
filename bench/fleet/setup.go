@@ -50,6 +50,10 @@ func check(task string) string {
 	return fmt.Sprintf("go test -run '^%s$' ./%s", testName(task), task)
 }
 
+// doneWhen is a task's line in either tracker, word for word the same, so
+// neither arm is reminded of the spec where the other sees only the test.
+func doneWhen(task string) string { return "specs/" + task + ".md; " + check(task) }
+
 // trial is what a trial directory says about itself.
 type trial struct {
 	Arm     string   `json:"arm"`
@@ -74,7 +78,7 @@ func setup(dir string, tr trial, tafereel string) error {
 	if tr.Arm == armFile {
 		var b strings.Builder
 		for _, t := range taskNames() {
-			fmt.Fprintf(&b, "- [ ] %s: specs/%s.md; %s\n", t, t, check(t))
+			fmt.Fprintf(&b, "- [ ] %s: %s\n", t, doneWhen(t))
 		}
 		if err := os.WriteFile(filepath.Join(seed, "TODO.md"), []byte(b.String()), 0o644); err != nil {
 			return err
@@ -168,7 +172,7 @@ func workspace(dir, tafereel string) error {
 	}
 	for _, t := range taskNames() {
 		if err := as("desk@lead", "file", "-task", t, "-section", fmt.Sprintf("spec=Implement specs/%s.md in %s/%s.go.", t, t, t),
-			"-section", "done-when=- [ ] "+check(t)+" passes"); err != nil {
+			"-section", "done-when=- [ ] "+doneWhen(t)); err != nil {
 			return err
 		}
 		if err := as("desk@lead", "ready", "-task", t); err != nil {

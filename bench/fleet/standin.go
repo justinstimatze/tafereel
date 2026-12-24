@@ -244,7 +244,7 @@ func (w worker) tafereelStep() (bool, error) {
 	if m == nil {
 		return false, fmt.Errorf("no done-when in the brief of %s", task)
 	}
-	if _, err := w.t("patch", "-task", task, "-base", m[1], "-section", "done-when=- [x] "+check(task)+" passes · commit:"+sha); err != nil {
+	if _, err := w.t("patch", "-task", task, "-base", m[1], "-section", "done-when=- [x] "+doneWhen(task)+" · commit:"+sha); err != nil {
 		return false, err
 	}
 	_, err = w.t("release", "-task", task, "-text", "Done and pushed; the check passes.")

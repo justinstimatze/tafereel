@@ -185,6 +185,8 @@ an older `Tafereel-Fence` than the task's current lease is ignored on fold.
 
 **Every transition moves the task's head.** A push can condition only the refs it moves, and a transition such as done needs "no claim exists" without touching the claim ref, so the head is the one ref every transition touches and any two transitions of one task conflict on it. A new marker's parent is the head, so lease history stays whole. A filing creates the head first, with a signed `filed` marker, in a transaction conditioned on its absence: of two clones filing one id, one wins and the other is refused naming the winner. Derived and imported batches reserve nothing.
 
+**A push can land in part.** git's receive-pack drops from an atomic push every command its connectivity check failed and commits the rest, and since git 2.34 that check fails when another push deletes a ref while it scans them. A claim can so delete the ready marker and create nothing. The push reads which refs landed and sends the rest again, still conditioned on the head, so the task is claimed or another clone moved it. A process that dies between the two leaves the task on no queue: `tafereel torn` lists every task whose head and marker disagree on the remote, writes nothing, and prints for each the command that puts the marker back. A withdrawal torn the same way looks identical, so read the task before running it. A self-hosted server avoids the cause with `GIT_REF_PARANOIA=0` in receive-pack's environment.
+
 **The lease history is checked on read.** A reader walks each task's head back
 through its markers and keeps a marker only when it is a move tafereel makes from
 the marker before it, signed by an agent the policy allows to make it:

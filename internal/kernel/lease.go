@@ -57,6 +57,9 @@ var (
 	// ErrPushFailed: the host refused a transition's push for its own
 	// reasons, after the push's own backoff; nothing moved there.
 	ErrPushFailed = errors.New("the host refused the push")
+	// ErrTorn: the host applied part of a transition and refused the rest
+	// past the push's own backoff, so the task may be on no queue (Torn).
+	ErrTorn       = errors.New("the host applied only part of the push; tafereel torn names the task and the command that repairs it")
 	ErrNotExpired = errors.New("lease has not expired")
 	ErrNoHandoff  = errors.New("release needs a handoff note")
 	ErrNotClaimed = errors.New("not claimed")

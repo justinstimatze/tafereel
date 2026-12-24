@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -644,11 +645,26 @@ func (r Repo) pushTransact(lines []string) error {
 	// moved was this clone's own lanes, pushed by a flush that ran alongside.
 	// An attempt the host applied but reported as failed needs nothing
 	// extra: the retry pushes values the remote already holds, which git
-	// reports up to date before it checks a lease.
+	// reports up to date before it checks a lease. A delete has no value to
+	// be up to date with, so an attempt the host applied in part (Torn) is
+	// finished by pushing only what is left.
+	var landed []string // local lines of what earlier attempts landed
 	for attempt := 0; ; attempt++ {
 		out, err := pushNet(r, args...)
 		if err == nil {
 			break
+		}
+		if rest, did := unlanded(out, lines); len(did) > 0 {
+			landed = append(landed, did...)
+			lines = rest
+			var bad error
+			if args, local, bad = pushArgs(remote, lines); bad != nil {
+				return bad
+			}
+			if attempt+1 < len(r.backoff()) {
+				time.Sleep(backoffFor(r.backoff(), attempt, out))
+				continue
+			}
 		}
 		if lostRace(out) || clientSawMove(err.Error()) {
 			// Each retry is leased on the lanes' remote tips, so another
@@ -664,6 +680,10 @@ func (r Repo) pushTransact(lines []string) error {
 			return fmt.Errorf("transact: %s: %w", remote, ErrMoved)
 		}
 		if attempt+1 >= len(r.backoff()) || !hostRefused(out+"\n"+err.Error()) {
+			// A lane that landed alone tears nothing; a marker deleted does.
+			if slices.ContainsFunc(landed, func(l string) bool { return strings.HasPrefix(l, "delete ") }) {
+				return fmt.Errorf("transact: push to %s: %w: %w\n%s", remote, ErrTorn, err, strings.TrimSpace(out))
+			}
 			return fmt.Errorf("transact: push to %s failed after %d attempt(s): %w: %w\n%s", remote, attempt+1, ErrPushFailed, err, strings.TrimSpace(out))
 		}
 		time.Sleep(backoffFor(r.backoff(), attempt, out+"\n"+err.Error()))
@@ -675,7 +695,7 @@ func (r Repo) pushTransact(lines []string) error {
 	// push, so only its mirror is set: setting the lane would roll that
 	// write back.
 	var apply []string
-	for _, l := range local {
+	for _, l := range append(landed, local...) {
 		op, rest, _ := strings.Cut(l, " ")
 		if !strings.HasPrefix(rest, LanePrefix) {
 			apply = append(apply, l)
@@ -685,6 +705,49 @@ func (r Repo) pushTransact(lines []string) error {
 	}
 	_, err = r.git(strings.Join(apply, "\n")+"\n", "update-ref", "--stdin")
 	return err
+}
+
+// unlanded reads the --porcelain output of a failed push for refs the host
+// moved all the same (git-receive-pack can apply an atomic push in part; see
+// Torn). It returns the lines still to push and, for each line that needs no
+// further push, the line that applies it locally; none when nothing moved.
+// A landed delete or lane is done with. Any other landed ref stays in the
+// push, leased on the value it now has: git sends nothing for it, but refuses
+// the rest if another clone moved it since, so a task's head still guards the
+// half that is left.
+func unlanded(porcelain string, lines []string) (rest, landed []string) {
+	moved := map[string]bool{}
+	refused := false
+	for _, l := range strings.Split(porcelain, "\n") {
+		f := strings.SplitN(l, "\t", 3)
+		if len(f) < 3 {
+			continue
+		}
+		_, ref, _ := strings.Cut(f[1], ":")
+		switch f[0] {
+		case "!":
+			refused = true
+		case " ", "+", "-", "*":
+			moved[ref] = true
+		}
+	}
+	if !refused || len(moved) == 0 {
+		return lines, nil
+	}
+	for _, l := range lines {
+		f := strings.Fields(l)
+		switch {
+		case !moved[f[1]]:
+			rest = append(rest, l)
+		case f[0] == "delete":
+			landed = append(landed, "delete "+f[1])
+		case strings.HasPrefix(f[1], LanePrefix):
+			landed = append(landed, "update "+f[1]+" "+f[2])
+		default:
+			rest = append(rest, "update "+f[1]+" "+f[2]+" "+f[2])
+		}
+	}
+	return rest, landed
 }
 
 // pushArgs turns transaction lines into an atomic push to remote, each ref

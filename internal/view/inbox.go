@@ -33,7 +33,7 @@ type InboxItem struct {
 
 // Inbox is what st addresses to reader that it has not been shown: comments
 // that mention it, open questions it should answer, answers to questions it
-// asked, open tasks assigned or
+// asked, reopens of tasks it verified, open tasks assigned or
 // delegated to it, and, when person is set (the reader is that person or
 // their own agent), the same for person plus the decisions waiting on people.
 // since is the last pulse's time and seen the ids shown then. keep is every
@@ -90,6 +90,14 @@ func inbox(st *kernel.State, reader, person string, since int64, seen map[string
 			}
 			all = append(all, InboxItem{ID: "question:" + q.ID, At: q.At,
 				Line: fmt.Sprintf("Q%d on %s: %s %s %s", q.N, name, q.By, what, oneLine(q.Text))})
+		}
+		// Whoever called it done hears that a re-check disagreed: a reopen
+		// moves no ref but its writer's lane, so the pulse names no task.
+		for _, ro := range t.Reopens {
+			if me(ro.Verifier) && ro.By != reader && ro.At >= from {
+				all = append(all, InboxItem{ID: "reopen:" + ro.ID, At: ro.At,
+					Line: fmt.Sprintf("%s reopened %s, which %s verified: %s", ro.By, name, ro.Verifier, oneLine(ro.Text))})
+			}
 		}
 		if t.Done != nil || t.Closed != nil {
 			continue

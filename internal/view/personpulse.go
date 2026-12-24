@@ -39,10 +39,10 @@ type PersonIn struct {
 // PersonPulse is the pulse for a person rather than an agent: per
 // objective, its newest status update's health and first line, what waits on them (questions put to them, decisions their
 // objective needs), what is stuck (a lease that ran out, a hold, a release
-// that gave a reason), what is in progress and by whom, and what was
+// that gave a reason, a verdict that no longer counts), what is in progress and by whom, and what was
 // verified done since their last look. Ref movement, which an agent
-// resuming work reads, drops to one count line at the end. Empty when
-// there is nothing to say.
+// resuming work reads, drops to one count line at the end. Open questions put to anyone else, or to
+// no one, are one count line. Empty when there is nothing new to say.
 func PersonPulse(in PersonIn, max int) Rendered {
 	since, sinceText := in.Since, "since your last look"
 	if since == 0 {
@@ -62,28 +62,50 @@ func PersonPulse(in PersonIn, max int) Rendered {
 			s.waits = append(s.waits, fmt.Sprintf("decision (%s): %s", d.Kind, oneLine(d.Why)))
 		}
 	}
+	others, unaddressed, newAsk := 0, 0, false
 	ids := sortedKeys(in.State.Tasks)
 	for _, id := range ids {
 		t := in.State.Tasks[id]
 		label := strings.TrimSpace(t.Key + " " + TitleOf(t))
 		if label == "" {
 			label = t.ID
+		} else if t.Key == "" {
+			label += " (" + t.ID + ")" // what brief and log take
 		}
 		if t.Done != nil {
 			if t.Done.At > since && t.Done.At <= in.Now {
+				again := ""
+				if note := reopenedNote(t); note != "" {
+					again = "; reopened before: " + note
+				}
+				if n := len(t.OpenQuestions()); n > 0 {
+					again += fmt.Sprintf("; %d question(s) never answered", n)
+				}
 				s := at(t.Objective)
-				s.shipped = append(s.shipped, fmt.Sprintf("%s (verified by %s %s)", label, t.Done.By, day(t.Done.At)))
+				s.shipped = append(s.shipped, fmt.Sprintf("%s (verified by %s %s%s)", label, t.Done.By, day(t.Done.At), again))
 			}
 			continue
 		}
 		if t.Closed != nil {
 			continue
 		}
-		for _, q := range t.Questions {
-			if q.To == in.Person && q.Answer == nil {
+		for _, q := range t.OpenQuestions() {
+			switch q.To {
+			case in.Person:
 				s := at(t.Objective)
 				s.waits = append(s.waits, fmt.Sprintf("Q%d on %s, from %s: %s", q.N, label, q.By, oneLine(q.Text)))
+				continue
+			case "":
+				unaddressed++
+			default:
+				others++
 			}
+			newAsk = newAsk || q.At > since && q.At <= in.Now
+		}
+		if t.NotDone != "" {
+			// Someone called it done and that no longer holds: said on
+			// whichever line the task gets, and a line of its own if none.
+			label += " [verdict does not count: " + oneLine(t.NotDone) + "]"
 		}
 		var l *kernel.Lease
 		if in.Claimed[id] && in.Lease != nil {
@@ -107,6 +129,9 @@ func PersonPulse(in PersonIn, max int) Rendered {
 			h := t.Handoffs[len(t.Handoffs)-1]
 			s := at(t.Objective)
 			s.stuck = append(s.stuck, fmt.Sprintf("%s: %s gave it back, %s: %s", label, h.By, h.Reason, oneLine(h.Text)))
+		case t.NotDone != "":
+			s := at(t.Objective)
+			s.stuck = append(s.stuck, label)
 		}
 	}
 	// An objective with a status update shows it, even with nothing else
@@ -116,7 +141,7 @@ func PersonPulse(in PersonIn, max int) Rendered {
 			at(id)
 		}
 	}
-	if len(by) == 0 && in.Moved == 0 && in.Policy == "" {
+	if len(by) == 0 && in.Moved == 0 && in.Policy == "" && !newAsk {
 		return Rendered{}
 	}
 	objs := sortedKeys(by)
@@ -172,8 +197,11 @@ func PersonPulse(in PersonIn, max int) Rendered {
 		}
 	}
 	tail := ""
+	if others+unaddressed > 0 {
+		tail = fmt.Sprintf("open questions not put to you: %d to someone else, %d to no one; tafereel_export lists them under decisions\n", others, unaddressed)
+	}
 	if in.Moved > 0 {
-		tail = fmt.Sprintf("agent bookkeeping: %d task(s) moved, new events from %d agent(s) since your last pulse; tafereel_log has the record\n", in.Moved, in.Agents)
+		tail += fmt.Sprintf("agent bookkeeping: %d task(s) moved, new events from %d agent(s) since your last pulse; tafereel_log has the record\n", in.Moved, in.Agents)
 	}
 	return assemble(blocks, max, tail)
 }

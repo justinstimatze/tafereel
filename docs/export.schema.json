@@ -268,6 +268,11 @@
           "type": "string",
           "description": "Why a recorded verdict does not count (for example, done-when changed after it)."
         },
+        "reopened": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/reopen" },
+          "description": "Every time the task was reopened, oldest first, in either detail; absent when it never was. A done task with entries here failed a re-check or came back from a close before it passed."
+        },
         "closed": {
           "$ref": "#/$defs/entry",
           "description": "The close: who ended the task without Done, when, and why."
@@ -280,6 +285,18 @@
           "$ref": "#/$defs/entry",
           "description": "A person's hold standing on the task: who stopped its work, when and why. Its holder may only release it, and nobody may claim it, until the hold is lifted."
         }
+      }
+    },
+    "reopen": {
+      "type": "object",
+      "required": ["id", "by", "at", "text", "was", "of"],
+      "properties": {
+        "id": { "type": "string", "description": "The event that reopened it." },
+        "by": { "type": "string", "description": "Who reopened it." },
+        "at": { "type": "integer", "description": "When, in unix seconds." },
+        "text": { "type": "string", "description": "Why." },
+        "was": { "type": "string", "enum": ["done", "closed"], "description": "What it undid: a verdict (done) or a close (closed)." },
+        "of": { "type": "string", "description": "Whose verdict or close that was." }
       }
     },
     "section": {

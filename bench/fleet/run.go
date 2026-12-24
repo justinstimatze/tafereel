@@ -67,6 +67,10 @@ func runTrial(ctx context.Context, dir string, tr trial, o runOpts) error {
 		if err != nil || len(s.Broken) > 0 {
 			return fmt.Errorf("%s is there and did not finish (%v %v): move it away to run it again", dir, err, s.Broken)
 		}
+		if s.Model != tr.Model || s.Turns != tr.Turns || s.Version != tr.Version {
+			return fmt.Errorf("%s was run with model %s, %d turns and tafereel %q, not %s, %d and %q: use another -out",
+				dir, s.Model, s.Turns, s.Version, tr.Model, tr.Turns, tr.Version)
+		}
 		fmt.Printf("%s: kept\n", filepath.Base(dir))
 		return nil
 	}
@@ -108,6 +112,13 @@ func runTrial(ctx context.Context, dir string, tr trial, o runOpts) error {
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	// A void trial withholds the verdict, so the next one is not paid for
+	// until somebody has seen why.
+	for _, a := range tr.Agents {
+		if _, err := readTranscript(filepath.Join(dir, a+".jsonl")); err != nil {
+			return fmt.Errorf("%s is void, and the run stops here: %s: %w", dir, a, err)
+		}
 	}
 	return nil
 }

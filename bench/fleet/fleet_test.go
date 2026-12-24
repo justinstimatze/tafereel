@@ -392,6 +392,47 @@ func zeroed(ss []score) []score {
 	return ss
 }
 
+func TestAFinishedTrialIsKeptOnlyForTheSameRun(t *testing.T) {
+	t.Parallel()
+	dir := madeUp(t, armFile, []change{{"a1", "a list", map[string]string{"TODO.md": "- [ ] wrap: x\n"}, false}}, "")
+	same := trial{Arm: armFile, Trial: 1, Model: "m", Turns: 200, Agents: agents}
+	if err := runTrial(t.Context(), dir, same, runOpts{}); err != nil {
+		t.Errorf("the same run again: %v", err)
+	}
+	for name, change := range map[string]func(*trial){
+		"model":    func(tr *trial) { tr.Model = "n" },
+		"turns":    func(tr *trial) { tr.Turns = 100 },
+		"tafereel": func(tr *trial) { tr.Version = "v2" },
+	} {
+		tr := same
+		change(&tr)
+		if err := runTrial(t.Context(), dir, tr, runOpts{}); err == nil || !strings.Contains(err.Error(), "another -out") {
+			t.Errorf("a trial with another %s was kept: %v", name, err)
+		}
+	}
+}
+
+// fakeClaude puts a claude that runs this script in front of everything else,
+// so a test of what follows a session starts no real one.
+func fakeClaude(t *testing.T, script string) {
+	t.Helper()
+	bin := t.TempDir()
+	put(t, bin, "claude", "#!/bin/sh\n"+script)
+	if err := os.Chmod(filepath.Join(bin, "claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestAVoidTrialStopsTheRun(t *testing.T) {
+	fakeClaude(t, "exit 1\n")
+	dir := filepath.Join(t.TempDir(), "file-1")
+	err := runTrial(t.Context(), dir, trial{Arm: armFile, Trial: 1, Model: "m", Turns: 200, Agents: agents}, runOpts{limit: defaultLimit})
+	if err == nil || !strings.Contains(err.Error(), "void") {
+		t.Errorf("four sessions with no result gave %v", err)
+	}
+}
+
 func TestARunThatCouldBillSaysSo(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "o")
 	for want, o := range map[string]runOpts{

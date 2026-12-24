@@ -168,6 +168,28 @@ func TestTheLogHoldsQuestionsAnswersAndReopens(t *testing.T) {
 	wants(t, "newest", Log(tk, nil, "", 0, 0).Text, "may tokens be logged?", "eu-west", "revoking vera's verdict", "not a duplicate")
 }
 
+// The notes on earlier handoffs and comments are paid for too when the brief
+// is cut, so a full brief on a busy task still keeps to its cap.
+func TestACutBriefPaysForEveryNoteItCarries(t *testing.T) {
+	// Each count of questions leaves the cut at another place, so some of
+	// them end with the omitted line at its longest.
+	for n := range 10 {
+		tk := buried(300).Tasks["t1"]
+		for i := range n {
+			tk.Questions = append(tk.Questions, kernel.Question{N: i + 2, ID: strings.Repeat("a", 40), By: "bob", Text: strings.Repeat("why? ", 20)})
+		}
+		for range 10 {
+			tk.Handoffs = append(tk.Handoffs, kernel.Entry{ID: "h", By: "bob", Text: strings.Repeat("ok ", 500)})
+			tk.Comments = append(tk.Comments, kernel.Comment{ID: "c", By: "bob", Text: "noted"})
+		}
+		r := Brief(tk, nil, BriefMax)
+		wants(t, "brief", r.Text, "earlier handoffs: 10 (", "earlier comments: 7 (", "what was cut: tafereel log -task t1 (")
+		if len(r.Text) > BriefMax {
+			t.Errorf("with %d more questions the brief is %d bytes, cap %d", n, len(r.Text), BriefMax)
+		}
+	}
+}
+
 // A question too long for the brief is cut by name.
 func TestABriefNamesTheQuestionItCut(t *testing.T) {
 	tk := &kernel.Task{ID: "t1", Questions: []kernel.Question{{N: 1, ID: "q1", By: "bob", Text: strings.Repeat("why? ", 2000)}}}

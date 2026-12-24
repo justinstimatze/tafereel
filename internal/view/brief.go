@@ -168,18 +168,22 @@ func Brief(t *kernel.Task, l *kernel.Lease, max int, statuses ...kernel.StatusDe
 		}
 		blocks = append(blocks, b)
 	}
-	r := assemble(blocks, max, "")
-	if len(r.Omitted) > 0 {
-		// The way to what was cut is paid for from the bodies, so naming it
-		// never takes the brief past its cap.
-		note := "what was cut: tafereel log -task " + t.ID + " (-order " + strings.Join(LogKinds, "|") + ")"
-		r = withNote(assemble(blocks, max-len(note)-len("; "), ""), note)
-	}
+	var notes []string
 	if n := len(t.Handoffs); n > 1 {
-		r = withNote(r, fmt.Sprintf("earlier handoffs: %d (tafereel log -task %s)", n-1, t.ID))
+		notes = append(notes, fmt.Sprintf("earlier handoffs: %d (tafereel log -task %s)", n-1, t.ID))
 	}
 	if n := len(t.Comments) - BriefComments; n > 0 {
-		r = withNote(r, fmt.Sprintf("earlier comments: %d (tafereel log -task %s)", n, t.ID))
+		notes = append(notes, fmt.Sprintf("earlier comments: %d (tafereel log -task %s)", n, t.ID))
+	}
+	r := assemble(blocks, max, "")
+	if len(r.Omitted) > 0 {
+		// The way to what was cut, and the notes beside it, are paid for from
+		// the bodies, so naming them does not take the brief past its cap.
+		notes = append(notes, "what was cut: tafereel log -task "+t.ID+" (-order "+strings.Join(LogKinds, "|")+")")
+		r = assemble(blocks, max-len(strings.Join(notes, "; "))-len("; "), "")
+	}
+	for _, n := range notes {
+		r = withNote(r, n)
 	}
 	return r
 }

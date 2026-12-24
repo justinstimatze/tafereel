@@ -48,7 +48,14 @@ func PersonPulse(in PersonIn, max int) Rendered {
 	if since == 0 {
 		since, sinceText = in.Now-ShippedFor, fmt.Sprintf("in the last %d days", ShippedFor/86400)
 	}
-	type section struct{ waits, stuck, doing, shipped []string }
+	type section struct {
+		waits, stuck, doing, shipped []string
+		// dead are the tasks whose verdict stopped counting for a reason
+		// other than a reopen, and that nothing else puts on a line.
+		dead []string
+		// batched is how many tasks past the first one stuck line stands for.
+		batched int
+	}
 	by := map[string]*section{}
 	at := func(obj string) *section {
 		if by[obj] == nil {
@@ -129,10 +136,23 @@ func PersonPulse(in PersonIn, max int) Rendered {
 			h := t.Handoffs[len(t.Handoffs)-1]
 			s := at(t.Objective)
 			s.stuck = append(s.stuck, fmt.Sprintf("%s: %s gave it back, %s: %s", label, h.By, h.Reason, oneLine(h.Text)))
-		case t.NotDone != "":
+		case strings.HasPrefix(t.NotDone, "reopened by "):
 			s := at(t.Objective)
 			s.stuck = append(s.stuck, label)
+		case t.NotDone != "":
+			s := at(t.Objective)
+			s.dead = append(s.dead, label)
 		}
+	}
+	// One policy change can stop many verdicts at once. Past AssignedEach
+	// they are one line, so they never crowd out what is in progress. A
+	// reopen is one person's finding on one task and keeps its own line.
+	for _, s := range by {
+		if n := len(s.dead); n > AssignedEach {
+			s.batched = n - 1
+			s.dead = []string{fmt.Sprintf("%d tasks whose verdict does not count, one of them %s; tafereel_export says why for each, as not_done", n, s.dead[0])}
+		}
+		s.stuck = append(s.stuck, s.dead...)
 	}
 	// An objective with a status update shows it, even with nothing else
 	// to say.
@@ -173,7 +193,7 @@ func PersonPulse(in PersonIn, max int) Rendered {
 		for _, c := range []struct {
 			n    int
 			what string
-		}{{len(s.waits), "waiting on you"}, {len(s.stuck), "stuck"}, {len(s.doing), "in progress"}, {len(s.shipped), "shipped"}} {
+		}{{len(s.waits), "waiting on you"}, {len(s.stuck) + s.batched, "stuck"}, {len(s.doing), "in progress"}, {len(s.shipped), "shipped"}} {
 			if c.n > 0 {
 				counts = append(counts, fmt.Sprintf("%d %s", c.n, c.what))
 			}

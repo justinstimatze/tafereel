@@ -91,6 +91,28 @@ func TestAPersonsPulseShowsAVerdictThatDoesNotCount(t *testing.T) {
 	wants(t, "held", PersonPulse(in, PersonPulseMax).Text, "- in progress: "+mark+": bob")
 }
 
+// One policy change can stop many verdicts at once: past AssignedEach they
+// are one counted line, so what is in progress stays in sight, and a reopened
+// task beside them keeps its own line.
+func TestManyDeadVerdictsAreOneLineOnAPersonsPulse(t *testing.T) {
+	pulse := func(dead int) string {
+		ts := map[string]*kernel.Task{"r1": {ID: "r1", NotDone: "reopened by dana: still broken"}, "p1": {ID: "p1"}}
+		for i := range dead {
+			id := fmt.Sprintf("d%03d", i)
+			ts[id] = &kernel.Task{ID: id, NotDone: "vera does not hold the verifier role under the current policy"}
+		}
+		return PersonPulse(PersonIn{State: &kernel.State{Tasks: ts}, Person: "casey", Now: 200, Since: 50, Claimed: map[string]bool{"p1": true},
+			Lease: func(string) *kernel.Lease { return &kernel.Lease{State: "claimed", Holder: "bob", Expires: 900} }}, PersonPulseMax).Text
+	}
+	many := pulse(150)
+	wants(t, "many", many, "## no objective: 151 stuck, 1 in progress", "- in progress: p1: bob", "- stuck: r1 [verdict does not count: reopened by dana: still broken]",
+		"- stuck: 150 tasks whose verdict does not count, one of them d000 [verdict does not count: vera does not hold")
+	if strings.Contains(many, "d001") || strings.Contains(many, "omitted:") {
+		t.Errorf("the dead verdicts are listed one by one:\n%s", many)
+	}
+	wants(t, "few", pulse(AssignedEach), "4 stuck", "- stuck: d000 [", "- stuck: d001 [", "- stuck: d002 [")
+}
+
 // Whoever verified a task hears once that a re-check reopened it.
 func TestTheVerifierHearsThatItsTaskWasReopened(t *testing.T) {
 	st := buried(190)

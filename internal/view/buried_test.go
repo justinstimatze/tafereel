@@ -123,6 +123,11 @@ func TestTheVerifierHearsThatItsTaskWasReopened(t *testing.T) {
 	if again, _, _ := Inbox(st, "vera", "", 200, set(keep)); len(again) != 0 {
 		t.Fatalf("told twice: %+v", again)
 	}
+	// A reader whose last pulse came well after the reopen is not told of it
+	// now: a store from before reopens were told holds no id for it.
+	if old, _, _ := Inbox(st, "vera", "", 201+InboxLookback, nil); len(old) != 0 {
+		t.Fatalf("told of a reopen from before the lookback: %+v", old)
+	}
 	for _, other := range []string{"bob", "dana"} {
 		if items, _, _ := Inbox(st, other, "", 0, nil); len(items) != 0 {
 			t.Fatalf("%s is told of vera's miss: %+v", other, items)
@@ -146,6 +151,10 @@ func TestAPersonsPulseCountsOpenQuestionsPutToOthersOrNoOne(t *testing.T) {
 	if quiet := PersonPulse(PersonIn{State: st, Person: "casey", Now: 200, Since: 150}, PersonPulseMax).Text; quiet != "" {
 		t.Errorf("an old question alone broke a quiet pulse:\n%s", quiet)
 	}
+	tk.Questions[0].At = 300
+	if quiet := PersonPulse(PersonIn{State: st, Person: "casey", Now: 200, Since: 150}, PersonPulseMax).Text; quiet != "" {
+		t.Errorf("a question dated after now broke a quiet pulse:\n%s", quiet)
+	}
 }
 
 // The log is the whole record: questions with their answers, and reopens of
@@ -164,6 +173,10 @@ func TestTheLogHoldsQuestionsAnswersAndReopens(t *testing.T) {
 		"reopened u1 by pat at 240, taking back the close c1 by alice as duplicate (same as t9):\nnot a duplicate")
 	if got := reopened(tk); len(got) != 2 || got[1] != (ExportReopen{ID: "u1", By: "pat", At: 240, Text: "not a duplicate", Was: "closed", Of: "alice"}) {
 		t.Errorf("the export's reopens, oldest first: %+v", got)
+	}
+	tk.Uncloses[0].At = 150
+	if got := reopened(tk); got[0].ID != "u1" {
+		t.Errorf("a close taken back before the reopen is not listed first: %+v", got)
 	}
 	wants(t, "newest", Log(tk, nil, "", 0, 0).Text, "may tokens be logged?", "eu-west", "revoking vera's verdict", "not a duplicate")
 }

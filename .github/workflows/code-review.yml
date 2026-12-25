@@ -8,13 +8,15 @@ name: Code review
 # The review runs on Anthropic's claude-code-action, with read-only tools and an answer the action
 # checks against a JSON schema; this file decides the verdict from that answer, not from prose.
 #
-# It runs on every push to a pull request, and again when the `review` label is added. It needs the
-# repository secret ANTHROPIC_API_KEY. A run without it is red, never green, so a head nobody reviewed
+# It runs on every push to a pull request, and again when the `review` label is added. No API key is
+# stored: the run trades its GitHub identity token for a short-lived Claude one, under a federation rule
+# that takes only pull_request runs in this owner's repositories. The ids below name that rule; they are
+# not secrets. A run that cannot get an identity token is red, never green, so a head nobody reviewed
 # never passes:
-#   - Dependabot's runs get no secrets. A person adds the `review` label; that run is theirs and has the
-#     key. After another Dependabot push, remove the label and add it again.
-#   - A pull request from a fork gets no secrets either, so it cannot be reviewed here; a person reads it
-#     and merges it themselves.
+#   - Dependabot's runs get a read-only token. A person adds the `review` label; that run is theirs and
+#     can sign in. After another Dependabot push, remove the label and add it again.
+#   - A pull request from a fork gets a read-only token too, so it cannot be reviewed here; a person
+#     reads it and merges it themselves.
 #
 # It reviews the merge commit GitHub checks out against its first parent, the base tip: exactly what
 # would land.
@@ -39,21 +41,22 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # the findings comment
+      id-token: write # the identity token the run signs in to Claude with
     steps:
-      - name: Is a review key available
-        id: key
+      - name: Can this run sign in
+        id: signin
         env:
-          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          [ -n "$KEY" ] && exit 0
+          # GitHub sets this only when the job really was granted id-token: write.
+          [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && exit 0
           if [ "$AUTHOR" = "dependabot[bot]" ]; then
-            echo "::error title=Dependabot pull requests need the review label::Nobody has reviewed this head: a run Dependabot starts gets no secrets. Add the review label to this pull request to review it; if it is already on, remove it and add it again. Re-running this job does not help."
+            echo "::error title=Dependabot pull requests need the review label::Nobody has reviewed this head: a run Dependabot starts cannot sign in to Claude. Add the review label to this pull request to review it; if it is already on, remove it and add it again. Re-running this job does not help."
           elif [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
-            echo "::error title=A fork's pull request cannot be reviewed here::A pull request from a fork gets no secrets, so this head is unreviewed. A person reads it and merges it."
+            echo "::error title=A fork's pull request cannot be reviewed here::A pull request from a fork cannot sign in to Claude, so this head is unreviewed. A person reads it and merges it."
           else
-            echo "::error title=No review key::The ANTHROPIC_API_KEY repository secret is empty, so this head is unreviewed. Set it and re-run this job."
+            echo "::error title=No identity token::GitHub gave this job no identity token, so this head is unreviewed. Check that the job still has id-token: write."
           fi
           exit 1
 
@@ -67,7 +70,10 @@ jobs:
         id: review
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          anthropic_federation_rule_id: fdrl_018iXYy3NV4ZpUrJoghyphaK
+          anthropic_organization_id: 3b646ccd-be40-4ce8-9b22-0c43d63bf395
+          anthropic_service_account_id: svac_01545iML59M3apLzxDBnpu4R
+          anthropic_workspace_id: wrkspc_014xvJ2ZUsB5VXxis6tUptec
           # The job's own token, so the Claude GitHub App need not be installed. The model is given no
           # tool that writes to GitHub; the comment is posted by the step below.
           github_token: ${{ github.token }}
@@ -96,8 +102,8 @@ jobs:
             --json-schema '{"type":"object","additionalProperties":false,"required":["summary","findings"],"properties":{"summary":{"type":"string","description":"Two or three sentences on what the change does and whether it is sound."},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["severity","file","title","detail"],"properties":{"severity":{"type":"string","enum":["blocking","note"]},"file":{"type":"string"},"line":{"type":"integer"},"title":{"type":"string"},"detail":{"type":"string"}}}}}}'
 
       - name: Post the findings and decide the check
-        # Not after a missing key: that step already failed the check and said why.
-        if: ${{ !cancelled() && steps.key.outcome == 'success' }}
+        # Not after a failed sign-in check: that step already failed the check and said why.
+        if: ${{ !cancelled() && steps.signin.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}

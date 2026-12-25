@@ -29,9 +29,10 @@ permissions: {}
 
 jobs:
   review:
-    name: Code review
-    # Adding any other label reviews nothing. At job level, so a skipped run never enters the
-    # concurrency group and cannot cancel a review in progress.
+    # Adding any other label reviews nothing. The skip is at job level, so it never enters the
+    # concurrency group and cannot cancel a review in progress. GitHub counts a skipped job as passing,
+    # so that job must not be called `Code review`: it would turn a red head green.
+    name: ${{ (github.event.action != 'labeled' || github.event.label.name == 'review') && 'Code review' || 'Other label, no review' }}
     if: github.event.action != 'labeled' || github.event.label.name == 'review'
     concurrency:
       group: code-review-${{ github.event.pull_request.number }}

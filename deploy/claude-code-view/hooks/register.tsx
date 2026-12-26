@@ -21,9 +21,8 @@ const OBJECTIVES = 5
 // a warm poll of done work peaked at 150 MB, of claimed work at 78 MB).
 // -cache: every open session polls the same clone, and the fold behind one
 // poll takes seconds and tens of MB on a fleet's workspace; with it the
-// sessions share one fold for each change of the workspace's refs, and a poll
-// that finds them unchanged reads a saved answer in a few ms. CACHE_S bounds
-// how long a lease that lapsed with no write still counts as working.
+// sessions share one fold every CACHE_S, and every other poll reads its saved
+// answer in a few ms. CACHE_S bounds how far behind the counts may be.
 export const CACHE_S = 120
 export const POLL = ['tafereel', 'export', '-local', '-detail', 'summary', '-status', 'claimed', '-limit', '1', '-cache', `${CACHE_S}s`]
 // What shipped is read when the pane opens, at most every SHIPPED_EVERY_S.

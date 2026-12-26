@@ -178,8 +178,8 @@ shows every time: totals and decisions come from open work (`-status claimed
 after tafereel is rebuilt folds the whole workspace and saves a snapshot, so
 give it a generous timeout. An export killed partway leaves the next one cold
 too. When several views poll one clone, as every open Claude Code session
-does, pass `-cache <window>`: the first export after the workspace's refs
-move folds and saves its output in the clone, and every export with the same
-flags reads that output in a few ms until the refs move again or the window
-passes. The window bounds how long a lease that lapsed with no write still
-shows as held. `deploy/claude-code-view` does all of this.
+does, pass `-cache <window>`: the first export folds and saves its output in
+the clone, and every export with the same flags reads that output in a few ms
+until the window passes, whatever is written meanwhile. Exports that find it
+expired together fold once. The window is how far behind the view may be.
+`deploy/claude-code-view` does all of this.

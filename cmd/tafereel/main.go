@@ -189,7 +189,7 @@ func main() {
 	assignee := fs.String("assignee", "", "export: only tasks assigned or delegated to this person or agent; none for neither")
 	mine := fs.Bool("mine", false, "next: only tasks delegated to you or assigned to you or your person")
 	detail := fs.String("detail", "full", "export: summary (titles, status, dates, counts) or full")
-	cacheFor := fs.Duration("cache", 0, "export: reuse this clone's output of the same export, for up to this long while the workspace's refs stand (for a view that polls)")
+	cacheFor := fs.Duration("cache", 0, "export: reuse this clone's output of the same export for up to this long, whatever is written meanwhile (for a view that polls)")
 	reason := fs.String("reason", "", "release: why unfinished work goes back, one of "+kernel.StallReasonList())
 	limited := fs.Bool("limited", false, "grant -agent -personal: only file, ask, answer and comment, for a key held off the person's machine such as the connector's")
 	personalMode := fs.Bool("personal", false, "mcp: serve a person's own agent (read, set objectives, nothing else); grant: delegate -agent as personal")
@@ -646,17 +646,30 @@ func main() {
 			var err error
 			if cache, err = openExportCache(r, args); err != nil {
 				caching = false
-			} else if out, ok := cache.get(*cacheFor, time.Now()); ok {
-				_, err := os.Stdout.Write(out)
-				check(err)
-				break
+			} else {
+				out, ok := cache.get(*cacheFor, time.Now())
+				if !ok {
+					defer cache.lock()()
+					out, ok = cache.get(*cacheFor, time.Now())
+				}
+				if ok {
+					_, err := os.Stdout.Write(out)
+					check(err)
+					break
+				}
 			}
 		}
+		began := time.Now()
 		auth := authFor(r, *keysPath, *rootsPath)
 		rd := kernel.NewReader(r, auth)
 		// A filter on unfinished work never shows a finished task, so the
 		// snapshot's finished file need not be read.
 		rd.OpenOnly = (*status == "open" || *status == "untriaged" || *status == "ready" || *status == "claimed") && *task == ""
+		// It shows open tasks whole and only counts the rest, which is what
+		// a Slim reader holds. That one starts from the last snapshot, however
+		// old, and folds what moved since; any other folds every event again
+		// once a single ref has moved.
+		rd.Slim = rd.OpenOnly
 		st, _, err := rd.Read()
 		check(err)
 		objs, err := r.Objectives(auth)
@@ -678,7 +691,7 @@ func main() {
 		var lines bytes.Buffer
 		check(ex.WriteLines(&lines))
 		if caching {
-			cache.put(lines.Bytes(), time.Now())
+			cache.put(lines.Bytes(), began)
 		}
 		_, err = os.Stdout.Write(lines.Bytes())
 		check(err)

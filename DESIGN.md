@@ -477,9 +477,20 @@ for an invited member only when limited, and a task agent still needs a person w
 a key. If a connector key was granted without `-limited`, `tafereel_whoami` says so
 and gives the line that limits it.
 
+A person's coding sessions in the cloud sign in at a second address, `/work/mcp`,
+and sign as `cloud@<person>`: a task agent, not a personal one, with its own key
+(`keys/<workspace>/cloud/<person>.key`) and the worker role, so its person must hold a
+key. Two addresses, because one identity for both would let a session answer as
+its person, or make the person's chat sign as a worker. The client names the
+address as the token's resource (RFC 8707); the token's scope then carries `work`,
+a refresh cannot shed it, and each address refuses the other's tokens. The work menu
+has no verify. One identity holds one task at a time, whichever session claimed it;
+sessions that work in parallel would need an id each, which waits until someone needs it.
+
 The host never holds a person key (a person key signs policy) and never one key
 for everyone (a signature must say who wrote). A stolen host can write comments,
-answers, asks and filings as each granted person and as nobody else, and cannot
+answers, asks and filings as each granted person's chat, and do and release tasks
+as each granted `cloud@<person>`, and as nobody else, and cannot
 change who is in the workspace; retiring the grants ends it. It pushes with a
 GitHub App installation token minted per workspace repo from the app's key
 (contents read and write, installed only on workspace repos, refreshed hourly):

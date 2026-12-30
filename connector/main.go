@@ -294,9 +294,16 @@ type source interface {
 // (verified at 01:15Z by reading go-sdk v1.8.0 auth/auth.go, verify()).
 var unauthorized = auth.ErrInvalidToken
 
+// chatPath is the address a person adds to a chat, workPath the one they
+// give their cloud coding sessions (scope.go, workScope).
+const (
+	chatPath = "/mcp"
+	workPath = "/work/mcp"
+)
+
 // newHandler is every route: the OAuth server's, the protected-resource
-// metadata, and /mcp behind the bearer check, where each signed-in login
-// gets a read-only MCP server of its own over the workspaces its sign-in chose.
+// metadata, and /mcp and /work/mcp behind the bearer check, where each
+// signed-in login gets an MCP server of its own over the workspaces its sign-in chose.
 func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *slog.Logger) (http.Handler, error) {
 	issuer = strings.TrimRight(issuer, "/")
 	places := func(id who) []string {
@@ -314,16 +321,18 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 	}
 	mux := http.NewServeMux()
 	o.routes(mux)
-	resource := issuer + "/mcp"
-	prm := func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"resource":                 resource,
-			"authorization_servers":    []string{issuer},
-			"bearer_methods_supported": []string{"header"},
-		})
+	prm := func(path string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"resource":                 issuer + path,
+				"authorization_servers":    []string{issuer},
+				"bearer_methods_supported": []string{"header"},
+			})
+		}
 	}
-	mux.HandleFunc("GET /.well-known/oauth-protected-resource", prm)
-	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", prm)
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource", prm(chatPath))
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource"+chatPath, prm(chatPath))
+	mux.HandleFunc("GET /.well-known/oauth-protected-resource"+workPath, prm(workPath))
 
 	var mu sync.Mutex
 	servers := map[string]*mcp.Server{}
@@ -338,7 +347,8 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 		if s, ok := servers[key]; ok {
 			return s
 		}
-		s, err := newRouter(o.pins.who(ti.UserID), srcs, workspacesIn(strings.Join(ti.Scopes, " ")), stateDir, log)
+		scope := strings.Join(ti.Scopes, " ")
+		s, err := newRouter(o.pins.who(ti.UserID), srcs, workspacesIn(scope), forWork(scope), stateDir, log)
 		if err != nil {
 			log.Error("mcp server", "login", ti.UserID, "error", err)
 			return nil
@@ -346,9 +356,12 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 		servers[key] = s
 		return s
 	}
-	verify := func(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
+	verify := func(ctx context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 		login, scope, exp, err := o.verify(ctx, token)
 		if err != nil || !o.usable(login, scope) { // removed from every policy, or from before the choice of workspaces
+			return nil, unauthorized
+		}
+		if forWork(scope) != (r.URL.Path == workPath) { // a token acts only at the address it was signed in for
 			return nil, unauthorized
 		}
 		return &auth.TokenInfo{UserID: login, Scopes: strings.Fields(scope), Expiration: exp}, nil
@@ -358,10 +371,14 @@ func newHandler(issuer string, gh GitHub, srcs []source, stateDir string, log *s
 	// machine). The connector listens on loopback behind Caddy, which
 	// forwards only its public name, so every real request would be refused;
 	// the bearer check above is what guards it.
-	mcpHandler := mcp.NewStreamableHTTPHandler(serverFor, &mcp.StreamableHTTPOptions{SessionTimeout: 30 * time.Minute, DisableLocalhostProtection: true})
-	mux.Handle("/mcp", auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{
-		ResourceMetadataURL: issuer + "/.well-known/oauth-protected-resource/mcp",
-	})(mcpHandler))
+	// Each address keeps its own sessions, so a session id from one opens
+	// nothing at the other.
+	for _, path := range []string{chatPath, workPath} {
+		mcpHandler := mcp.NewStreamableHTTPHandler(serverFor, &mcp.StreamableHTTPOptions{SessionTimeout: 30 * time.Minute, DisableLocalhostProtection: true})
+		mux.Handle(path, auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{
+			ResourceMetadataURL: issuer + "/.well-known/oauth-protected-resource" + path,
+		})(mcpHandler))
+	}
 	return mux, nil
 }
 

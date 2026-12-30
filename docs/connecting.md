@@ -65,6 +65,15 @@ The connector holds that key, not the person's own. Their writes are signed
 asking, answering and filing: no closing, statuses, fields, redaction or
 objectives, even for someone who holds a key of their own.
 
+A coding session in the cloud gets a connector of its own: add
+`https://your.host/work/mcp` as a second one, and switch that one on in the
+session and the chat's one off. It can claim a task, patch it, add evidence and
+release it, signed `cloud@<person>`, after someone runs the line
+`tafereel_whoami` gives: `tafereel grant -agent cloud@<person> -agent-key <key>
+-roles worker`. It is never offered verify, so someone else checks its work. All
+of a person's cloud sessions share this identity, which holds one task at a
+time. Each address refuses the other's sign-in.
+
 You run the connector yourself, behind TLS, with a GitHub OAuth app, and,
 for writes, a GitHub App with contents read and write installed on each
 workspace repo (`GITHUB_APP_ID`, and `GITHUB_APP_KEY` naming its private key

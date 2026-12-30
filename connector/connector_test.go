@@ -273,8 +273,14 @@ func (c *connector) signInAs(t *testing.T, login string, skipVerifier bool) (*ht
 // when nil).
 func (c *connector) signInChoosing(t *testing.T, login string, skipVerifier bool, ws []string) (*http.Response, tokens) {
 	t.Helper()
+	return c.signInWith(t, login, skipVerifier, ws, nil)
+}
+
+// signInWith is signInChoosing with extra parameters on the authorize request.
+func (c *connector) signInWith(t *testing.T, login string, skipVerifier bool, ws []string, extra url.Values) (*http.Response, tokens) {
+	t.Helper()
 	client := c.register(t, "https://chat.example/cb")
-	cb := c.toConsent(t, client, login)
+	cb := c.toConsentWith(t, client, login, extra)
 	if cb.StatusCode != http.StatusOK {
 		return cb, tokens{}
 	}
@@ -323,7 +329,11 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func (c *connector) session(t *testing.T, token string) (*mcp.ClientSession, error) {
-	tr := &mcp.StreamableClientTransport{Endpoint: c.url + "/mcp", HTTPClient: &http.Client{Transport: bearer(token)}, MaxRetries: -1}
+	return c.sessionAt(t, token, chatPath)
+}
+
+func (c *connector) sessionAt(t *testing.T, token, path string) (*mcp.ClientSession, error) {
+	tr := &mcp.StreamableClientTransport{Endpoint: c.url + path, HTTPClient: &http.Client{Transport: bearer(token)}, MaxRetries: -1}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "chat"}, nil).Connect(context.Background(), tr, nil)
 	if err == nil {
 		t.Cleanup(func() { cs.Close() })

@@ -18,7 +18,8 @@ import (
 // router is one signed-in login's MCP server over every workspace it is in
 // and its sign-in chose (allow). Each tool is the hosted menu's own, with an
 // optional workspace argument; the call goes to a server for that workspace
-// signing as connector@<the login's id there>, with the key the connector
+// signing as connector@<the login's id there>, or cloud@<it> for a coding
+// session's sign-in, with the key the connector
 // keeps for that person (keys.go). Membership is read again on every call, never kept
 // from sign-in, so someone removed from a workspace's policy loses it at
 // once, and one in two workspaces under different ids reads each as itself.
@@ -26,6 +27,7 @@ type router struct {
 	who   who
 	srcs  []source
 	allow map[string]bool // workspace names the token's scope names
+	work  bool            // the sign-in is a coding session's: sign as cloud@<person>
 	keys  string          // the state directory the person keys live in
 	log   *slog.Logger
 
@@ -59,11 +61,15 @@ func (rt *router) session(ctx context.Context, p place) (*mcp.ClientSession, err
 	if cs, ok := rt.inner[key]; ok {
 		return cs, nil
 	}
-	priv, err := personKey(rt.keys, p.src.name(), p.id)
+	name := chatAgent
+	if rt.work {
+		name = workAgent
+	}
+	priv, err := personKey(rt.keys, p.src.name(), name, p.id)
 	if err != nil {
 		return nil, err
 	}
-	s, err := mcpserver.New(mcpserver.Config{Repo: p.src.repository(), Signer: kernel.Signer{Agent: agentFor(p.id), Key: priv}, Hosted: true,
+	s, err := mcpserver.New(mcpserver.Config{Repo: p.src.repository(), Signer: kernel.Signer{Agent: name + "@" + p.id, Key: priv}, Hosted: !rt.work, Work: rt.work,
 		Auth: p.src.auth, Log: rt.log, Shared: p.src.shared()})
 	if err != nil {
 		return nil, err
@@ -81,8 +87,10 @@ func (rt *router) session(ctx context.Context, p place) (*mcp.ClientSession, err
 	return cs, nil
 }
 
-// writes are the hosted menu's tools that sign an event.
+// writes are the hosted menu's tools that sign an event; taskWrites are what
+// the work menu adds to them.
 var writes = map[string]bool{"tafereel_comment": true, "tafereel_question": true, "tafereel_file": true}
+var taskWrites = map[string]bool{"tafereel_next": true, "tafereel_claim": true, "tafereel_renew": true, "tafereel_patch": true, "tafereel_evidence": true, "tafereel_release": true}
 
 func names(ps []place) string {
 	var n []string
@@ -98,8 +106,8 @@ func refusal(format string, a ...any) *mcp.CallToolResult {
 
 // newRouter builds the login's server from the menu of the first workspace
 // it is in: the same tools, each taking a workspace.
-func newRouter(id who, srcs []source, allow map[string]bool, keys string, log *slog.Logger) (*mcp.Server, error) {
-	rt := &router{who: id, srcs: srcs, allow: allow, keys: keys, log: log, inner: map[string]*mcp.ClientSession{}}
+func newRouter(id who, srcs []source, allow map[string]bool, work bool, keys string, log *slog.Logger) (*mcp.Server, error) {
+	rt := &router{who: id, srcs: srcs, allow: allow, work: work, keys: keys, log: log, inner: map[string]*mcp.ClientSession{}}
 	ps := rt.places()
 	if len(ps) == 0 {
 		return nil, fmt.Errorf("%s is in no workspace", id.login)
@@ -205,7 +213,7 @@ func (rt *router) call(ctx context.Context, p place, tool string, args map[strin
 	if err != nil {
 		return nil, err
 	}
-	if writes[tool] && !res.IsError {
+	if (writes[tool] || taskWrites[tool]) && !res.IsError {
 		if err := p.src.publish(); err != nil { // the cause is in the log, never in a chat
 			res.Content = append(res.Content, &mcp.TextContent{Text: "note: written, but not yet pushed to the workspace; the connector tries again within a minute."})
 		}

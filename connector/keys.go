@@ -21,19 +21,27 @@ import (
 // ends its writes. No person's own key is ever on the connector's host
 // (DESIGN.md "Signing through the connector").
 
-// agentFor is the id the connector signs as for a person.
-func agentFor(person string) string { return "connector@" + person }
+// A person's coding sessions in the cloud sign as cloud@<person>, a task
+// agent with a key of its own, so what a session did never reads as what
+// the person said, and either grant is retired without the other.
+const (
+	chatAgent = "connector"
+	workAgent = "cloud"
+)
 
 // safeName is what a workspace name or a person id must be to name a file.
 var safeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// personKey is the connector's key for person in workspace, made on first
-// use. Two sign-ins racing to make it agree on whichever was written first.
-func personKey(stateDir, workspace, person string) (ed25519.PrivateKey, error) {
+// personKey is the connector's key for person's agent in workspace, made on
+// first use. Two sign-ins racing to make it agree on whichever was written first.
+func personKey(stateDir, workspace, agent, person string) (ed25519.PrivateKey, error) {
 	if !safeName.MatchString(workspace) || !safeName.MatchString(person) {
 		return nil, fmt.Errorf("no key for %q in %q: not a plain name", person, workspace)
 	}
 	dir := filepath.Join(stateDir, "keys", workspace)
+	if agent != chatAgent { // the chat's keys came first and keep their place
+		dir = filepath.Join(dir, agent)
+	}
 	path := filepath.Join(dir, person+".key")
 	if k, err := readKey(path); err == nil {
 		return k, nil

@@ -17,6 +17,16 @@ import (
 
 const scopePrefix = "workspace:"
 
+// workScope marks a sign-in made at /work/mcp, the address a person gives
+// their cloud coding sessions. Its token signs as cloud@<person> and does
+// tasks; one without it signs as connector@<person> and takes none. Each is
+// refused at the other's address, so a coding session cannot answer as its
+// person, nor a chat take work.
+const workScope = "work"
+
+// forWork says whether a scope is a coding session's.
+func forWork(scope string) bool { return slices.Contains(strings.Fields(scope), workScope) }
+
 // scopeOf is the scope that lets a token read the named workspaces.
 func scopeOf(names []string) string {
 	parts := make([]string, len(names))
@@ -49,10 +59,14 @@ func chosen(ticked, in []string) []string {
 	return out
 }
 
-// narrowOnly lets a refresh keep or narrow its token's scope, never widen
-// it: go-oauth2 otherwise takes whatever scope the refresh request names.
+// narrowOnly lets a refresh keep or narrow its token's workspaces, never widen
+// them or drop the work mark, which would turn a coding session's token into
+// its person's chat: go-oauth2 otherwise takes whatever scope the refresh request names.
 func narrowOnly(tgr *oauth2.TokenGenerateRequest, old string) (bool, error) {
 	had := strings.Fields(old)
+	if forWork(old) && tgr.Scope != "" && !forWork(tgr.Scope) {
+		return false, nil
+	}
 	for _, f := range strings.Fields(tgr.Scope) {
 		if !slices.Contains(had, f) {
 			return false, nil

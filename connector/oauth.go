@@ -380,8 +380,12 @@ func (o *oauthServer) showConsent(w http.ResponseWriter, p pendingLogin, tok, no
 	// post, which would stop the browser reaching the client.
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control", "no-store")
-	consentPage.Execute(w, map[string]any{"Login": p.login, "Host": to.Host, "Token": tok, "Workspaces": o.places(o.pins.who(p.login)), "Note": note})
+	consentPage.Execute(w, map[string]any{"Login": p.login, "Host": to.Host, "Token": tok, "Workspaces": o.places(o.pins.who(p.login)), "Note": note, "Work": o.wantsWork(p.query)})
 }
+
+// wantsWork says whether a sign-in began at the coding sessions' address,
+// which the client names as the resource it wants a token for (RFC 8707).
+func (o *oauthServer) wantsWork(q url.Values) bool { return q.Get("resource") == o.issuer+workPath }
 
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
@@ -390,6 +394,7 @@ var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
 </head><body>
 <h1>Allow access?</h1>
 <p><strong>{{.Host}}</strong> asks to read your tafereel workspaces as <strong>{{.Login}}</strong>.</p>
+{{if .Work}}<p><strong>This connection is for coding sessions.</strong> They will also take tasks, write on them and hand them back, signed as cloud@you, once someone grants that.</p>{{end}}
 <p>Allow it only if you just connected tafereel from a chat at that address.</p>
 {{if .Note}}<p><strong>{{.Note}}</strong></p>{{end}}
 <form method="post" action="/consent">
@@ -452,7 +457,11 @@ func (o *oauthServer) consent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tick at least one workspace this chat may read; start again from your chat", http.StatusBadRequest)
 		return
 	}
-	p.query.Set("scope", scopeOf(ws)) // the chat's own scope, if it sent one, is not what the person chose
+	scope := scopeOf(ws)
+	if o.wantsWork(p.query) {
+		scope = workScope + " " + scope
+	}
+	p.query.Set("scope", scope) // the chat's own scope, if it sent one, is not what the person chose
 	if err := o.clients.used(p.query.Get("client_id")); err != nil {
 		http.Error(w, "could not record the sign-in; try again", http.StatusInternalServerError)
 		return

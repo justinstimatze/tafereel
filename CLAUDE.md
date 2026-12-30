@@ -60,7 +60,8 @@ internal/view/     what agents read: capped, deterministic pulse, brief, diff
                    reader (inbox.go); search over every task (search.go); what stands open under an objective for a person (open.go); the audit draw (audit.go)
 connector/         the remote MCP connector for hosted chats: its own
                    module (go-oauth2 for sign-in, GitHub as the login),
-                   serving the hosted menu per signed-in person
+                   serving the hosted menu per signed-in person, and the
+                   work menu to their cloud coding sessions at /work/mcp,
                    across the workspaces its sign-in ticked (route.go, scope.go),
                    signing writes with a key it keeps for each person (keys.go)
                    and pushing them with a GitHub App token (app.go)

@@ -14,6 +14,9 @@ const KindRetarget = "retarget"
 // tasks of equal priority. Only a ready task has a queue position to change;
 // a claimed task carries its priority in the lease until it is released.
 func (r Repo) Reprioritize(s Signer, task string, priority int, a Auth, now int64) error {
+	if err := HoldsKey(a, s); err != nil {
+		return err
+	}
 	if !a.Can(s.Agent, RolePlanner, now) {
 		return fmt.Errorf("%w: %s is not a planner", ErrRole, s.Agent)
 	}
@@ -25,6 +28,9 @@ func (r Repo) Reprioritize(s Signer, task string, priority int, a Auth, now int6
 // the ready marker, when there is one, is reissued so claims filtered by
 // objective see the move at once. Retargeting spends no budget.
 func (r Repo) Retarget(s Signer, task, objective string, a Auth, now int64) error {
+	if err := HoldsKey(a, s); err != nil {
+		return err
+	}
 	if objective != "" && !idRe.MatchString(objective) {
 		return fmt.Errorf("objective id %q invalid", objective)
 	}

@@ -200,6 +200,9 @@ func (r Repo) Verify(s Signer, task string, st *State, now int64, auth Auth) err
 // task is refused, naming the lines; with it the Done marker names the
 // rewrite accepted.
 func (r Repo) VerifyWith(s Signer, task string, st *State, now int64, auth Auth, why []string, accept bool) error {
+	if err := HoldsKey(auth, s); err != nil {
+		return err
+	}
 	head := r.headOf(task)
 	strict := Independent(auth)
 	if !mayMarkDone(auth, s.Agent, now) {

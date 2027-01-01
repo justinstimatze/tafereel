@@ -22,6 +22,7 @@ var next = map[error]string{
 	kernel.ErrLeaseRanOut:   "{renew} it to keep working before anyone reaps it, or {release} it with a handoff",
 	kernel.ErrHeld:          "a person stopped this work: {release} it with a handoff and take other work; it is claimable again once they lift the hold",
 	kernel.ErrRole:          "this agent's role does not allow it; ask a person with {question}",
+	kernel.ErrOtherKey:      "do not retry: tell your person outside tafereel, who grants the key you sign with or puts the key on record back in place",
 	kernel.ErrNotVerifiable: "fix every reason above that a write can fix ({patch} to tick and cite each Done-when line, {evidence} for proof), then {verify} again; a reason naming you as having held or written to the task is not fixable by you: leave the check to another verifier and take other work with {next}",
 	kernel.ErrBadFiling:     "fix every reason above, then {file} again",
 	kernel.ErrNoDoneWhen:    "add a Done when section of '- [ ] <claim>' lines with {patch}, then retry",

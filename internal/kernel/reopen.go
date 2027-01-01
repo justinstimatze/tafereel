@@ -139,6 +139,9 @@ func RestoredStatus(defs []StatusDef, t *Task) string {
 // back its own close while nobody holds it. The task comes back open and unqueued; a
 // planner readies it again.
 func (r Repo) Unclose(s Signer, task, why string, a Auth, now int64) (string, error) {
+	if err := HoldsKey(a, s); err != nil {
+		return "", err
+	}
 	if strings.TrimSpace(why) == "" {
 		return "", fmt.Errorf("reopening a closed task needs a reason")
 	}

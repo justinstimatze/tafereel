@@ -67,6 +67,9 @@ var (
 	// the task is still the holder's to renew.
 	ErrLeaseRanOut = errors.New("your lease ran out")
 	ErrRole        = errors.New("role not held")
+	// ErrOtherKey: the policy holds another key for the agent than the one it
+	// signs with, so no reader would count what it writes (HoldsKey).
+	ErrOtherKey = errors.New("not the key on record")
 	// ErrHeld: a person stopped work on the task (KindHold).
 	ErrHeld = errors.New("held by a person")
 )
@@ -286,6 +289,9 @@ func (r Repo) ReadyOwn(keys Auth, s Signer, task, objective string, now int64) e
 }
 
 func (r Repo) makeReady(keys Auth, s Signer, ls []Lease, now int64) error {
+	if err := HoldsKey(keys, s); err != nil {
+		return err
+	}
 	// A task queued again (withdrawn, then back in live work) chains its
 	// new marker to its head and goes on from its highest epoch, so its
 	// lease history and every write fenced by it survive, and no epoch is
@@ -337,6 +343,9 @@ func (r Repo) makeReady(keys Auth, s Signer, ls []Lease, now int64) error {
 // each task open, in one transaction: all or none. A task claimed or
 // withdrawn meanwhile fails it whole.
 func (r Repo) UnreadyAll(keys Auth, s Signer, tasks []string, now int64) error {
+	if err := HoldsKey(keys, s); err != nil {
+		return err
+	}
 	if !keys.Can(s.Agent, RolePlanner, now) {
 		return fmt.Errorf("%w: %s is not a planner", ErrRole, s.Agent)
 	}
@@ -374,6 +383,9 @@ func checkScopes(scopes []string) error {
 // scopes are what the holder declares it will touch; a renew keeps them and
 // may add more.
 func (r Repo) Claim(s Signer, task string, ttl, now int64, keys Auth, scopes ...string) (Lease, error) {
+	if err := HoldsKey(keys, s); err != nil {
+		return Lease{}, err
+	}
 	if err := checkScopes(scopes); err != nil {
 		return Lease{}, err
 	}
@@ -420,6 +432,9 @@ func (r Repo) Renew(s Signer, task string, ttl, now int64, keys Auth, doing ...s
 // what it will touch only after reading the brief, so this is where a lease
 // taken by next gets its scopes.
 func (r Repo) RenewWith(s Signer, task string, ttl, now int64, keys Auth, step string, scopes []string) (Lease, error) {
+	if err := HoldsKey(keys, s); err != nil {
+		return Lease{}, err
+	}
 	if err := CheckStep(step); err != nil {
 		return Lease{}, err
 	}
@@ -472,6 +487,9 @@ func (r Repo) Release(s Signer, task, handoff string, now int64, keys Auth) erro
 // ReleaseWhy is Release with a stall reason on the handoff, one of
 // StallReasons, or "" for none.
 func (r Repo) ReleaseWhy(s Signer, task, handoff, reason string, now int64, keys Auth) error {
+	if err := HoldsKey(keys, s); err != nil {
+		return err
+	}
 	if strings.TrimSpace(handoff) == "" {
 		return ErrNoHandoff
 	}
@@ -492,6 +510,9 @@ func (r Repo) ReleaseWhy(s Signer, task, handoff, reason string, now int64, keys
 // ReleaseNoted hands the task back when its holder already wrote the
 // handoff under this lease; the caller checks that (gate.Release).
 func (r Repo) ReleaseNoted(s Signer, task string, now int64, keys Auth) error {
+	if err := HoldsKey(keys, s); err != nil {
+		return err
+	}
 	head := r.headOf(task)
 	cur, err := r.current(task, keys)
 	if err != nil {
@@ -507,6 +528,9 @@ func (r Repo) ReleaseNoted(s Signer, task string, now int64, keys Auth) error {
 // transaction is conditioned on the exact lease read, so a renewal that
 // landed first wins and the reap fails.
 func (r Repo) Reap(s Signer, task string, now int64, keys Auth) error {
+	if err := HoldsKey(keys, s); err != nil {
+		return err
+	}
 	if _, ok := keys.Key(s.Agent); !ok {
 		return fmt.Errorf("%w: %s is not an agent in policy", ErrRole, s.Agent)
 	}

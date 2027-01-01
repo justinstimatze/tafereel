@@ -49,6 +49,9 @@ type DeriveReport struct {
 // closed and taken off the ready queue, so it disappears within the tick.
 // Only sources beginning "<adapter>:" are this adapter's to file or close.
 func (r Repo) Derive(s Signer, adapter string, gaps []Gap, a Auth, now int64) (DeriveReport, error) {
+	if err := HoldsKey(a, s); err != nil {
+		return DeriveReport{}, err
+	}
 	var rep DeriveReport
 	prefix := adapter + ":"
 	st, _, err := NewReader(r, a).Read()
@@ -111,6 +114,9 @@ func (r Repo) Derive(s Signer, adapter string, gaps []Gap, a Auth, now int64) (D
 // from a read of it (view.Backlog), never a timer's. Derived tasks live as
 // long as their gap; a claimed task lives as long as its lease.
 func (r Repo) Expire(s Signer, a Auth, now int64) ([]string, error) {
+	if err := HoldsKey(a, s); err != nil {
+		return nil, err
+	}
 	st, _, err := NewReader(r, a).Read()
 	if err != nil {
 		return nil, err
@@ -138,6 +144,9 @@ func (r Repo) Expire(s Signer, a Auth, now int64) ([]string, error) {
 // may close it too while nobody holds a lease on it, so a filing made by
 // mistake needs no planner.
 func (r Repo) Close(s Signer, task, outcome, why string, a Auth, now int64) error {
+	if err := HoldsKey(a, s); err != nil {
+		return err
+	}
 	if strings.TrimSpace(why) == "" {
 		return fmt.Errorf("close needs a reason")
 	}

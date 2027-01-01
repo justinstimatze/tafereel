@@ -304,6 +304,20 @@ func Retired(a Auth, agent string) bool {
 	return ok && d.RetiredAt != 0
 }
 
+// HoldsKey refuses a signer whose key is not the one a holds for its agent.
+// Every write asks it before moving a ref: readers drop an event signed with
+// another key, and a lease marker signed with one stops them reading the
+// task at all. An agent a does not know is left to the role checks.
+func HoldsKey(a Auth, s Signer) error {
+	if a == nil {
+		return nil
+	}
+	if k, ok := a.Key(s.Agent); ok && !k.Equal(s.Key.Public()) {
+		return fmt.Errorf("%w: %s signs with a key other than the one this workspace granted it, so nothing was written", ErrOtherKey, s.Agent)
+	}
+	return nil
+}
+
 func (p *Policy) index() error {
 	p.keys = map[string]ed25519.PublicKey{}
 	for a, d := range p.Doc.Agents {

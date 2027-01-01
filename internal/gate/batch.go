@@ -16,6 +16,9 @@ import (
 // task that is not queued; a queued one is closed alone with Repo.Close,
 // which also releases its ready ref.
 func (g Gate) AppendBatch(s kernel.Signer, events []kernel.Event, now int64) ([]string, []string, error) {
+	if err := kernel.HoldsKey(g.Auth, s); err != nil {
+		return nil, nil, err
+	}
 	if len(events) == 0 {
 		return nil, nil, nil
 	}

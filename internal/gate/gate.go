@@ -79,6 +79,9 @@ type Written struct {
 // read it, recording that as read, so being current never depends on the
 // agent asking again.
 func (g Gate) Append(s kernel.Signer, e kernel.Event) (Written, error) {
+	if err := kernel.HoldsKey(g.Auth, s); err != nil {
+		return Written{}, err
+	}
 	e.V = 1
 	if e.Kind == kernel.KindFile && e.Objective != "" {
 		objs, err := g.Repo.Objectives(g.Auth)
@@ -676,6 +679,9 @@ func (g Gate) checkOn(t *kernel.Task, e *kernel.Event, agent string, now int64) 
 // the text store it rewrites is the remote's, and refuses with every reason
 // at once.
 func (g Gate) Redact(s kernel.Signer, id string, now int64) (Written, error) {
+	if err := kernel.HoldsKey(g.Auth, s); err != nil {
+		return Written{}, err
+	}
 	if !g.Repo.LocalOnly() {
 		sync := g.Sync
 		if sync == nil {

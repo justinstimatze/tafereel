@@ -163,3 +163,31 @@ func TestACodingSessionsTokenAndAChatsNeverStandInForEachOther(t *testing.T) {
 		t.Errorf("an ordinary refresh of a coding session's token failed: %s", again.Error)
 	}
 }
+
+// A connector started without its keys folder signs with a new key while
+// the policy still holds the old one. Until that key is granted, its
+// writes on a task the session holds are refused, and the task stays
+// readable for everyone else.
+func TestAConnectorThatLostItsKeysWritesNothingUntilTheNewOneIsGranted(t *testing.T) {
+	side, _, cs, _ := grantedCloud(t)
+	if out, refused := run(t, cs, "tafereel_claim", map[string]any{"task": "c4"}); refused {
+		t.Fatalf("the claim was refused: %s", out)
+	}
+	c := start(t, side.ws)
+	cs, err := c.sessionAt(t, c.workSignIn(t, "Pat").AccessToken, workPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tool, args := range map[string]map[string]any{
+		"tafereel_evidence": {"text": "ran the tests: 12 passed"},
+		"tafereel_renew":    {"ttl": 1800},
+		"tafereel_release":  {"handoff": "done; ready for a verifier"},
+	} {
+		if out, refused := run(t, cs, tool, args); !refused || !strings.Contains(out, "not the key on record") {
+			t.Errorf("%s signed with a key nobody granted: refused %v, %s", tool, refused, out)
+		}
+	}
+	if brief := side.asPat(t, nil, "brief", "-task", "c4"); !strings.Contains(brief, "cloud@pat") {
+		t.Fatalf("the task's holder is no longer shown to others:\n%s", brief)
+	}
+}

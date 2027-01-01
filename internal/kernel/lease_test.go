@@ -191,7 +191,7 @@ func TestClaimNextTakesHighestPriorityThenOldest(t *testing.T) {
 // withdrawing them.
 func TestQueueingManyTasksIsAllOrNone(t *testing.T) {
 	r := newRepo(t)
-	p := newSigner("planner")
+	p, alice := newSigner("planner"), newSigner("alice")
 	r.MakeReady(keysOf(p), p, "t2", "o1", 1, 100)
 	batch := []Lease{{Task: "t1", Objective: "o1"}, {Task: "t2", Objective: "o1"}, {Task: "t3", Objective: "o1", Priority: 4}}
 	if err := r.MakeReadyAll(keysOf(p), p, batch, 101); err == nil {
@@ -206,7 +206,7 @@ func TestQueueingManyTasksIsAllOrNone(t *testing.T) {
 	if q, _ := r.Queued(); len(q) != 3 {
 		t.Fatalf("queued = %v", q)
 	}
-	if l, err := r.ClaimNext(newSigner("alice"), nil, Pick{Objective: "o1"}, 60, 103, keysOf(p, newSigner("alice"))); err != nil || l.Task != "t3" {
+	if l, err := r.ClaimNext(alice, nil, Pick{Objective: "o1"}, 60, 103, keysOf(p, alice)); err != nil || l.Task != "t3" {
 		t.Fatalf("priority not carried: %+v %v", l, err)
 	}
 	// Withdrawing is all or none too: a claimed task in the batch fails it

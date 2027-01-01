@@ -144,6 +144,9 @@ func (p Pick) wants(t *Task, l Lease, agent string) bool {
 // assignee, delegate and labels are read from. When none wins, the error
 // wraps ErrNotReady and counts what was left out and why.
 func (r Repo) ClaimNext(s Signer, st *State, p Pick, ttl, now int64, keys Auth) (Lease, error) {
+	if err := HoldsKey(keys, s); err != nil {
+		return Lease{}, err
+	}
 	ready, err := r.List(ReadyPrefix, keys)
 	if err != nil {
 		return Lease{}, err

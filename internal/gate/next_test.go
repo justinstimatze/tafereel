@@ -64,7 +64,7 @@ func kernelErr(name string) error {
 		"ErrRolledBack": kernel.ErrRolledBack, "ErrNotReadmeOnly": kernel.ErrNotReadmeOnly,
 		"ErrNotReady": kernel.ErrNotReady, "ErrForked": kernel.ErrForked, "ErrMoved": kernel.ErrMoved, "ErrLost": kernel.ErrLost,
 		"ErrNotHolder": kernel.ErrNotHolder, "ErrNotExpired": kernel.ErrNotExpired,
-		"ErrNoHandoff": kernel.ErrNoHandoff, "ErrNotClaimed": kernel.ErrNotClaimed, "ErrRole": kernel.ErrRole,
+		"ErrNoHandoff": kernel.ErrNoHandoff, "ErrNotClaimed": kernel.ErrNotClaimed, "ErrRole": kernel.ErrRole, "ErrOtherKey": kernel.ErrOtherKey,
 		"ErrLeaseRanOut": kernel.ErrLeaseRanOut, "ErrPushFailed": kernel.ErrPushFailed, "ErrTorn": kernel.ErrTorn, "ErrHeld": kernel.ErrHeld,
 	}[name]
 }

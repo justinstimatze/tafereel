@@ -119,6 +119,9 @@ func fenceGateOn(t *testing.T, remote string) (Gate, map[string]kernel.Signer, *
 		agents[name] = kernel.Delegation{Key: sshsig.AuthorizedKey(k.Public().(ed25519.PublicKey)), Roles: []string{role}}
 		signers[name] = kernel.Signer{Agent: name, Key: k}
 	}
+	_, mk, _ := ed25519.GenerateKey(rand.Reader)
+	agents["me@casey"] = kernel.Delegation{Key: sshsig.AuthorizedKey(mk.Public().(ed25519.PublicKey)), Personal: true}
+	signers["me@casey"] = kernel.Signer{Agent: "me@casey", Key: mk}
 	doc := kernel.PolicyDoc{V: 1, People: map[string]string{"casey": sshsig.AuthorizedKey(root)}, Agents: agents}
 	if _, err := r.WritePolicy(kernel.Signer{Agent: "casey", Key: pk}, doc, []ed25519.PublicKey{root}, 1); err != nil {
 		t.Fatal(err)

@@ -16,7 +16,7 @@ import (
 // reading its task.
 func TestAWriteWithAKeyThePolicyDoesNotHoldMovesNothing(t *testing.T) {
 	g, signers, _ := fenceGate(t)
-	w, p := signers["w@casey"], signers["p@casey"]
+	w, p, me := signers["w@casey"], signers["p@casey"], signers["me@casey"]
 	for _, id := range []string{"held", "queued", "loose"} {
 		if _, err := g.Append(p, file(id, "")); err != nil {
 			t.Fatal(err)
@@ -31,8 +31,41 @@ func TestAWriteWithAKeyThePolicyDoesNotHoldMovesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	said, err := g.Append(w, kernel.Event{Kind: kernel.KindEvidence, Task: "held", Text: "a customer's email"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idle := file("idle", "")
+	idle.TTL = 100
+	if _, err := g.Append(p, idle); err != nil {
+		t.Fatal(err)
+	}
+	// Closed by the worker that filed it, which may take its own close back.
+	if _, err := g.Append(w, file("mine", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Repo.Close(w, "mine", "wontdo", "filed by mistake", g.Auth, 50); err != nil {
+		t.Fatal(err)
+	}
+	// Closed while held, then handed back: still queued, and next takes it
+	// off the queue before it claims anything.
+	if _, err := g.Append(p, file("ended", "")); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Ready(p, "ended", "", 0, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Repo.Claim(w, "ended", 600, 50, g.Auth); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Repo.Close(p, "ended", "wontdo", "not needed", g.Auth, 50); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Repo.Release(w, "ended", "closed meanwhile", 50, g.Auth); err != nil {
+		t.Fatal(err)
+	}
 	_, k, _ := ed25519.GenerateKey(rand.Reader)
-	w.Key, p.Key = k, k
+	w.Key, p.Key, me.Key = k, k, k
 	refs := func() string {
 		out, err := exec.Command("git", "-C", g.Repo.Dir, "for-each-ref").CombinedOutput()
 		if err != nil {
@@ -75,6 +108,12 @@ func TestAWriteWithAKeyThePolicyDoesNotHoldMovesNothing(t *testing.T) {
 		},
 		"reap":   func() error { return g.Repo.Reap(p, "held", expired, g.Auth) },
 		"close":  func() error { return g.Repo.Close(p, "loose", "wontdo", "not needed", g.Auth, 50) },
+		"expire": func() error { _, err := g.Repo.Expire(p, g.Auth, 1000); return err },
+		"reopen by the worker that filed it": func() error {
+			_, err := g.Reopen(w, "mine", "wanted after all", 50)
+			return err
+		},
+		"redact": func() error { _, err := g.Redact(me, said.ID, 50); return err },
 		"verify": func() error { return g.Repo.Verify(w, "held", read(), 50, g.Auth) },
 		"derive": func() error {
 			_, err := g.Repo.Derive(p, "ci", []kernel.Gap{{Source: "ci:main", Title: "main is red"}}, g.Auth, 50)

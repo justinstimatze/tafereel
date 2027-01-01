@@ -593,10 +593,8 @@ func WaitingOnMain(st *State, codeRoot string) []string {
 // two clones filing one id only one gets it. The other is refused naming
 // the winner before its text is written anywhere, where the fold would
 // otherwise keep it only as an orphan. A retry by the same filer passes.
+// The caller, gate.Append, has asked HoldsKey already.
 func (r Repo) ReserveTask(s Signer, task string, now int64, keys Auth) error {
-	if err := HoldsKey(keys, s); err != nil {
-		return err
-	}
 	if !idRe.MatchString(task) {
 		return fmt.Errorf("task id %q invalid", task)
 	}
